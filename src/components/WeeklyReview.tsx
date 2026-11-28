@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import type { Session, Goal, JournalEntry, UserSettings, Review, ProposedCommitment } from '@/types/database';
+import type { Session, Goal, UserSettings, Review, ProposedCommitment } from '@/types/database';
 import { weekRange, toDateString, formatDate, startOfWeek, endOfWeek, addDays } from '@/lib/dates';
 import { detectPatterns } from '@/lib/patterns';
+import { withoutPrivateJournalEvidence } from '@/lib/journalPrivacy';
 import { buildCoachingText, biggestWin, biggestSetback } from '@/lib/coaching';
 import { PageHeader } from './AppShell';
 import { ArrowRight } from '@/lib/ui-icons';
@@ -47,9 +48,16 @@ export function ReviewPage() {
         .limit(10);
       if (pastError) throw pastError;
 
-      setExistingReview(existing as Review | null);
-      setReview(existing as Review | null);
-      setPastReviews((past || []) as Review[]);
+      const safeExisting = existing
+        ? { ...existing, patterns: withoutPrivateJournalEvidence(existing.patterns as Review['patterns']) }
+        : null;
+      const safePast = (past || []).map((item) => ({
+        ...item,
+        patterns: withoutPrivateJournalEvidence(item.patterns as Review['patterns']),
+      }));
+      setExistingReview(safeExisting as Review | null);
+      setReview(safeExisting as Review | null);
+      setPastReviews(safePast as Review[]);
       setActionError(null);
     } catch (error) {
       console.error('Review loading failed:', error);
@@ -97,10 +105,9 @@ export function ReviewPage() {
       const weekStart = toDateString(start);
       const weekEnd = toDateString(end);
 
-      const [sessionsRes, goalsRes, journalRes, settingsRes] = await Promise.all([
+      const [sessionsRes, goalsRes, settingsRes] = await Promise.all([
         supabase.from('sessions').select('*').eq('user_id', session.user.id).order('scheduled_at', { ascending: true }),
         supabase.from('goals').select('*').eq('user_id', session.user.id).in('status', ['active', 'locked', 'completed', 'abandoned']),
-        supabase.from('journal_entries').select('*').eq('user_id', session.user.id).order('created_at', { ascending: false }),
         supabase.from('user_settings').select('*').eq('user_id', session.user.id).maybeSingle(),
       ]);
       const moveHistoryRes = await supabase
@@ -110,13 +117,12 @@ export function ReviewPage() {
         .gte('moved_at', start.toISOString())
         .lte('moved_at', end.toISOString());
 
-      const queryError = sessionsRes.error || goalsRes.error || journalRes.error || settingsRes.error;
+      const queryError = sessionsRes.error || goalsRes.error || settingsRes.error;
       if (queryError) throw queryError;
       if (moveHistoryRes.error) throw moveHistoryRes.error;
 
       const allSessions = (sessionsRes.data || []) as Session[];
       const goals = (goalsRes.data || []) as Goal[];
-      const journal = (journalRes.data || []) as JournalEntry[];
       const settings = (settingsRes.data || null) as UserSettings | null;
 
       const weekSessions = allSessions.filter((s) => {
@@ -131,7 +137,7 @@ export function ReviewPage() {
       const moved = (moveHistoryRes.data || []).length;
       const completionPct = committed > 0 ? Math.round((completed / committed) * 100) : 0;
 
-      const patterns = detectPatterns(allSessions, journal);
+      const patterns = detectPatterns(allSessions);
       const win = biggestWin(weekSessions);
       const setback = biggestSetback(weekSessions);
 
@@ -343,7 +349,7 @@ export function ReviewPage() {
         <PageHeader title="Weekly Review" subtitle={`${formatDate(toDateString(start))} — ${formatDate(toDateString(end))}`} />
         <div className="border-t border-vow-border pt-12 text-center">
           <p className="vow-heading text-2xl text-vow-ink mb-3">No review generated yet</p>
-          <p className="text-vow-muted text-sm mb-8 max-w-md mx-auto leading-relaxed">Generate your weekly accountability review. It reads your sessions, journal, and commitment history to give you honest, evidence-based feedback and propose next week's commitments.</p>
+          <p className="text-vow-muted text-sm mb-8 max-w-md mx-auto leading-relaxed">Generate your weekly accountability review. It uses your sessions and commitment history to give you honest, evidence-based feedback and propose next week's commitments.</p>
           {reviewEntitlement && <div className="mb-6 text-left"><UpgradePrompt result={reviewEntitlement} title="Your free weekly review has been used" compact /></div>}
           <button onClick={generateReview} disabled={generating} className="vow-btn-primary">{generating ? 'Analyzing your week...' : 'Generate weekly review'}</button>
           {actionError && <p className="text-sm text-vow-ink leading-relaxed mt-6 border-l-2 border-vow-ink pl-3 max-w-md mx-auto">{actionError}</p>}

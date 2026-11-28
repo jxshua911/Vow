@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install
+        run: npm ci --no-audit --no-fund
       - name: Report npm audit findings
         run: |
           npm audit --json > /tmp/vow-npm-audit.json || true

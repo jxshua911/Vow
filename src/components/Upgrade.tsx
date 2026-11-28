@@ -6,6 +6,7 @@ import { getPremiumProducts, openPremiumManagement, purchasePremium, realPremium
 import { VOW_PREMIUM_MONTHLY, VOW_PREMIUM_MONTHLY_DISPLAY_PRICE } from '@/lib/premiumConfig';
 import { userFacingError } from '@/lib/userFacingError';
 import { supabase } from '@/lib/supabase';
+import { withTimeout } from '@/lib/withTimeout';
 
 
 
@@ -49,7 +50,7 @@ export function UpgradePage() {
     window.addEventListener('vow:entitlement-changed', onEntitlementChanged);
     window.addEventListener('focus', refreshUsage);
     window.addEventListener('online', refreshUsage);
-    void getPremiumProducts().then((result) => {
+    void withTimeout(getPremiumProducts(), 10_000, 'Google Play price lookup timed out.').then((result) => {
       if (!active) return;
       setProducts((result.products || []).map((product) => ({
         identifier: product.identifier,

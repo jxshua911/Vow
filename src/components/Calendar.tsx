@@ -6,36 +6,23 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import type { Session } from '@/types/database';
 import { addDays, endOfMonth, formatTime, startOfMonth, startOfWeek, toDateString } from '@/lib/dates';
+import { calendarEventsCacheKey, filterUpcomingCalendarEvents, filterUpcomingScheduledSessions, getCalendarEventStart, getDisplayedCalendarRange, type CalendarEventLike, type CalendarView } from '@/lib/calendarEvents';
 import { PageHeader } from './AppShell';
 import { NATIVE_CALENDAR_REDIRECT, WEB_CALENDAR_REDIRECT } from '@/lib/nativeAuth';
 import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/nativeCalendar';
 
-type CalendarEvent = { id: string; summary?: string; description?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } };
-type CalendarMode = 'month' | 'week';
-const CACHE_KEY_PREFIX = 'vow:calendar-events:';
+type CalendarEvent = CalendarEventLike & { id: string; summary?: string; description?: string };
+type CalendarMode = CalendarView;
 function getDaysBetween(start: Date, end: Date) { const days: Date[] = []; const current = new Date(start); while (current <= end) { days.push(new Date(current)); current.setDate(current.getDate() + 1); } return days; }
-function getDisplayedRange(date: Date, mode: CalendarMode) {
-  const start = mode === 'week' ? startOfWeek(date) : startOfMonth(date);
-  return { start, endExclusive: mode === 'week' ? addDays(start, 7) : addDays(endOfMonth(date), 1) };
+function cacheCalendarEvents(userId: string, date: Date, mode: CalendarMode, events: CalendarEvent[]) {
+  try { localStorage.setItem(calendarEventsCacheKey(userId, date, mode), JSON.stringify(events)); }
+  catch { console.warn('[VOW] Calendar event cache could not be updated.'); }
 }
-function calendarCacheKey(userId: string, date: Date, mode: CalendarMode) {
-  const { start, endExclusive } = getDisplayedRange(date, mode);
-  return `${CACHE_KEY_PREFIX}${userId}:${mode}:${toDateString(start)}:${toDateString(endExclusive)}`;
-}
-function eventDate(event: CalendarEvent) { return event.start?.dateTime ? new Date(event.start.dateTime) : event.start?.date ? new Date(`${event.start.date}T00:00:00`) : null; }
 function sameDay(a: Date, b: Date) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
 function formatMonth(date: Date) { return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); }
 function formatDay(date: Date) { return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }); }
 function formatListDate(date: Date) { return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
 function isToday(date: Date) { return sameDay(date, new Date()); }
-function sessionHistoryLabel(status: string, scheduledAt: string) {
-  if (status === 'completed') return 'Completed VOW session';
-  if (status === 'missed') return 'Missed VOW session';
-  if (status === 'skipped') return 'Skipped VOW session';
-  if (status === 'scheduled' && new Date(scheduledAt).getTime() < Date.now()) return 'Past scheduled VOW session';
-  return 'Scheduled VOW session';
-}
-
 export function CalendarPage() {
   const { session: authSession } = useAuth();
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -45,6 +32,7 @@ export function CalendarPage() {
   const [googleNeedsReauth, setGoogleNeedsReauth] = useState(false);
   const [googleStatusMessage, setGoogleStatusMessage] = useState<string | null>(null);
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [calendarNow, setCalendarNow] = useState(() => new Date());
   const [mode, setMode] = useState<CalendarMode>('month');
   const [showAllMonthlyItems, setShowAllMonthlyItems] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -65,12 +53,19 @@ export function CalendarPage() {
   const googleEventsLoadRequest = useRef(0);
   const nativeEventsLoadRequest = useRef(0);
 
+  useEffect(() => {
+    const refreshNow = () => setCalendarNow(new Date());
+    const timer = window.setInterval(refreshNow, 60_000);
+    window.addEventListener('focus', refreshNow);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshNow); };
+  }, []);
+
   const loadSessions = useCallback(async () => {
     const requestId = ++sessionLoadRequest.current;
     if (!authSession) { setLoading(false); return; }
     if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; }
     setLoading(true);
-    const { start, endExclusive } = getDisplayedRange(currentDate, mode);
+    const { start, endExclusive } = getDisplayedCalendarRange(currentDate, mode);
     const { data, error: sessionsError } = await supabase
       .from('sessions')
       .select('*')
@@ -115,7 +110,7 @@ export function CalendarPage() {
     const requestId = ++nativeEventsLoadRequest.current;
     if (!authSession || !Capacitor.isNativePlatform()) { setNativeEvents([]); return; }
     try {
-      const { start, endExclusive } = getDisplayedRange(currentDate, mode);
+      const { start, endExclusive } = getDisplayedCalendarRange(currentDate, mode);
       const events = await listNativeCalendarEvents(start, new Date(endExclusive.getTime() - 1));
       if (requestId === nativeEventsLoadRequest.current) setNativeEvents(events);
     } catch (err) {
@@ -129,13 +124,13 @@ export function CalendarPage() {
     if (!authSession || !googleConnected || !navigator.onLine) { setGoogleLoading(false); return; }
     setGoogleLoading(true);
     try {
-      const { start, endExclusive } = getDisplayedRange(currentDate, mode);
+      const { start, endExclusive } = getDisplayedCalendarRange(currentDate, mode);
       const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'list', timeMin: start.toISOString(), timeMax: endExclusive.toISOString() } });
       if (functionError) throw functionError;
       if (requestId !== googleEventsLoadRequest.current) return;
-      const events = data?.events || [];
+      const events = filterUpcomingCalendarEvents((data?.events || []) as CalendarEvent[], currentDate, new Date());
       setGoogleEvents(events);
-      localStorage.setItem(calendarCacheKey(authSession.user.id, currentDate, mode), JSON.stringify(events));
+      cacheCalendarEvents(authSession.user.id, currentDate, mode, events);
     } catch (err) {
       if (requestId !== googleEventsLoadRequest.current) return;
       console.warn('[VOW] Google Calendar refresh failed:', err);
@@ -158,7 +153,10 @@ export function CalendarPage() {
   }, [authSession, googleConnected, currentDate, mode, checkGoogleConnection]);
   useEffect(() => {
     if (!authSession) { setGoogleEvents([]); return; }
-    try { setGoogleEvents(JSON.parse(localStorage.getItem(calendarCacheKey(authSession.user.id, currentDate, mode)) || '[]')); } catch { setGoogleEvents([]); }
+    try {
+      const cached = JSON.parse(localStorage.getItem(calendarEventsCacheKey(authSession.user.id, currentDate, mode)) || '[]') as CalendarEvent[];
+      setGoogleEvents(filterUpcomingCalendarEvents(cached, currentDate, new Date()));
+    } catch { setGoogleEvents([]); }
   }, [authSession, currentDate, mode]);
   useEffect(() => {
     let raw: string | null = null;
@@ -233,7 +231,34 @@ export function CalendarPage() {
   async function connectGoogleCalendar() { if (!authSession) return; setConnectingGoogle(true); setError(null); setGoogleStatusMessage(null); try { const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : WEB_CALENDAR_REDIRECT; const { data, error: functionError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } }); if (functionError) throw functionError; if (!data?.authorizationUrl) throw new Error('Google Calendar authorization URL was not returned.'); if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl); } catch (err) { setConnectingGoogle(false); setError(err instanceof Error ? err.message : 'Could not start Google Calendar connection.'); } }
   function selectDate(day: Date) { const date = toDateString(day); setSelectedDate(date); setNewDate(date); setRoutineChange(''); setNewTitle(''); setShowCreate(true); requestAnimationFrame(() => { createPanelRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' }); }); }
   function openCreateForCurrentDate() { setSelectedDate(newDate); setShowCreate(true); requestAnimationFrame(() => createPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }
-  async function createGoogleEvent() { if (!authSession || !googleConnected || (!newTitle.trim() && !routineChange.trim())) return; setCreatingEvent(true); setError(null); try { const title = newTitle.trim() || 'Routine change'; const description = routineChange.trim() || undefined; const start = new Date(`${newDate}T${newTime}`); const end = new Date(start.getTime() + Math.max(15, Number(newDuration) || 60) * 60000); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'create', event: { summary: title, description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, reminders: { useDefault: true } } } }); if (functionError) throw functionError; if (!data?.event) throw new Error('Google Calendar did not return the created event.'); const next = [...googleEvents, data.event]; setGoogleEvents(next); localStorage.setItem(`${CACHE_KEY_PREFIX}${authSession.user.id}`, JSON.stringify(next)); setShowCreate(false); setSelectedDate(null); setNewTitle(''); setRoutineChange(''); } catch (err) { setError(err instanceof Error ? err.message : 'Could not create Google Calendar event.'); } finally { setCreatingEvent(false); } }
+  async function createGoogleEvent() {
+    if (!authSession || !googleConnected || (!newTitle.trim() && !routineChange.trim())) return;
+    setCreatingEvent(true);
+    setError(null);
+    try {
+      const title = newTitle.trim() || 'Routine change';
+      const description = routineChange.trim() || undefined;
+      const start = new Date(`${newDate}T${newTime}`);
+      const end = new Date(start.getTime() + Math.max(15, Number(newDuration) || 60) * 60_000);
+      const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', {
+        headers: { Authorization: `Bearer ${authSession.access_token}` },
+        body: { action: 'create', event: { summary: title, description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, reminders: { useDefault: true } } },
+      });
+      if (functionError) throw functionError;
+      if (!data?.event) throw new Error('Google Calendar did not return the created event.');
+      const next = filterUpcomingCalendarEvents([...googleEvents, data.event as CalendarEvent], currentDate, new Date());
+      setGoogleEvents(next);
+      cacheCalendarEvents(authSession.user.id, currentDate, mode, next);
+      setShowCreate(false);
+      setSelectedDate(null);
+      setNewTitle('');
+      setRoutineChange('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create Google Calendar event.');
+    } finally {
+      setCreatingEvent(false);
+    }
+  }
   const calendarDays = useMemo(() => {
     if (mode === 'week') {
       const start = startOfWeek(currentDate);
@@ -245,7 +270,10 @@ export function CalendarPage() {
     const gridEnd = addDays(startOfWeek(monthEnd), 6);
     return getDaysBetween(gridStart, gridEnd);
   }, [currentDate, mode]);
-  const sessionsForDay = (day: Date) => sessions.filter((item) => Boolean(item.scheduled_at) && sameDay(new Date(item.scheduled_at as string), day));
+  const upcomingSessions = useMemo(
+    () => filterUpcomingScheduledSessions(sessions, currentDate, calendarNow),
+    [sessions, currentDate, calendarNow],
+  );
   const allCalendarEvents = useMemo<CalendarEvent[]>(() => {
     // Android commonly mirrors a Google account into the device calendar.
     // VOW sessions are also written to the device calendar, so merge both
@@ -257,7 +285,7 @@ export function CalendarPage() {
     const seen: CalendarEvent[] = [];
     for (const event of combined) {
       const title = normalizeTitle(String(event.summary || ''));
-      const start = eventDate(event)?.getTime();
+      const start = getCalendarEventStart(event)?.getTime();
       if (!title || start == null) continue;
       const mirrorsVowSession = sessions.some((sessionItem) => {
         if (!sessionItem.scheduled_at || normalizeTitle(sessionItem.title) !== title) return false;
@@ -267,7 +295,7 @@ export function CalendarPage() {
       if (mirrorsVowSession) continue;
       const duplicate = seen.some((candidate) => {
         const candidateTitle = normalizeTitle(String(candidate.summary || ''));
-        const candidateStart = eventDate(candidate)?.getTime();
+        const candidateStart = getCalendarEventStart(candidate)?.getTime();
         if (title !== candidateTitle || candidateStart == null) return false;
         // Ignore source differences and small timestamp rounding, but retain
         // recurring events with different start times.
@@ -277,22 +305,27 @@ export function CalendarPage() {
     }
     return seen;
   }, [googleEvents, nativeEvents, sessions]);
+  const visibleCalendarEvents = useMemo(
+    () => filterUpcomingCalendarEvents(allCalendarEvents, currentDate, calendarNow),
+    [allCalendarEvents, currentDate, calendarNow],
+  );
+  const sessionsForDay = (day: Date) => upcomingSessions.filter((item) => Boolean(item.scheduled_at) && sameDay(new Date(item.scheduled_at as string), day));
   const flexibleSessions = sessions.filter((item) => item.status === 'scheduled' && !item.scheduled_at && Boolean(item.day_of_week));
   const unscheduledSessions = sessions.filter((item) => item.status === 'scheduled' && !item.scheduled_at && !item.day_of_week);
-  const eventsForDay = (day: Date) => allCalendarEvents.filter((event) => { const date = eventDate(event); return date ? sameDay(date, day) : false; });
+  const eventsForDay = (day: Date) => visibleCalendarEvents.filter((event) => { const date = getCalendarEventStart(event); return date ? sameDay(date, day) : false; });
   const monthlyItems = useMemo(() => {
     const start = startOfMonth(currentDate);
     const endExclusive = addDays(endOfMonth(currentDate), 1);
-    const sessionItems = sessions.filter((item) => {
+    const sessionItems = upcomingSessions.filter((item) => {
       if (!item.scheduled_at) return false;
       const date = new Date(item.scheduled_at);
       return date >= start && date < endExclusive;
-    }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: sessionHistoryLabel(item.status, item.scheduled_at || '') }));
-    const googleItems = allCalendarEvents.map((event) => ({ event, date: eventDate(event) }))
+    }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: 'Scheduled VOW session' }));
+    const googleItems = visibleCalendarEvents.map((event) => ({ event, date: getCalendarEventStart(event) }))
       .filter((item): item is { event: CalendarEvent; date: Date } => item.date !== null && item.date >= start && item.date < endExclusive)
       .map(({ event, date }) => ({ id: `google-${event.id}`, date, title: event.summary || 'Google event', kind: 'Calendar event' }));
     return [...sessionItems, ...googleItems].sort((a, b) => a.date.getTime() - b.date.getTime());
-  }, [currentDate, sessions, allCalendarEvents]);
+  }, [currentDate, upcomingSessions, visibleCalendarEvents]);
   function movePeriod(direction: number) { const next = new Date(currentDate); if (mode === 'month') next.setMonth(next.getMonth() + direction); else next.setDate(next.getDate() + direction * 7); setCurrentDate(next); setShowAllMonthlyItems(false); }
 
   return <div className="min-w-0 max-w-full overflow-x-clip">
@@ -301,7 +334,7 @@ export function CalendarPage() {
     {!googleConnected && <div className="border border-vow-border p-5 mb-8"><div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"><div><p className="text-sm text-vow-ink font-medium">Google account calendar (optional)</p><p className="text-xs text-vow-muted mt-1">Connect Google to view and manage Google Calendar events here. To add VOW sessions to your device calendar, use Phone calendar sync instead.</p>{googleStatusMessage && <p role="status" className="text-xs text-vow-muted mt-2">{googleStatusMessage}</p>}</div><button onClick={connectGoogleCalendar} disabled={connectingGoogle} className="vow-btn-primary disabled:opacity-50">{connectingGoogle ? 'Connecting...' : googleNeedsReauth ? 'Reconnect Google Calendar' : 'Connect Google Calendar'}</button></div></div>}
     {showCreate && <div ref={createPanelRef} className="border border-vow-ink p-5 mb-8 bg-vow-bg"><div className="flex items-center justify-between mb-4"><div><p className="vow-label mb-1">Selected date</p><p className="vow-heading text-xl text-vow-ink">{new Date(`${newDate}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><p className="text-xs text-vow-muted mt-1">This is the date you tapped. Enter the change you want to make below.</p></div><button onClick={() => { setShowCreate(false); setSelectedDate(null); }} className="text-xs text-vow-muted">Close</button></div><div className="grid gap-3 md:grid-cols-4"><textarea ref={routineInputRef} value={routineChange} onChange={(e) => setRoutineChange(e.target.value)} placeholder="Type the change to your routine for this day..." rows={3} className="md:col-span-4 border border-vow-border bg-transparent px-3 py-2 text-sm text-vow-ink outline-none resize-none" /><input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Calendar title (optional)" className="md:col-span-2 border border-vow-border bg-transparent px-3 py-2 text-sm text-vow-ink outline-none" /><input type="date" value={newDate} onChange={(e) => { setNewDate(e.target.value); setSelectedDate(e.target.value); }} className="border border-vow-border bg-transparent px-3 py-2 text-sm text-vow-ink outline-none" /><input type="time" value={newTime} onChange={(e) => setNewTime(e.target.value)} className="border border-vow-border bg-transparent px-3 py-2 text-sm text-vow-ink outline-none" /><input type="number" min="15" step="15" value={newDuration} onChange={(e) => setNewDuration(e.target.value)} className="border border-vow-border bg-transparent px-3 py-2 text-sm text-vow-ink outline-none" /><button onClick={createGoogleEvent} disabled={creatingEvent || !googleConnected || (!newTitle.trim() && !routineChange.trim())} className="vow-btn-primary md:col-span-3 disabled:opacity-50">{creatingEvent ? 'Saving...' : googleConnected ? 'Save routine change' : 'Connect Calendar to save'}</button></div></div>}
     {error && <div className="border-l-2 border-vow-ink pl-3 mb-6"><p className="text-xs text-vow-muted">{error}</p></div>}
-    {loading ? <div className="text-sm text-vow-muted">Loading calendar...</div> : <><div className="grid min-w-0 grid-cols-7 border-t border-l border-vow-border">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((day) => <div key={day} className="border-r border-b border-vow-border py-2 text-center text-[10px] uppercase tracking-wider text-vow-muted">{day}</div>)}{calendarDays.map((day) => { const daySessions = sessionsForDay(day); const dayEvents = eventsForDay(day); const outsideMonth = mode === 'month' && day.getMonth() !== currentDate.getMonth(); const dayKey = toDateString(day); const isSelected = selectedDate === dayKey; return <button key={dayKey} onClick={() => selectDate(day)} className={`h-[104px] sm:h-[120px] min-w-0 overflow-hidden text-left border-r border-b border-vow-border p-1.5 sm:p-2 ${outsideMonth ? 'opacity-35' : ''} ${isSelected ? 'bg-vow-border/20 ring-1 ring-inset ring-vow-ink' : 'hover:bg-vow-border/10'} transition-colors`} aria-pressed={isSelected}><div className={`text-xs mb-2 ${isSelected ? 'font-semibold text-vow-ink underline underline-offset-4' : isToday(day) ? 'font-semibold text-vow-ink' : 'text-vow-muted'}`}>{day.getDate()}</div><div className="space-y-1.5">{daySessions.slice(0, 2).map((item) => <div key={item.id} className="min-w-0 border-l-2 border-vow-ink pl-1.5 py-0.5"><p title={item.title} className="text-[10px] text-vow-ink leading-tight line-clamp-2 break-words">{item.title}</p><p className="text-[9px] text-vow-muted mt-0.5">{formatTime(item.scheduled_at)}</p></div>)}{dayEvents.slice(0, Math.max(0, 2 - Math.min(daySessions.length, 2))).map((event) => { const date = eventDate(event); return <div key={event.id} className="min-w-0 border-l-2 border-vow-border pl-1.5 py-0.5"><p title={event.summary || 'Google event'} className="text-[10px] text-vow-ink leading-tight line-clamp-2 break-words">{event.summary || 'Google event'}</p>{date && <p className="text-[9px] text-vow-muted mt-0.5">{date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>}</div>; })}{daySessions.length + dayEvents.length > 2 && <p className="pl-1.5 text-[9px] font-medium text-vow-muted">+{daySessions.length + dayEvents.length - 2} more</p>}</div></button>; })}</div>{mode === 'month' && <section className="mt-10"><div className="flex items-baseline justify-between mb-4"><div><h3 className="vow-label">Planned this month</h3><p className="text-xs text-vow-muted mt-1">Goals and calendar events scheduled for {formatMonth(currentDate)}.</p></div><span className="text-xs text-vow-muted">{monthlyItems.length}</span></div>{monthlyItems.length === 0 ? <div className="border border-vow-border p-6 text-center"><p className="text-sm text-vow-muted">No events planned for this month.</p></div> : <div className="border-t border-vow-border">{monthlyItems.slice(0, showAllMonthlyItems ? undefined : 5).map((item) => <div key={item.id} className="border-b border-vow-border py-3 flex items-center gap-4"><div className="w-24 shrink-0"><p className="text-xs text-vow-ink">{formatListDate(item.date)}</p><p className="text-[10px] text-vow-muted mt-0.5">{item.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p></div><div className="min-w-0 flex-1"><p title={item.title} className="text-sm text-vow-ink line-clamp-2 break-words">{item.title}</p><p className="text-[10px] text-vow-muted mt-0.5">{item.kind}</p></div></div>)}{monthlyItems.length > 5 && <button type="button" onClick={() => setShowAllMonthlyItems((value) => !value)} className="w-full py-3 text-xs font-medium text-vow-muted hover:text-vow-ink">{showAllMonthlyItems ? 'Show less' : ('See all ' + monthlyItems.length + ' events')}</button>}</div>}</section>}{(flexibleSessions.length > 0 || unscheduledSessions.length > 0) && <section className="mt-10 space-y-8">
+    {loading ? <div className="text-sm text-vow-muted">Loading calendar...</div> : <><div className="grid min-w-0 grid-cols-7 border-t border-l border-vow-border">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((day) => <div key={day} className="border-r border-b border-vow-border py-2 text-center text-[10px] uppercase tracking-wider text-vow-muted">{day}</div>)}{calendarDays.map((day) => { const daySessions = sessionsForDay(day); const dayEvents = eventsForDay(day); const outsideMonth = mode === 'month' && day.getMonth() !== currentDate.getMonth(); const dayKey = toDateString(day); const isSelected = selectedDate === dayKey; return <button key={dayKey} onClick={() => selectDate(day)} className={`h-[104px] sm:h-[120px] min-w-0 overflow-hidden text-left border-r border-b border-vow-border p-1.5 sm:p-2 ${outsideMonth ? 'opacity-35' : ''} ${isSelected ? 'bg-vow-border/20 ring-1 ring-inset ring-vow-ink' : 'hover:bg-vow-border/10'} transition-colors`} aria-pressed={isSelected}><div className={`text-xs mb-2 ${isSelected ? 'font-semibold text-vow-ink underline underline-offset-4' : isToday(day) ? 'font-semibold text-vow-ink' : 'text-vow-muted'}`}>{day.getDate()}</div><div className="space-y-1.5">{daySessions.slice(0, 2).map((item) => <div key={item.id} className="min-w-0 border-l-2 border-vow-ink pl-1.5 py-0.5"><p title={item.title} className="text-[10px] text-vow-ink leading-tight line-clamp-2 break-words">{item.title}</p><p className="text-[9px] text-vow-muted mt-0.5">{formatTime(item.scheduled_at)}</p></div>)}{dayEvents.slice(0, Math.max(0, 2 - Math.min(daySessions.length, 2))).map((event) => { const date = getCalendarEventStart(event); return <div key={event.id} className="min-w-0 border-l-2 border-vow-border pl-1.5 py-0.5"><p title={event.summary || 'Google event'} className="text-[10px] text-vow-ink leading-tight line-clamp-2 break-words">{event.summary || 'Google event'}</p>{date && <p className="text-[9px] text-vow-muted mt-0.5">{date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>}</div>; })}{daySessions.length + dayEvents.length > 2 && <p className="pl-1.5 text-[9px] font-medium text-vow-muted">+{daySessions.length + dayEvents.length - 2} more</p>}</div></button>; })}</div>{mode === 'month' && <section className="mt-10"><div className="flex items-baseline justify-between mb-4"><div><h3 className="vow-label">Upcoming this month</h3><p className="text-xs text-vow-muted mt-1">Upcoming goals and calendar events in {formatMonth(currentDate)}.</p></div><span className="text-xs text-vow-muted">{monthlyItems.length}</span></div>{monthlyItems.length === 0 ? <div className="border border-vow-border p-6 text-center"><p className="text-sm text-vow-muted">No upcoming events this month.</p></div> : <div className="border-t border-vow-border">{monthlyItems.slice(0, showAllMonthlyItems ? undefined : 5).map((item) => <div key={item.id} className="border-b border-vow-border py-3 flex items-center gap-4"><div className="w-24 shrink-0"><p className="text-xs text-vow-ink">{formatListDate(item.date)}</p><p className="text-[10px] text-vow-muted mt-0.5">{item.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p></div><div className="min-w-0 flex-1"><p title={item.title} className="text-sm text-vow-ink line-clamp-2 break-words">{item.title}</p><p className="text-[10px] text-vow-muted mt-0.5">{item.kind}</p></div></div>)}{monthlyItems.length > 5 && <button type="button" onClick={() => setShowAllMonthlyItems((value) => !value)} className="w-full py-3 text-xs font-medium text-vow-muted hover:text-vow-ink">{showAllMonthlyItems ? 'Show less' : ('See all ' + monthlyItems.length + ' events')}</button>}</div>}</section>}{(flexibleSessions.length > 0 || unscheduledSessions.length > 0) && <section className="mt-10 space-y-8">
       {flexibleSessions.length > 0 && <div><div className="flex items-baseline justify-between mb-3"><div><h3 className="vow-label">Flexible sessions</h3><p className="text-xs text-vow-muted mt-1">A weekday is chosen, but no clock time is set.</p></div><span className="text-xs text-vow-muted">{flexibleSessions.length}</span></div><div className="border-t border-vow-border">{['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(day => { const dayItems = flexibleSessions.filter(item => item.day_of_week === day); return dayItems.length ? <div key={day} className="border-b border-vow-border py-3"><p className="text-xs font-medium text-vow-ink mb-2">{day}</p>{dayItems.map(item => <div key={item.id} className="py-2 flex items-center gap-3"><div className="min-w-0 flex-1"><p className="text-sm text-vow-ink">{item.title}</p><p className="text-xs text-vow-muted">Flexible · {item.duration_minutes} min</p></div></div>)}</div> : null; })}</div></div>}
       {unscheduledSessions.length > 0 && <div><div className="flex items-baseline justify-between mb-3"><div><h3 className="vow-label">Unscheduled queue</h3><p className="text-xs text-vow-muted mt-1">Ready when you are. No weekday or clock time is assigned.</p></div><span className="text-xs text-vow-muted">{unscheduledSessions.length}</span></div><div className="border-t border-vow-border">{unscheduledSessions.map(item => <div key={item.id} className="border-b border-vow-border py-3 flex items-center gap-3"><div className="min-w-0 flex-1"><p className="text-sm text-vow-ink">{item.title}</p><p className="text-xs text-vow-muted mt-1">{item.duration_minutes} min · Unscheduled</p></div></div>)}</div></div>}
     </section>}<div className="mt-6 text-xs text-vow-muted">Tap any date to select it. VOW will move you to the routine editor and show the exact date you selected.</div></>}
