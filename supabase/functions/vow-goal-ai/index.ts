@@ -2,6 +2,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { createPlanWeekWindows, mergePlanWindows, type PlanWeekWindow } from "./planWindows.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1026,18 +1027,16 @@ function meaningfulTokens(text: string) {
   );
 }
 
-function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "") {
-  const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
+function ensureWeeklyFocus(b: any, w: number, goalContext = "") {
   const focus = Array.isArray(b?.weekly_focus) ? b.weekly_focus : [];
   const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
-  if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
 
   // Some provider responses omit one or more weekly_focus entries even when
   // they contain a complete, concrete week-by-week session plan. Derive the
   // missing focus from that week's actual sessions (or its nearest milestone)
   // instead of rejecting an otherwise usable plan.
   if (focus.length < w) {
-    const sortedMilestones = [...milestones].sort(
+    const sortedMilestones = [...(Array.isArray(b?.milestones) ? b.milestones : [])].sort(
       (a: any, b: any) => Number(a?.week || 1) - Number(b?.week || 1)
     );
     b.weekly_focus = Array.from({ length: w }, (_, index) => {
@@ -1060,6 +1059,14 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
       return `Week ${weekNumber}: make measurable progress toward ${str(b?.outcome, 250) || str(goalContext, 250)}`.slice(0, 350);
     });
   }
+  return Array.isArray(b?.weekly_focus) ? b.weekly_focus : [];
+}
+
+function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "") {
+  const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
+  const focus = ensureWeeklyFocus(b, w, goalContext);
+  const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
+  if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
   if (w <= 16 && weekly.length < w) return "INSUFFICIENT_WEEKLY_SESSIONS";
 
   const planned = schedule(b, w, ds, str(b?.start_date) || new Date().toISOString().slice(0, 10), scheduleTimesEnabled);
@@ -1570,9 +1577,165 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ];
+      const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
+        .filter(Boolean)
+        .join(" ");
+      const planCategory = str(g?.domain?.category || g?.category, 80).toLowerCase();
       let b: any;
+      let windowedPlan = false;
+      let windowValidationError: string | null = null;
       try {
-        b = await ai(req, planMessages, "plan", researchRequired);
+        if (w <= 16) {
+          b = await ai(req, planMessages, "plan", researchRequired);
+        } else {
+          windowedPlan = true;
+          const systemPrompt = String(planMessages[0].content);
+          const outline = await ai(req, [
+            {
+              role: "system",
+              content: `${systemPrompt}\n\nLONG-PLAN OUTLINE OVERRIDE: This call creates only the plan skeleton for the full ${w}-week goal. Return outcome, success_metric, baseline, assumptions, milestones (2-8 with global week numbers), exactly ${w} weekly_focus strings (one for every global week), progression, checkpoints, risks, fallback_rules, summary, and references. Set weekly_session_templates and session_templates to empty arrays. Do not generate session actions in this call.`,
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                message,
+                ...context,
+                output_scope: `Create the outline only for a ${w}-week plan. Include a useful, distinct focus for every week.`,
+              }),
+            },
+          ], "plan", researchRequired);
+          b = outline;
+
+          if (outline?.clarification_needed !== true) {
+            ensureWeeklyFocus(outline, w, validationContext);
+            const outlineMilestones = Array.isArray(outline?.milestones) ? outline.milestones : [];
+            if (outlineMilestones.length < 2) {
+              windowValidationError = "INSUFFICIENT_MILESTONES";
+            } else {
+              const windows = createPlanWeekWindows(w, ds.length);
+              const generatedWindows: Array<{ window: PlanWeekWindow; plan: Record<string, unknown> }> = [];
+              const generateWindow = async (window: PlanWeekWindow) => {
+                const windowWeeks = window.endWeek - window.startWeek + 1;
+                const windowFocus = outline.weekly_focus.slice(window.startWeek - 1, window.endWeek);
+                const localMilestones = outlineMilestones.map((milestone: any) => ({
+                  ...milestone,
+                  week: Math.max(1, Math.min(windowWeeks, Number(milestone?.week) - window.startWeek + 1 || 1)),
+                }));
+                const generated = await ai(req, [
+                  {
+                    role: "system",
+                    content: `${systemPrompt}\n\nWINDOWED LONG-PLAN OVERRIDE: Generate only the sessions for global weeks ${window.startWeek}-${window.endWeek} of the ${w}-week plan. This response contains ${windowWeeks} local weeks numbered 1-${windowWeeks}. Return JSON with outcome, success_metric, baseline, milestones (at least two; use the supplied local milestone context), weekly_session_templates (exactly one entry for each local week, with one complete session for every selected day), session_templates (one complete fallback per selected day), and weekly_focus (use the supplied outline focus in order). Every selected day needs a concrete, distinct task and a complete action tree. Do not omit later-week actions or generate weeks outside this window.`,
+                  },
+                  {
+                    role: "user",
+                    content: JSON.stringify({
+                      message,
+                      ...context,
+                      goal: {
+                        ...context.goal,
+                        duration_weeks: windowWeeks,
+                        full_duration_weeks: w,
+                        window_start_week: window.startWeek,
+                        window_end_week: window.endWeek,
+                      },
+                      plan_outline: {
+                        outcome: outline.outcome,
+                        success_metric: outline.success_metric,
+                        baseline: outline.baseline,
+                        assumptions: outline.assumptions,
+                        milestones: localMilestones,
+                        weekly_focus: windowFocus,
+                        progression: outline.progression,
+                      },
+                      output_scope: `Generate local weeks 1-${windowWeeks} only. They correspond to global weeks ${window.startWeek}-${window.endWeek}.`,
+                    }),
+                  },
+                ], "plan", researchRequired);
+                if (generated?.clarification_needed === true) return { window, clarification: generated };
+
+                const normalizeChunk = (candidate: any) => ({
+                  ...candidate,
+                  outcome: str(candidate?.outcome, 500) || str(outline.outcome, 500),
+                  success_metric: str(candidate?.success_metric, 350) || str(outline.success_metric, 350),
+                  baseline: str(candidate?.baseline, 500) || str(outline.baseline, 500),
+                  milestones: localMilestones,
+                  weekly_focus: windowFocus,
+                  category: planCategory || str(outline.category, 80).toLowerCase(),
+                });
+                let chunk = normalizeChunk(generated);
+                let chunkValidationError = validatePlan(
+                  chunk,
+                  windowWeeks,
+                  ds,
+                  validationContext,
+                  g?.schedule_times_enabled === true,
+                  planCategory,
+                );
+                if (chunkValidationError) {
+                  try {
+                    const repaired = await ai(req, [
+                      {
+                        role: "system",
+                        content: "You are repairing one VOW plan window that failed its quality check. Return the complete corrected JSON for only the requested local weeks. Preserve the goal, selected days, week-window outline, and existing supported research. Repair the validation code directly. Every selected day needs a concrete, distinct session with a complete action tree. Do not invent facts or URLs.",
+                      },
+                      {
+                        role: "user",
+                        content: JSON.stringify({
+                          validation_error: chunkValidationError,
+                          goal: str(g?.title || g?.outcome, 300),
+                          context: validationContext,
+                          available_days: ds,
+                          window: { ...window, local_weeks: windowWeeks },
+                          outline: { weekly_focus: windowFocus, milestones: localMilestones },
+                          draft_plan: generated,
+                        }),
+                      },
+                    ], "planRetry", researchRequired, true);
+                    if (repaired?.clarification_needed !== true) {
+                      chunk = normalizeChunk(repaired);
+                      chunkValidationError = validatePlan(
+                        chunk,
+                        windowWeeks,
+                        ds,
+                        validationContext,
+                        g?.schedule_times_enabled === true,
+                        planCategory,
+                      );
+                    }
+                  } catch (retryError) {
+                    console.warn("[VOW AI] Window quality retry failed", {
+                      validation_error: chunkValidationError,
+                      error_code: retryError instanceof Error ? retryError.message : "PLAN_WINDOW_RETRY_FAILED",
+                    });
+                  }
+                }
+                return { window, plan: chunk, validationError: chunkValidationError || undefined };
+              };
+
+              for (let batchStart = 0; batchStart < windows.length; batchStart += 2) {
+                const batch = await Promise.all(windows.slice(batchStart, batchStart + 2).map(generateWindow));
+                const clarification = batch.find((result) => result.clarification)?.clarification;
+                if (clarification) {
+                  b = clarification;
+                  break;
+                }
+                const failedWindow = batch.find((result) => result.validationError);
+                if (failedWindow?.validationError) {
+                  windowValidationError = failedWindow.validationError;
+                  break;
+                }
+                generatedWindows.push(...batch.map(({ window, plan }) => ({
+                  window,
+                  plan: plan as Record<string, unknown>,
+                })));
+              }
+              if (!windowValidationError && b?.clarification_needed !== true) {
+                b = mergePlanWindows(outline, generatedWindows, w);
+                b.duration_weeks = w;
+              }
+            }
+          }
+        }
       } catch (e) {
         console.warn("plan AI failed", e);
         throw e;
@@ -1599,12 +1762,31 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           },
         });
       }
-      const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
-        .filter(Boolean)
-        .join(" ");
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
+      if (windowValidationError) {
+        const qualityAlertType = windowValidationError === "INSUFFICIENT_ACTION_TREE"
+          ? "action_tree_blocked"
+          : windowValidationError === "GENERIC_SESSION_TASK"
+          ? "generic_plan_blocked"
+          : windowValidationError === "REPETITIVE_SCHEDULE"
+          ? "repetitive_plan_blocked"
+          : "plan_quality_blocked";
+        await recordQualityAlert(req, uid, typeof p?.goal_id === "string" ? p.goal_id : null, "goal-plan", qualityAlertType, windowValidationError, str(g?.title || g?.outcome, 300), {
+          available_days: ds,
+          duration_weeks: w,
+          windowed_generation: true,
+          research_required: researchRequired,
+        });
+        await releasePlanningEntitlement(req, entitlementReservationId);
+        entitlementReservationId = null;
+        return json({
+          error: "VOW AI returned a plan that did not meet VOW's planning quality checks. Please try again.",
+          code: windowValidationError,
+          quality_alert: qualityAlertType,
+        }, 502);
+      }
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, planCategory || str(b?.category, 80).toLowerCase());
       let validationRetryRateLimited = false;
-      if (validationError && (
+      if (validationError && !windowedPlan && (
         validationError === "GENERIC_SESSION_TASK" ||
         validationError === "REPETITIVE_SCHEDULE" ||
         validationError.startsWith("CATEGORY_DETAIL_") ||

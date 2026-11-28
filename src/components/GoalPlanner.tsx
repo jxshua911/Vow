@@ -15,6 +15,7 @@ import { openExternalLink } from '@/lib/externalLinks';
 import { TimeWheelPicker } from './TimeWheelPicker';
 import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/nativeCalendar';
 import { answerForPlanning, CLARIFICATION_SKIP, rememberClarificationAnswers, removeQuestionsAnsweredByPlanner, reuseClarificationAnswers } from '@/lib/clarification';
+import { remainingCooldownSeconds, retryAfterSeconds } from '@/lib/goalAICooldown';
 
 type Clarification = {
   questions: string[];
@@ -366,6 +367,12 @@ async function invokeGoalAI(body: Record<string, unknown>) {
   try {
     if (context instanceof Response) {
       const payload = await context.clone().json();
+      const retrySeconds = retryAfterSeconds(payload);
+      if (retrySeconds !== null) {
+        const cooldownError = new Error(`VOW AI is cooling down. Try again in ${retrySeconds} seconds.`) as Error & { retryAfterSeconds: number };
+        cooldownError.retryAfterSeconds = retrySeconds;
+        throw cooldownError;
+      }
       if (payload?.error) throw new Error(String(payload.error));
     }
   } catch (contextError) {
@@ -415,6 +422,8 @@ export function GoalPlanner({
   const activeDraftStorageKey = 'vow-goal-planner-draft:' + userId + (resumeDraftId || draftGoalId ? ':' + (resumeDraftId || draftGoalId) : ':new');
   const [draftReady, setDraftReady] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [saving, setSaving] = useState(false);
   const [creationSuccess, setCreationSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -423,6 +432,37 @@ export function GoalPlanner({
   const [expandedScheduleKey, setExpandedScheduleKey] = useState<string | null>(null);
   const [expandedScheduleDay, setExpandedScheduleDay] = useState<string | null>(null);
   const [showAllPlanReferences, setShowAllPlanReferences] = useState(false);
+  const cooldownSeconds = remainingCooldownSeconds(cooldownUntil ?? 0, cooldownNow);
+  const isCoolingDown = cooldownSeconds > 0;
+
+  useEffect(() => {
+    if (cooldownUntil === null) return;
+    const update = () => {
+      const now = Date.now();
+      setCooldownNow(now);
+      if (now >= cooldownUntil) {
+        setCooldownUntil(null);
+        setError((current) => current.startsWith('VOW AI is cooling down.') ? '' : current);
+      }
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownUntil]);
+
+  function setPlanningError(error: unknown, fallback: string) {
+    const retrySeconds = error && typeof error === 'object'
+      ? Number((error as { retryAfterSeconds?: unknown }).retryAfterSeconds)
+      : NaN;
+    if (Number.isFinite(retrySeconds) && retrySeconds > 0) {
+      const seconds = Math.max(1, Math.ceil(retrySeconds));
+      setCooldownUntil(Date.now() + seconds * 1000);
+      setCooldownNow(Date.now());
+      setError(`VOW AI is cooling down. Try again in ${seconds} seconds.`);
+      return;
+    }
+    setError(userFacingError(error, fallback));
+  }
   const [upgrade, setUpgrade] = useState<EntitlementResult | null>(null);
 
   useEffect(() => {
@@ -721,6 +761,7 @@ export function GoalPlanner({
   }
 
   async function askQuestions() {
+    if (isCoolingDown) return;
     if (!rawInput.trim() || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
     if (rawInput.trim().length < 3) {
       setError('Please describe your goal in at least a few characters.');
@@ -814,13 +855,14 @@ export function GoalPlanner({
       );
       if (ie) throw ie;
     } catch (err) {
-      setError(userFacingError(err, 'VOW could not prepare the follow-up questions. Please try again.'));
+      setPlanningError(err, 'VOW could not prepare the follow-up questions. Please try again.');
     } finally {
       setPlanning(false);
     }
   }
 
   async function buildPlan() {
+    if (isCoolingDown) return;
     if (!clarification || !domain || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
     setPlanning(true);
     setError('');
@@ -935,7 +977,7 @@ export function GoalPlanner({
         console.warn('[VOW] Generated plan could not be persisted to the draft row:', draftPlanError.message);
       }
     } catch (err) {
-      setError(userFacingError(err, 'VOW could not build the plan. Please try again.'));
+      setPlanningError(err, 'VOW could not build the plan. Please try again.');
     } finally {
       setPlanning(false);
     }
@@ -1397,8 +1439,8 @@ export function GoalPlanner({
           ))}
           {error && (
             <div className="flex items-start gap-3 border-l-2 border-vow-ink pl-3">
-              <p className="text-sm text-vow-ink flex-1">{error}</p>
-              <button onClick={buildPlan} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">
+              <p role="status" className="text-sm text-vow-ink flex-1">{isCoolingDown ? `VOW AI is cooling down. Try again in ${cooldownSeconds} seconds.` : error}</p>
+              <button onClick={buildPlan} disabled={planning || isCoolingDown} className="text-xs text-vow-ink underline underline-offset-4 shrink-0 disabled:opacity-50">
                 Retry
               </button>
             </div>
@@ -1407,8 +1449,8 @@ export function GoalPlanner({
             <button onClick={() => setClarification(null)} className="vow-btn-ghost">
               Back
             </button>
-            <button onClick={buildPlan} disabled={planning} className="vow-btn-primary flex-1">
-              {planning ? 'VOW is building your plan…' : 'Build my VOW plan'}
+            <button onClick={buildPlan} disabled={planning || isCoolingDown} className="vow-btn-primary flex-1 disabled:opacity-50">
+              {planning ? 'VOW is building your plan…' : isCoolingDown ? `Try again in ${cooldownSeconds}s` : 'Build my VOW plan'}
             </button>
           </div>
         </div>
@@ -1550,8 +1592,8 @@ export function GoalPlanner({
 
         {error && (
           <div className="flex items-start gap-3 border-l-2 border-vow-ink pl-3">
-            <p className="text-sm text-vow-ink flex-1">{error}</p>
-            <button onClick={askQuestions} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">
+            <p role="status" className="text-sm text-vow-ink flex-1">{isCoolingDown ? `VOW AI is cooling down. Try again in ${cooldownSeconds} seconds.` : error}</p>
+            <button onClick={askQuestions} disabled={planning || isCoolingDown} className="text-xs text-vow-ink underline underline-offset-4 shrink-0 disabled:opacity-50">
               Retry
             </button>
           </div>
@@ -1563,10 +1605,10 @@ export function GoalPlanner({
           </button>
           <button
             onClick={askQuestions}
-            disabled={!rawInput.trim() || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0}
+            disabled={!rawInput.trim() || planning || isCoolingDown || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0}
             className="vow-btn-primary flex-1"
           >
-            {planning ? 'VOW is preparing questions…' : missingSessionTimes.length > 0 ? `Choose time for ${missingSessionTimes.length} day${missingSessionTimes.length === 1 ? '' : 's'}` : !selectedDurationWeeks ? 'Choose a duration' : 'Continue'}
+            {planning ? 'VOW is preparing questions…' : isCoolingDown ? `Try again in ${cooldownSeconds}s` : missingSessionTimes.length > 0 ? `Choose time for ${missingSessionTimes.length} day${missingSessionTimes.length === 1 ? '' : 's'}` : !selectedDurationWeeks ? 'Choose a duration' : 'Continue'}
           </button>
         </div>
       </div>
