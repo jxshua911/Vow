@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { PageHeader } from './AppShell';
 import { getEntitlementSnapshot, refreshEntitlementSnapshot, type EntitlementSnapshot } from '@/lib/entitlements';
-import { getPremiumProducts, openPremiumManagement, purchasePremium, restorePremium } from '@/lib/premiumPurchases';
-import { VOW_PREMIUM_MONTHLY } from '@/lib/premiumConfig';
+import { getPremiumProducts, openPremiumManagement, purchasePremium, realPremiumPriceString, restorePremium } from '@/lib/premiumPurchases';
+import { VOW_PREMIUM_MONTHLY, VOW_PREMIUM_MONTHLY_DISPLAY_PRICE } from '@/lib/premiumConfig';
 import { userFacingError } from '@/lib/userFacingError';
 import { supabase } from '@/lib/supabase';
 
@@ -26,8 +26,10 @@ export function UpgradePage() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [purchaseState, setPurchaseState] = useState('');
   const [products, setProducts] = useState<Array<{ identifier: string; price: number; priceString: string }>>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
   const monthlyProduct = products.find((product) => product.identifier === VOW_PREMIUM_MONTHLY);
-  // Approved launch pricing; Google Play's localized catalogue price takes over when available.
+  const cataloguePrice = realPremiumPriceString(monthlyProduct);
+  const fallbackPrice = VOW_PREMIUM_MONTHLY_DISPLAY_PRICE || null;
   const isPremium = usage?.plan === 'premium';
   const selectedProduct = monthlyProduct;
 
@@ -52,9 +54,10 @@ export function UpgradePage() {
       setProducts((result.products || []).map((product) => ({
         identifier: product.identifier,
         price: Number(product.price || 0),
-        priceString: product.priceString || '',
+        priceString: realPremiumPriceString(product) || '',
       })));
-    }).catch(() => { if (active) setProducts([]); });
+      setProductsLoading(false);
+    }).catch(() => { if (active) { setProducts([]); setProductsLoading(false); } });
     return () => {
       active = false;
       window.removeEventListener('vow:entitlement-changed', onEntitlementChanged);
@@ -192,15 +195,15 @@ export function UpgradePage() {
       <div className="grid grid-cols-1 gap-4 mb-6">
         <div className="relative border border-vow-ink rounded-xl p-5 pt-8">
           <p className="text-sm font-medium text-vow-ink mb-4">Premium</p>
-          <div className="text-3xl font-medium text-vow-ink mb-1">{monthlyProduct?.priceString || '$4.99'}</div>
-          <p className="text-xs text-vow-muted mb-5">per month</p>
+          <div className="text-3xl font-medium text-vow-ink mb-1">{cataloguePrice || fallbackPrice || (productsLoading ? 'Checking price…' : 'Price unavailable')}</div>
+          <p className="text-xs text-vow-muted mb-5">{cataloguePrice ? 'per month' : fallbackPrice ? 'per month · Price shown may vary' : 'Google Play will confirm the current price before purchase.'}</p>
           <div className="space-y-2.5">{premiumBenefits.map((benefit) => <div key={benefit} className="flex items-start gap-2 text-sm text-vow-muted"><span aria-hidden="true" className="text-vow-ink">✓</span><span>{benefit}</span></div>)}</div>
         </div>
       </div>
       {!isPremium && <div className="mt-5 border border-vow-border rounded-xl p-5">
         <p className="text-sm font-medium text-vow-ink">Premium checkout</p>
         {Capacitor.isNativePlatform()
-          ? <><p className="text-xs text-vow-muted mt-1">Pricing is loaded from Google Play. Your subscription renews automatically for the monthly billing period unless you cancel in Google Play.</p><button type="button" onClick={() => void handlePurchase()} disabled={!selectedProduct} className="vow-btn-primary w-full mt-4 disabled:opacity-45">{selectedProduct ? `Continue with ${selectedProduct.priceString}` : 'Waiting for Google Play pricing…'}</button></>
+          ? <><p className="text-xs text-vow-muted mt-1">{cataloguePrice ? `Google Play price: ${cataloguePrice} per month. Your subscription renews monthly unless you cancel in Google Play.` : fallbackPrice ? `Configured price: ${fallbackPrice} per month. Price shown may vary; Google Play shows the final amount before purchase.` : productsLoading ? 'Checking the current Google Play price…' : 'Google Play has not returned a price. It will show the current regional price before purchase.'}</p><button type="button" onClick={() => void handlePurchase()} disabled={!selectedProduct} className="vow-btn-primary w-full mt-4 disabled:opacity-45">{selectedProduct ? cataloguePrice ? `Continue with ${cataloguePrice}` : 'Continue to Google Play checkout' : productsLoading ? 'Checking Google Play price…' : 'Google Play price unavailable'}</button></>
           : <><p className="text-xs text-vow-muted mt-1">Continue to Stripe’s secure checkout to start your monthly Premium subscription.</p><button type="button" onClick={() => void handlePurchase()} className="vow-btn-primary w-full mt-4">Continue to secure Stripe checkout</button></>}
       </div>}
       {isPremium && <div className="mt-5 border border-vow-border rounded-xl p-5">

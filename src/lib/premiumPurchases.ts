@@ -15,6 +15,11 @@ async function accountToken(userId: string) {
 
 export { VOW_PREMIUM_MONTHLY };
 
+export function realPremiumPriceString(product: { priceString?: string | null } | null | undefined): string | null {
+  const price = product?.priceString?.trim();
+  return price || null;
+}
+
 export async function getPremiumProducts() {
   if (!VOW_PREMIUM_MONTHLY) return { products: [] };
   return NativePurchases.getProducts({
