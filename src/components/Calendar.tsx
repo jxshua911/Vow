@@ -23,6 +23,13 @@ function formatMonth(date: Date) { return date.toLocaleDateString('en-GB', { mon
 function formatDay(date: Date) { return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }); }
 function formatListDate(date: Date) { return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
 function isToday(date: Date) { return sameDay(date, new Date()); }
+function sessionHistoryLabel(status: string, scheduledAt: string) {
+  if (status === 'completed') return 'Completed VOW session';
+  if (status === 'missed') return 'Missed VOW session';
+  if (status === 'skipped') return 'Skipped VOW session';
+  if (status === 'scheduled' && new Date(scheduledAt).getTime() < Date.now()) return 'Past scheduled VOW session';
+  return 'Scheduled VOW session';
+}
 
 export function CalendarPage() {
   const { session: authSession } = useAuth();
@@ -210,7 +217,7 @@ export function CalendarPage() {
   const flexibleSessions = sessions.filter((item) => item.status === 'scheduled' && !item.scheduled_at && Boolean(item.day_of_week));
   const unscheduledSessions = sessions.filter((item) => item.status === 'scheduled' && !item.scheduled_at && !item.day_of_week);
   const eventsForDay = (day: Date) => allCalendarEvents.filter((event) => { const date = eventDate(event); return date ? sameDay(date, day) : false; });
-  const monthlyItems = useMemo(() => { const start = getMonthStart(currentDate); const end = getMonthEnd(currentDate); const sessionItems = sessions.filter((item) => { if (!item.scheduled_at) return false; const date = new Date(item.scheduled_at); return date >= start && date <= end; }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: 'Goal session' })); const googleItems = allCalendarEvents.map((event) => ({ event, date: eventDate(event) })).filter((item): item is { event: CalendarEvent; date: Date } => item.date !== null && item.date >= start && item.date <= end).map(({ event, date }) => ({ id: `google-${event.id}`, date, title: event.summary || 'Google event', kind: 'Calendar event' })); return [...sessionItems, ...googleItems].sort((a, b) => a.date.getTime() - b.date.getTime()); }, [currentDate, sessions, allCalendarEvents]);
+  const monthlyItems = useMemo(() => { const start = getMonthStart(currentDate); const end = getMonthEnd(currentDate); const sessionItems = sessions.filter((item) => { if (!item.scheduled_at) return false; const date = new Date(item.scheduled_at); return date >= start && date <= end; }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: sessionHistoryLabel(item.status, item.scheduled_at || '') })); const googleItems = allCalendarEvents.map((event) => ({ event, date: eventDate(event) })).filter((item): item is { event: CalendarEvent; date: Date } => item.date !== null && item.date >= start && item.date <= end).map(({ event, date }) => ({ id: `google-${event.id}`, date, title: event.summary || 'Google event', kind: 'Calendar event' })); return [...sessionItems, ...googleItems].sort((a, b) => a.date.getTime() - b.date.getTime()); }, [currentDate, sessions, allCalendarEvents]);
   function movePeriod(direction: number) { const next = new Date(currentDate); if (mode === 'month') next.setMonth(next.getMonth() + direction); else next.setDate(next.getDate() + direction * 7); setCurrentDate(next); setShowAllMonthlyItems(false); }
 
   return <div className="min-w-0 max-w-full overflow-x-clip">
