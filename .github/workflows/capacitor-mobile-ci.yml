@@ -67,7 +67,7 @@ jobs:
             supabase/functions/strava-oauth/index.ts \
             supabase/functions/vow-google-play-rtdn/index.ts
           do
-            if ! deno check --no-lock "$file"; then
+            if ! deno check --node-modules-dir=auto --no-lock "$file"; then
               status=1
             fi
           done
