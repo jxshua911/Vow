@@ -37,6 +37,18 @@ export function endOfWeek(date: Date = new Date()): Date {
   return d;
 }
 
+export function startOfMonth(date: Date = new Date()): Date {
+  const d = new Date(date.getFullYear(), date.getMonth(), 1);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+export function endOfMonth(date: Date = new Date()): Date {
+  const d = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+
 export function weekRange(date: Date = new Date()): { start: Date; end: Date } {
   return { start: startOfWeek(date), end: endOfWeek(date) };
 }

@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import type { Session } from '@/types/database';
-import { formatTime, toDateString } from '@/lib/dates';
+import { addDays, endOfMonth, formatTime, startOfMonth, startOfWeek, toDateString } from '@/lib/dates';
 import { PageHeader } from './AppShell';
 import { NATIVE_CALENDAR_REDIRECT, WEB_CALENDAR_REDIRECT } from '@/lib/nativeAuth';
 import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/nativeCalendar';
@@ -13,10 +13,15 @@ import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/native
 type CalendarEvent = { id: string; summary?: string; description?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } };
 type CalendarMode = 'month' | 'week';
 const CACHE_KEY_PREFIX = 'vow:calendar-events:';
-function getMonthStart(date: Date) { return new Date(date.getFullYear(), date.getMonth(), 1); }
-function getMonthEnd(date: Date) { return new Date(date.getFullYear(), date.getMonth() + 1, 0); }
-function getWeekStart(date: Date) { const day = date.getDay(); const diff = day === 0 ? -6 : 1 - day; const result = new Date(date); result.setDate(date.getDate() + diff); result.setHours(0,0,0,0); return result; }
 function getDaysBetween(start: Date, end: Date) { const days: Date[] = []; const current = new Date(start); while (current <= end) { days.push(new Date(current)); current.setDate(current.getDate() + 1); } return days; }
+function getDisplayedRange(date: Date, mode: CalendarMode) {
+  const start = mode === 'week' ? startOfWeek(date) : startOfMonth(date);
+  return { start, endExclusive: mode === 'week' ? addDays(start, 7) : addDays(endOfMonth(date), 1) };
+}
+function calendarCacheKey(userId: string, date: Date, mode: CalendarMode) {
+  const { start, endExclusive } = getDisplayedRange(date, mode);
+  return `${CACHE_KEY_PREFIX}${userId}:${mode}:${toDateString(start)}:${toDateString(endExclusive)}`;
+}
 function eventDate(event: CalendarEvent) { return event.start?.dateTime ? new Date(event.start.dateTime) : event.start?.date ? new Date(`${event.start.date}T00:00:00`) : null; }
 function sameDay(a: Date, b: Date) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
 function formatMonth(date: Date) { return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); }
@@ -56,8 +61,27 @@ export function CalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const createPanelRef = useRef<HTMLDivElement | null>(null);
   const routineInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const sessionLoadRequest = useRef(0);
+  const googleEventsLoadRequest = useRef(0);
+  const nativeEventsLoadRequest = useRef(0);
 
-  const loadSessions = useCallback(async () => { if (!authSession) { setLoading(false); return; } if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; } const start = new Date(); start.setMonth(start.getMonth() - 2); start.setHours(0,0,0,0); const end = new Date(); end.setMonth(end.getMonth() + 3); end.setHours(23,59,59,999); const { data, error: sessionsError } = await supabase.from('sessions').select('*').eq('user_id', authSession.user.id).or('and(scheduled_at.gte.' + start.toISOString() + ',scheduled_at.lte.' + end.toISOString() + '),scheduled_at.is.null').order('scheduled_at', { ascending: true, nullsFirst: false }); if (sessionsError) setError(navigator.onLine ? 'Could not refresh your schedule. Your saved calendar remains available.' : 'You’re offline. Reconnect to refresh your schedule.'); else { setSessions(data || []); setError(null); } setLoading(false); }, [authSession]);
+  const loadSessions = useCallback(async () => {
+    const requestId = ++sessionLoadRequest.current;
+    if (!authSession) { setLoading(false); return; }
+    if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; }
+    setLoading(true);
+    const { start, endExclusive } = getDisplayedRange(currentDate, mode);
+    const { data, error: sessionsError } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('user_id', authSession.user.id)
+      .or(`and(scheduled_at.gte.${start.toISOString()},scheduled_at.lt.${endExclusive.toISOString()}),scheduled_at.is.null`)
+      .order('scheduled_at', { ascending: true, nullsFirst: false });
+    if (requestId !== sessionLoadRequest.current) return;
+    if (sessionsError) setError(navigator.onLine ? 'Could not refresh your schedule. Your saved calendar remains available.' : 'You’re offline. Reconnect to refresh your schedule.');
+    else { setSessions(data || []); setError(null); }
+    setLoading(false);
+  }, [authSession, currentDate, mode]);
   const checkGoogleConnection = useCallback(async () => {
     if (!authSession || !navigator.onLine) return false;
     try {
@@ -87,8 +111,33 @@ export function CalendarPage() {
       return false;
     }
   }, [authSession]);
-  const loadNativeEvents = useCallback(async () => { if (!authSession || !Capacitor.isNativePlatform()) { setNativeEvents([]); return; } try { const start = getMonthStart(currentDate); start.setHours(0, 0, 0, 0); const end = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59, 999); setNativeEvents(await listNativeCalendarEvents(start, end)); } catch (err) { console.warn('[VOW] Device calendar read failed:', err); setNativeEvents([]); } }, [authSession, currentDate]);
-  const loadGoogleEvents = useCallback(async () => { if (!authSession || !googleConnected || !navigator.onLine) return; setGoogleLoading(true); try { const start = new Date(); start.setMonth(start.getMonth() - 1); start.setHours(0,0,0,0); const end = new Date(); end.setMonth(end.getMonth() + 3); end.setHours(23,59,59,999); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'list', timeMin: start.toISOString(), timeMax: end.toISOString() } }); if (functionError) throw functionError; const events = data?.events || []; setGoogleEvents(events); localStorage.setItem(`${CACHE_KEY_PREFIX}${authSession.user.id}`, JSON.stringify(events)); } catch (err) {
+  const loadNativeEvents = useCallback(async () => {
+    const requestId = ++nativeEventsLoadRequest.current;
+    if (!authSession || !Capacitor.isNativePlatform()) { setNativeEvents([]); return; }
+    try {
+      const { start, endExclusive } = getDisplayedRange(currentDate, mode);
+      const events = await listNativeCalendarEvents(start, new Date(endExclusive.getTime() - 1));
+      if (requestId === nativeEventsLoadRequest.current) setNativeEvents(events);
+    } catch (err) {
+      if (requestId !== nativeEventsLoadRequest.current) return;
+      console.warn('[VOW] Device calendar read failed:', err);
+      setNativeEvents([]);
+    }
+  }, [authSession, currentDate, mode]);
+  const loadGoogleEvents = useCallback(async () => {
+    const requestId = ++googleEventsLoadRequest.current;
+    if (!authSession || !googleConnected || !navigator.onLine) { setGoogleLoading(false); return; }
+    setGoogleLoading(true);
+    try {
+      const { start, endExclusive } = getDisplayedRange(currentDate, mode);
+      const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'list', timeMin: start.toISOString(), timeMax: endExclusive.toISOString() } });
+      if (functionError) throw functionError;
+      if (requestId !== googleEventsLoadRequest.current) return;
+      const events = data?.events || [];
+      setGoogleEvents(events);
+      localStorage.setItem(calendarCacheKey(authSession.user.id, currentDate, mode), JSON.stringify(events));
+    } catch (err) {
+      if (requestId !== googleEventsLoadRequest.current) return;
       console.warn('[VOW] Google Calendar refresh failed:', err);
       const context = (err as { context?: unknown })?.context;
       if (context instanceof Response) {
@@ -100,13 +149,17 @@ export function CalendarPage() {
         }
       }
       const connected = await checkGoogleConnection();
+      if (requestId !== googleEventsLoadRequest.current) return;
       if (!connected) return;
       setError(navigator.onLine ? 'Could not sync Google Calendar right now. Your saved calendar events remain available.' : 'You’re offline. Saved calendar events remain available; reconnect to sync.');
-    } finally { setGoogleLoading(false); } }, [authSession, googleConnected, checkGoogleConnection]);
+    } finally {
+      if (requestId === googleEventsLoadRequest.current) setGoogleLoading(false);
+    }
+  }, [authSession, googleConnected, currentDate, mode, checkGoogleConnection]);
   useEffect(() => {
     if (!authSession) { setGoogleEvents([]); return; }
-    try { setGoogleEvents(JSON.parse(localStorage.getItem(`${CACHE_KEY_PREFIX}${authSession.user.id}`) || '[]')); } catch { setGoogleEvents([]); }
-  }, [authSession]);
+    try { setGoogleEvents(JSON.parse(localStorage.getItem(calendarCacheKey(authSession.user.id, currentDate, mode)) || '[]')); } catch { setGoogleEvents([]); }
+  }, [authSession, currentDate, mode]);
   useEffect(() => {
     let raw: string | null = null;
     try {
@@ -181,7 +234,17 @@ export function CalendarPage() {
   function selectDate(day: Date) { const date = toDateString(day); setSelectedDate(date); setNewDate(date); setRoutineChange(''); setNewTitle(''); setShowCreate(true); requestAnimationFrame(() => { createPanelRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' }); }); }
   function openCreateForCurrentDate() { setSelectedDate(newDate); setShowCreate(true); requestAnimationFrame(() => createPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }
   async function createGoogleEvent() { if (!authSession || !googleConnected || (!newTitle.trim() && !routineChange.trim())) return; setCreatingEvent(true); setError(null); try { const title = newTitle.trim() || 'Routine change'; const description = routineChange.trim() || undefined; const start = new Date(`${newDate}T${newTime}`); const end = new Date(start.getTime() + Math.max(15, Number(newDuration) || 60) * 60000); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'create', event: { summary: title, description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, reminders: { useDefault: true } } } }); if (functionError) throw functionError; if (!data?.event) throw new Error('Google Calendar did not return the created event.'); const next = [...googleEvents, data.event]; setGoogleEvents(next); localStorage.setItem(`${CACHE_KEY_PREFIX}${authSession.user.id}`, JSON.stringify(next)); setShowCreate(false); setSelectedDate(null); setNewTitle(''); setRoutineChange(''); } catch (err) { setError(err instanceof Error ? err.message : 'Could not create Google Calendar event.'); } finally { setCreatingEvent(false); } }
-  const calendarDays = useMemo(() => { if (mode === 'week') { const start = getWeekStart(currentDate); const end = new Date(start); end.setDate(start.getDate() + 6); return getDaysBetween(start, end); } const monthStart = getMonthStart(currentDate); const monthEnd = getMonthEnd(currentDate); const gridStart = getWeekStart(monthStart); const gridEnd = new Date(getWeekStart(monthEnd)); gridEnd.setDate(gridEnd.getDate() + 6); return getDaysBetween(gridStart, gridEnd); }, [currentDate, mode]);
+  const calendarDays = useMemo(() => {
+    if (mode === 'week') {
+      const start = startOfWeek(currentDate);
+      return getDaysBetween(start, addDays(start, 6));
+    }
+    const monthStart = startOfMonth(currentDate);
+    const monthEnd = endOfMonth(currentDate);
+    const gridStart = startOfWeek(monthStart);
+    const gridEnd = addDays(startOfWeek(monthEnd), 6);
+    return getDaysBetween(gridStart, gridEnd);
+  }, [currentDate, mode]);
   const sessionsForDay = (day: Date) => sessions.filter((item) => Boolean(item.scheduled_at) && sameDay(new Date(item.scheduled_at as string), day));
   const allCalendarEvents = useMemo<CalendarEvent[]>(() => {
     // Android commonly mirrors a Google account into the device calendar.
@@ -217,7 +280,19 @@ export function CalendarPage() {
   const flexibleSessions = sessions.filter((item) => item.status === 'scheduled' && !item.scheduled_at && Boolean(item.day_of_week));
   const unscheduledSessions = sessions.filter((item) => item.status === 'scheduled' && !item.scheduled_at && !item.day_of_week);
   const eventsForDay = (day: Date) => allCalendarEvents.filter((event) => { const date = eventDate(event); return date ? sameDay(date, day) : false; });
-  const monthlyItems = useMemo(() => { const start = getMonthStart(currentDate); const end = getMonthEnd(currentDate); const sessionItems = sessions.filter((item) => { if (!item.scheduled_at) return false; const date = new Date(item.scheduled_at); return date >= start && date <= end; }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: sessionHistoryLabel(item.status, item.scheduled_at || '') })); const googleItems = allCalendarEvents.map((event) => ({ event, date: eventDate(event) })).filter((item): item is { event: CalendarEvent; date: Date } => item.date !== null && item.date >= start && item.date <= end).map(({ event, date }) => ({ id: `google-${event.id}`, date, title: event.summary || 'Google event', kind: 'Calendar event' })); return [...sessionItems, ...googleItems].sort((a, b) => a.date.getTime() - b.date.getTime()); }, [currentDate, sessions, allCalendarEvents]);
+  const monthlyItems = useMemo(() => {
+    const start = startOfMonth(currentDate);
+    const endExclusive = addDays(endOfMonth(currentDate), 1);
+    const sessionItems = sessions.filter((item) => {
+      if (!item.scheduled_at) return false;
+      const date = new Date(item.scheduled_at);
+      return date >= start && date < endExclusive;
+    }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: sessionHistoryLabel(item.status, item.scheduled_at || '') }));
+    const googleItems = allCalendarEvents.map((event) => ({ event, date: eventDate(event) }))
+      .filter((item): item is { event: CalendarEvent; date: Date } => item.date !== null && item.date >= start && item.date < endExclusive)
+      .map(({ event, date }) => ({ id: `google-${event.id}`, date, title: event.summary || 'Google event', kind: 'Calendar event' }));
+    return [...sessionItems, ...googleItems].sort((a, b) => a.date.getTime() - b.date.getTime());
+  }, [currentDate, sessions, allCalendarEvents]);
   function movePeriod(direction: number) { const next = new Date(currentDate); if (mode === 'month') next.setMonth(next.getMonth() + direction); else next.setDate(next.getDate() + direction * 7); setCurrentDate(next); setShowAllMonthlyItems(false); }
 
   return <div className="min-w-0 max-w-full overflow-x-clip">
