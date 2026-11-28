@@ -21,16 +21,30 @@ const navItems: { view: Exclude<View, 'legal'>; label: string; icon: ReactNode }
 export function AppShell({ currentView, onNavigate, children }: AppShellProps) {
   const { session } = useAuth();
   const [isPremium, setIsPremium] = useState(false);
+  const [logoCelebrating, setLogoCelebrating] = useState(false);
+  const logoCelebrationTimer = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current); }, []);
+  useEffect(() => () => {
+    if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+    if (logoCelebrationTimer.current !== null) window.clearTimeout(logoCelebrationTimer.current);
+  }, []);
   function finishPullRefresh() {
     if (refreshing) return;
     setRefreshing(true);
     window.dispatchEvent(new CustomEvent('vow:refresh', { detail: { view: currentView } }));
     if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => { setRefreshing(false); refreshTimer.current = null; }, 1200);
+  }
+  function handleBrandLogoTap() {
+    if (currentView !== 'upgrade') return;
+    setLogoCelebrating(true);
+    if (logoCelebrationTimer.current !== null) window.clearTimeout(logoCelebrationTimer.current);
+    logoCelebrationTimer.current = window.setTimeout(() => {
+      setLogoCelebrating(false);
+      logoCelebrationTimer.current = null;
+    }, 800);
   }
   useEffect(() => {
     let active = true;
@@ -54,12 +68,16 @@ export function AppShell({ currentView, onNavigate, children }: AppShellProps) {
     };
   }, [session?.user.id]);
   const visibleNavItems = navItems.filter((item) => !(item.view === 'upgrade' && isPremium));
+  const brandLogo = (className: string) => currentView === 'upgrade'
+    ? <button type="button" aria-label="Play the VOW celebration" onClick={handleBrandLogoTap} className="inline-flex rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vow-ink"><BrandLogo className={className} /></button>
+    : <BrandLogo className={className} />;
   return <div className="min-h-screen bg-vow-bg">
+    {logoCelebrating && <div className="vow-logo-celebration" role="status" aria-live="polite" aria-atomic="true"><span className="vow-logo-fireworks" aria-hidden="true" /><span>Make your VOW. Keep your VOW.</span></div>}
     <aside className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 w-56 border-r border-vow-border bg-vow-bg">
-      <div className="px-6 py-7 border-b border-vow-border"><BrandLogo className="w-28 h-auto" /></div>
+      <div className="px-6 py-7 border-b border-vow-border">{brandLogo('w-28 h-auto')}</div>
       <nav className="flex-1 px-3 py-6 space-y-px overflow-y-auto">{visibleNavItems.map((item) => <button key={item.view} onClick={() => onNavigate(item.view)} className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm transition-colors ${currentView === item.view ? 'text-vow-ink font-medium bg-vow-border/40' : 'text-vow-muted hover:text-vow-ink'}`}><span className={`flex items-center justify-center transition-opacity ${currentView === item.view ? 'opacity-100' : 'opacity-70'}`}>{item.icon}</span>{item.label}</button>)}</nav>
     </aside>
-    <header className="md:hidden fixed top-0 left-0 right-0 z-40 bg-vow-bg border-b border-vow-border px-6 flex items-center" style={{ height: 'calc(3.5rem + env(safe-area-inset-top))', paddingTop: 'env(safe-area-inset-top)' }}><BrandLogo className="w-20 h-auto" /></header>
+    <header className="md:hidden fixed top-0 left-0 right-0 z-40 bg-vow-bg border-b border-vow-border px-6 flex items-center" style={{ height: 'calc(3.5rem + env(safe-area-inset-top))', paddingTop: 'env(safe-area-inset-top)' }}>{brandLogo('w-20 h-auto')}</header>
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-vow-bg border-t border-vow-border" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}><div className="grid min-h-16" style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }}>{visibleNavItems.map((item) => { const active = currentView === item.view; return <button key={item.view} onClick={() => onNavigate(item.view)} className={`flex flex-col items-center justify-center gap-1 px-1 transition-colors ${active ? 'text-vow-ink' : 'text-vow-muted hover:text-vow-ink'}`} aria-label={item.label}><span className={`flex items-center justify-center transition-transform ${active ? 'scale-105' : ''}`}>{item.icon}</span><span className={`text-[9px] tracking-wide ${active ? 'font-medium' : ''}`}>{item.label}</span></button>; })}</div></nav>
     <main className="md:ml-56 min-h-screen" onTouchStart={(event) => { touchStartY.current = window.scrollY <= 2 ? (event.touches[0]?.clientY ?? null) : null; }} onTouchEnd={(event) => { const start = touchStartY.current; touchStartY.current = null; const end = event.changedTouches[0]?.clientY; if (start !== null && typeof end === 'number' && end - start > 90 && window.scrollY <= 2) finishPullRefresh(); }} style={{ paddingTop: 'calc(3.5rem + env(safe-area-inset-top))', paddingBottom: 'calc(4rem + env(safe-area-inset-bottom))' }}><div className={`w-full px-4 sm:px-6 md:px-8 lg:px-10 py-5 sm:py-6 md:py-9 max-w-6xl ${currentView === 'dashboard' || currentView === 'goals' ? 'vow-content-dense' : ''}`}>{refreshing && <div role="status" aria-label="Refreshing" aria-live="polite" className="mb-4 flex justify-center py-1"><span className="h-5 w-5 animate-spin rounded-full border-2 border-vow-border border-t-vow-ink" /></div>}{children}</div></main>
   </div>;
