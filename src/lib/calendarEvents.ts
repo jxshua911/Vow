@@ -15,7 +15,7 @@ export type ScheduledSessionLike = {
 
 export function getDisplayedCalendarRange(date: Date, mode: CalendarView) {
   const monthStart = startOfMonth(date);
-  const monthEndExclusive = addDays(endOfMonth(date), 1);
+  const monthEndExclusive = new Date(date.getFullYear(), date.getMonth() + 1, 1);
   if (mode === 'month') return { start: monthStart, endExclusive: monthEndExclusive };
 
   const weekStart = startOfWeek(date);
@@ -24,6 +24,14 @@ export function getDisplayedCalendarRange(date: Date, mode: CalendarView) {
     start: weekStart < monthStart ? monthStart : weekStart,
     endExclusive: weekEndExclusive > monthEndExclusive ? monthEndExclusive : weekEndExclusive,
   };
+}
+
+export function shiftDisplayedCalendarPeriod(date: Date, mode: CalendarView, direction: number): Date {
+  if (mode === 'week') return addDays(date, direction * 7);
+
+  const next = new Date(date.getFullYear(), date.getMonth() + direction, 1);
+  next.setDate(Math.min(date.getDate(), endOfMonth(next).getDate()));
+  return next;
 }
 
 export function calendarEventsCacheKey(userId: string, date: Date, mode: CalendarView) {
@@ -80,4 +88,23 @@ export function filterUpcomingScheduledSessions<T extends ScheduledSessionLike>(
       && startsInMonth(start, month)
       && start.getTime() >= now.getTime();
   });
+}
+
+export function filterCalendarSessions<T extends ScheduledSessionLike>(
+  sessions: readonly T[],
+  date: Date,
+  mode: CalendarView,
+): T[] {
+  const { start, endExclusive } = getDisplayedCalendarRange(date, mode);
+  const calendarStatuses = new Set(['scheduled', 'completed', 'missed', 'skipped', 'moved']);
+
+  return sessions
+    .filter((session) => {
+      if (!calendarStatuses.has(session.status) || !session.scheduled_at) return false;
+      const scheduledAt = new Date(session.scheduled_at);
+      return Number.isFinite(scheduledAt.getTime())
+        && scheduledAt >= start
+        && scheduledAt < endExclusive;
+    })
+    .sort((a, b) => new Date(a.scheduled_at || '').getTime() - new Date(b.scheduled_at || '').getTime());
 }
