@@ -296,11 +296,15 @@ function AppContent() {
             console.warn('[VOW] Notification permission was granted, but the reminder preference could not be enabled:', preferenceError);
           }
         }
-        try { localStorage.setItem(promptKey, 'true'); } catch { /* ignore */ }
+        // Only remember the automatic prompt after the user grants permission.
+        // A denial must leave the Profile toggle available as the explicit path.
+        if (permission === 'granted') {
+          try { localStorage.setItem(promptKey, 'true'); } catch { /* ignore */ }
+        }
       })
       .catch((err) => {
         console.warn('[VOW] Notification permission request failed:', err);
-        try { localStorage.setItem(promptKey, 'true'); } catch { /* ignore */ }
+        // Do not mark a failed prompt as completed; allow a later retry.
       });
   }, [session, termsAccepted]);
 
