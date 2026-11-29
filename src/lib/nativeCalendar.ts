@@ -90,7 +90,7 @@ export async function listNativeCalendarEvents(from: Date, to: Date): Promise<Na
   });
 }
 
-export async function syncSessionsToNativeCalendar(sessions: Session[], preferredAccountEmail?: string, calendarAccessGranted = false): Promise<number> {
+export async function syncSessionsToNativeCalendar(sessions: Session[], preferredAccountEmail?: string): Promise<number> {
   if (!Capacitor.isNativePlatform()) return 0;
   const upcoming = sessions.filter((session) => session.status === 'scheduled' && Boolean(session.scheduled_at) && new Date(session.scheduled_at as string).getTime() > Date.now());
   if (!upcoming.length || !await hasNativeCalendarAccess()) return 0;
