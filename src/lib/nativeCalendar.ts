@@ -191,7 +191,7 @@ export async function syncSessionsToNativeCalendar(sessions: Session[], preferre
 /** Replace a session event without deleting the existing event until its replacement exists. */
 export async function replaceSessionInNativeCalendar(previous: Session, updated: Session): Promise<string | null> {
   if (!Capacitor.isNativePlatform()) return null;
-  if (!await requestNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
+  if (!await hasNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
 
   if (!updated.scheduled_at) {
     await deleteSessionFromNativeCalendar(previous);
@@ -245,7 +245,7 @@ export async function replaceSessionInNativeCalendar(previous: Session, updated:
 /** Remove the native event that belongs to a VOW session, including legacy synced events. */
 export async function deleteSessionFromNativeCalendar(session: Session): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
-  if (!await requestNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
+  if (!await hasNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
   const storageKey = `${SYNCED_PREFIX}${session.id}`;
   const storedValue = localStorage.getItem(storageKey);
   let eventId = storedValue && storedValue !== 'true' ? storedValue : null;
