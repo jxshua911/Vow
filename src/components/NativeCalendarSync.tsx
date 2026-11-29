@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { requestNativeCalendarAccess, syncSessionsToNativeCalendar } from '@/lib/nativeCalendar';
+import { hasNativeCalendarAccess, requestNativeCalendarAccess, syncSessionsToNativeCalendar } from '@/lib/nativeCalendar';
 import type { Session } from '@/types/database';
 
 const ENABLE_KEY = 'vow:native-calendar-sync';
@@ -67,9 +67,9 @@ export function NativeCalendarSync() {
       setSyncFailed(false);
       let calendarAccessGranted = false;
       try {
-        calendarAccessGranted = await requestNativeCalendarAccess();
+        calendarAccessGranted = await hasNativeCalendarAccess();
       } catch (permissionError) {
-        console.warn('[VOW] Native calendar permission request failed:', permissionError);
+        console.warn('[VOW] Native calendar permission check failed:', permissionError);
       }
       if (!calendarAccessGranted) {
         localStorage.setItem(ENABLE_KEY, 'false');
@@ -122,8 +122,13 @@ export function NativeCalendarSync() {
     setMessage('');
     try {
       if (!enabled) {
-        // The sync effect requests calendar access exactly once and then passes
-        // that grant through to the native sync helper.
+        // Only this explicit user action may trigger the OS permission dialog.
+        const granted = await requestNativeCalendarAccess();
+        if (!granted) {
+          setMessage('Calendar access was not granted. Enable it in your device settings to sync.');
+          setSyncFailed(true);
+          return;
+        }
         localStorage.setItem(ENABLE_KEY, 'true');
         window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: true }));
         localStorage.removeItem(DISMISSED_KEY_PREFIX + userId);
