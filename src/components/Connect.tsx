@@ -7,6 +7,7 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { NATIVE_CALENDAR_REDIRECT } from '@/lib/nativeAuth';
 import { ArrowLeft } from '@/lib/ui-icons';
+import { userFacingError } from '@/lib/userFacingError';
 
 type ConnectState = Record<string, 'connected' | 'setup'>;
 const categories: { id: IntegrationCategory | 'all'; label: string }[] = [
@@ -25,6 +26,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
   const [connecting, setConnecting] = useState<string | null>(null);
   const [googleCalendarConnected, setGoogleCalendarConnected] = useState(false);
   const [googleCalendarAvailable, setGoogleCalendarAvailable] = useState(false);
+  const [googleCalendarMessage, setGoogleCalendarMessage] = useState('');
   const [showAll, setShowAll] = useState(() => localStorage.getItem(FIRST_VIEW_KEY) === 'true');
 
   useEffect(() => { localStorage.setItem('vow:connections', JSON.stringify(connected)); }, [connected]);
@@ -37,8 +39,13 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
       const available = !error && data?.available === true && data?.configured === true;
       setGoogleCalendarAvailable(available);
       setGoogleCalendarConnected(available && Boolean(data?.connected));
+      setGoogleCalendarMessage(error
+        ? 'Could not check Google Calendar availability. Please try again.'
+        : available
+        ? ''
+        : 'Google Calendar connection is not configured in this VOW environment.');
       if (available && data?.connected) setConnected((current) => ({ ...current, 'google-calendar': 'connected' }));
-    }).catch(() => { if (!cancelled) { setGoogleCalendarAvailable(false); setGoogleCalendarConnected(false); } });
+    }).catch(() => { if (!cancelled) { setGoogleCalendarAvailable(false); setGoogleCalendarConnected(false); setGoogleCalendarMessage('Could not check Google Calendar availability. Please try again.'); } });
     return () => { cancelled = true; };
   }, [session]);
 
@@ -58,15 +65,19 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
   async function connectIntegration(id: string) {
     if (!session || connecting) return;
     if (id === 'google-calendar') {
-      if (!googleCalendarAvailable) return;
+      if (!googleCalendarAvailable) {
+        setGoogleCalendarMessage('Google Calendar connection is currently unavailable.');
+        return;
+      }
       setConnecting(id);
+      setGoogleCalendarMessage('');
       try {
         const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : `${window.location.origin}/calendar/oauth/callback`;
         const { data, error: invokeError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } });
         if (invokeError || !data?.authorizationUrl) throw invokeError || new Error('Google Calendar is not configured yet.');
         if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl);
-      } catch {
-        setGoogleCalendarAvailable(false);
+      } catch (error) {
+        setGoogleCalendarMessage(userFacingError(error, 'Could not start Google Calendar connection. Please try again.'));
       } finally { setConnecting(null); }
       return;
     }
@@ -90,7 +101,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
       const unavailable = integration.status === 'setup-required' || (integration.id === 'google-calendar' && !googleCalendarAvailable);
       return <div key={integration.id} className="border border-vow-border p-4 md:p-5 flex items-center gap-4">
         <div className="w-11 h-11 border border-vow-border flex items-center justify-center shrink-0 bg-white p-2"><img src={integration.iconUrl} alt="" className="w-full h-full object-contain" loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} /></div>
-        <div className="min-w-0 flex-1"><div className="flex items-center gap-2 flex-wrap"><h3 className="text-sm font-medium text-vow-ink">{integration.name}</h3>{isConnected && <span className="text-[10px] text-vow-ink">Connected</span>}{unavailable && !isConnected && <span className="text-[10px] text-vow-muted">Unavailable</span>}</div><p className="text-xs text-vow-muted mt-1 leading-relaxed">{integration.description}</p><p className="text-[10px] text-vow-muted mt-2">Evidence: {integration.evidence.join(' · ')}</p></div>
+        <div className="min-w-0 flex-1"><div className="flex items-center gap-2 flex-wrap"><h3 className="text-sm font-medium text-vow-ink">{integration.name}</h3>{isConnected && <span className="text-[10px] text-vow-ink">Connected</span>}{unavailable && !isConnected && <span className="text-[10px] text-vow-muted">Unavailable</span>}</div><p className="text-xs text-vow-muted mt-1 leading-relaxed">{integration.description}</p><p className="text-[10px] text-vow-muted mt-2">Evidence: {integration.evidence.join(' · ')}</p>{integration.id === 'google-calendar' && googleCalendarMessage && <p role="status" className="text-xs text-vow-muted mt-2">{googleCalendarMessage}</p>}</div>
         <button disabled={isConnected || unavailable || connecting === integration.id} onClick={() => connectIntegration(integration.id)} className={`shrink-0 px-3 py-2 text-xs border transition-colors ${isConnected ? 'border-vow-border text-vow-muted' : unavailable ? 'border-vow-border text-vow-muted opacity-50 cursor-not-allowed' : 'border-vow-ink text-vow-ink hover:bg-vow-border/40 disabled:opacity-50'}`}>{isConnected ? 'Connected' : unavailable ? 'Unavailable' : connecting === integration.id ? 'Connecting…' : 'Connect'}</button>
       </div>;
     })}</div>

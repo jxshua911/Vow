@@ -2,6 +2,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { createPlanWeekWindows, mergePlanWindows, type PlanWeekWindow } from "./planWindows.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1026,18 +1027,16 @@ function meaningfulTokens(text: string) {
   );
 }
 
-function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "") {
-  const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
+function ensureWeeklyFocus(b: any, w: number, goalContext = "") {
   const focus = Array.isArray(b?.weekly_focus) ? b.weekly_focus : [];
   const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
-  if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
 
   // Some provider responses omit one or more weekly_focus entries even when
   // they contain a complete, concrete week-by-week session plan. Derive the
   // missing focus from that week's actual sessions (or its nearest milestone)
   // instead of rejecting an otherwise usable plan.
   if (focus.length < w) {
-    const sortedMilestones = [...milestones].sort(
+    const sortedMilestones = [...(Array.isArray(b?.milestones) ? b.milestones : [])].sort(
       (a: any, b: any) => Number(a?.week || 1) - Number(b?.week || 1)
     );
     b.weekly_focus = Array.from({ length: w }, (_, index) => {
@@ -1060,6 +1059,14 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
       return `Week ${weekNumber}: make measurable progress toward ${str(b?.outcome, 250) || str(goalContext, 250)}`.slice(0, 350);
     });
   }
+  return Array.isArray(b?.weekly_focus) ? b.weekly_focus : [];
+}
+
+function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "") {
+  const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
+  const focus = ensureWeeklyFocus(b, w, goalContext);
+  const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
+  if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
   if (w <= 16 && weekly.length < w) return "INSUFFICIENT_WEEKLY_SESSIONS";
 
   const planned = schedule(b, w, ds, str(b?.start_date) || new Date().toISOString().slice(0, 10), scheduleTimesEnabled);
@@ -1386,16 +1393,14 @@ Deno.serve(async (req) => {
       detectAmbiguousTerms(g?.outcome || "") ||
       hasNamedEntity ||
       /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
-    const [goalsResult, journalResult, knowledge, research] = await Promise.all([
+    const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
-      client(req).from("journal_entries").select("body, created_at, linked_goal_id").eq("user_id", uid).order("created_at", { ascending: false }).limit(10),
       searchKnowledge(knowledgeQuery),
       mode === "goal-plan" || researchRequired
         ? researchGoalFacts(str(g?.title || g?.outcome, 300), str(g?.why_it_matters, 500))
         : Promise.resolve([]),
     ]);
     const userGoals = goalsResult.data;
-    const userJournal = journalResult.data;
     const context = {
       goal: {
         title: str(g?.title || g?.outcome, 300),
@@ -1416,11 +1421,6 @@ Deno.serve(async (req) => {
         title: str(item?.title, 180),
         outcome: str(item?.outcome, 240),
         why_it_matters: str(item?.why_it_matters, 240),
-      })),
-      journalEntries: (userJournal || []).slice(0, 5).map((item: any) => ({
-        body: str(item?.body, 600),
-        created_at: item?.created_at,
-        linked_goal_id: item?.linked_goal_id,
       })),
       knowledge,
       research,
@@ -1472,7 +1472,7 @@ Deno.serve(async (req) => {
           [
             {
               role: "system",
-              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Use the supplied VOW knowledge base, domain profile, previous goals, recent journal context, and research results as your first planning reference. Use previous goals and journal entries only to personalise the plan when they are relevant to the current goal. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Use the supplied VOW knowledge base, domain profile, previous goals, and research results as your first planning reference. Use previous goals only to personalise the plan when they are relevant to the current goal. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ],
@@ -1546,7 +1546,7 @@ Deno.serve(async (req) => {
       const planMessages = [
             {
               role: "system",
-              content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. The VOW knowledge base, domain profile, previous goals, and recent journal context are core references: use relevant entries to ground methodology, actions, metrics and cautions before using web research. Use real-time web search and visit authoritative sources when current or specialist information can improve the plan. Use the supplied research results when available. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use previous goals and recent journal entries as personal context when relevant, but never expose unrelated private details or assume that past goals must continue. Never fill missing personal context with boilerplate. Verify resource URLs with web_search: when suitable, include one direct, genuinely relevant YouTube video and one authoritative website for this exact goal and level. Do not invent titles or URLs; omit an unavailable resource rather than fabricate it. The app may add clearly labelled YouTube searches and app suggestions separately. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
+              content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. The VOW knowledge base, domain profile, and previous goals are core references: use relevant knowledge and goal history to ground methodology, actions, metrics and cautions before using web research. Use real-time web search and visit authoritative sources when current or specialist information can improve the plan. Use the supplied research results when available. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use previous goals as personal context when relevant, but never assume that past goals must continue. Never fill missing personal context with boilerplate. Verify resource URLs with web_search: when suitable, include one direct, genuinely relevant YouTube video and one authoritative website for this exact goal and level. Do not invent titles or URLs; omit an unavailable resource rather than fabricate it. The app may add clearly labelled YouTube searches and app suggestions separately. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
                 ", "
               )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with outcome, success_metric, baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (one object per week, each containing week and sessions; sessions must contain one concrete, distinct session for each selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions (for every week, 3-6 meaningful objects with type,title,instructions,substeps (2-5 ordered concrete strings), and optional children for nested domain-specific groups/actions; type must be category for a grouping with children, exercise for an individual physical exercise, task for other executable work, or rest for an explicit break; every rest action must include duration_seconds as a positive integer and a clear title, and may omit instructions/substeps; children use the same recursive structure to a maximum depth of 5; use sets,reps,rest_seconds only when relevant and duration_minutes only when useful; include measurable completion criteria in instructions or target_metric; later weeks must remain equally executable, not become vague outlines)), session_templates (fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions), weekly_focus (exactly one string per week), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-4 objects with url,title,resource_type). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
 
@@ -1570,9 +1570,165 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ];
+      const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
+        .filter(Boolean)
+        .join(" ");
+      const planCategory = str(g?.domain?.category || g?.category, 80).toLowerCase();
       let b: any;
+      let windowedPlan = false;
+      let windowValidationError: string | null = null;
       try {
-        b = await ai(req, planMessages, "plan", researchRequired);
+        if (w <= 16) {
+          b = await ai(req, planMessages, "plan", researchRequired);
+        } else {
+          windowedPlan = true;
+          const systemPrompt = String(planMessages[0].content);
+          const outline = await ai(req, [
+            {
+              role: "system",
+              content: `${systemPrompt}\n\nLONG-PLAN OUTLINE OVERRIDE: This call creates only the plan skeleton for the full ${w}-week goal. Return outcome, success_metric, baseline, assumptions, milestones (2-8 with global week numbers), exactly ${w} weekly_focus strings (one for every global week), progression, checkpoints, risks, fallback_rules, summary, and references. Set weekly_session_templates and session_templates to empty arrays. Do not generate session actions in this call.`,
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                message,
+                ...context,
+                output_scope: `Create the outline only for a ${w}-week plan. Include a useful, distinct focus for every week.`,
+              }),
+            },
+          ], "plan", researchRequired);
+          b = outline;
+
+          if (outline?.clarification_needed !== true) {
+            ensureWeeklyFocus(outline, w, validationContext);
+            const outlineMilestones = Array.isArray(outline?.milestones) ? outline.milestones : [];
+            if (outlineMilestones.length < 2) {
+              windowValidationError = "INSUFFICIENT_MILESTONES";
+            } else {
+              const windows = createPlanWeekWindows(w, ds.length);
+              const generatedWindows: Array<{ window: PlanWeekWindow; plan: Record<string, unknown> }> = [];
+              const generateWindow = async (window: PlanWeekWindow) => {
+                const windowWeeks = window.endWeek - window.startWeek + 1;
+                const windowFocus = outline.weekly_focus.slice(window.startWeek - 1, window.endWeek);
+                const localMilestones = outlineMilestones.map((milestone: any) => ({
+                  ...milestone,
+                  week: Math.max(1, Math.min(windowWeeks, Number(milestone?.week) - window.startWeek + 1 || 1)),
+                }));
+                const generated = await ai(req, [
+                  {
+                    role: "system",
+                    content: `${systemPrompt}\n\nWINDOWED LONG-PLAN OVERRIDE: Generate only the sessions for global weeks ${window.startWeek}-${window.endWeek} of the ${w}-week plan. This response contains ${windowWeeks} local weeks numbered 1-${windowWeeks}. Return JSON with outcome, success_metric, baseline, milestones (at least two; use the supplied local milestone context), weekly_session_templates (exactly one entry for each local week, with one complete session for every selected day), session_templates (one complete fallback per selected day), and weekly_focus (use the supplied outline focus in order). Every selected day needs a concrete, distinct task and a complete action tree. Do not omit later-week actions or generate weeks outside this window.`,
+                  },
+                  {
+                    role: "user",
+                    content: JSON.stringify({
+                      message,
+                      ...context,
+                      goal: {
+                        ...context.goal,
+                        duration_weeks: windowWeeks,
+                        full_duration_weeks: w,
+                        window_start_week: window.startWeek,
+                        window_end_week: window.endWeek,
+                      },
+                      plan_outline: {
+                        outcome: outline.outcome,
+                        success_metric: outline.success_metric,
+                        baseline: outline.baseline,
+                        assumptions: outline.assumptions,
+                        milestones: localMilestones,
+                        weekly_focus: windowFocus,
+                        progression: outline.progression,
+                      },
+                      output_scope: `Generate local weeks 1-${windowWeeks} only. They correspond to global weeks ${window.startWeek}-${window.endWeek}.`,
+                    }),
+                  },
+                ], "plan", researchRequired);
+                if (generated?.clarification_needed === true) return { window, clarification: generated };
+
+                const normalizeChunk = (candidate: any) => ({
+                  ...candidate,
+                  outcome: str(candidate?.outcome, 500) || str(outline.outcome, 500),
+                  success_metric: str(candidate?.success_metric, 350) || str(outline.success_metric, 350),
+                  baseline: str(candidate?.baseline, 500) || str(outline.baseline, 500),
+                  milestones: localMilestones,
+                  weekly_focus: windowFocus,
+                  category: planCategory || str(outline.category, 80).toLowerCase(),
+                });
+                let chunk = normalizeChunk(generated);
+                let chunkValidationError = validatePlan(
+                  chunk,
+                  windowWeeks,
+                  ds,
+                  validationContext,
+                  g?.schedule_times_enabled === true,
+                  planCategory,
+                );
+                if (chunkValidationError) {
+                  try {
+                    const repaired = await ai(req, [
+                      {
+                        role: "system",
+                        content: "You are repairing one VOW plan window that failed its quality check. Return the complete corrected JSON for only the requested local weeks. Preserve the goal, selected days, week-window outline, and existing supported research. Repair the validation code directly. Every selected day needs a concrete, distinct session with a complete action tree. Do not invent facts or URLs.",
+                      },
+                      {
+                        role: "user",
+                        content: JSON.stringify({
+                          validation_error: chunkValidationError,
+                          goal: str(g?.title || g?.outcome, 300),
+                          context: validationContext,
+                          available_days: ds,
+                          window: { ...window, local_weeks: windowWeeks },
+                          outline: { weekly_focus: windowFocus, milestones: localMilestones },
+                          draft_plan: generated,
+                        }),
+                      },
+                    ], "planRetry", researchRequired, true);
+                    if (repaired?.clarification_needed !== true) {
+                      chunk = normalizeChunk(repaired);
+                      chunkValidationError = validatePlan(
+                        chunk,
+                        windowWeeks,
+                        ds,
+                        validationContext,
+                        g?.schedule_times_enabled === true,
+                        planCategory,
+                      );
+                    }
+                  } catch (retryError) {
+                    console.warn("[VOW AI] Window quality retry failed", {
+                      validation_error: chunkValidationError,
+                      error_code: retryError instanceof Error ? retryError.message : "PLAN_WINDOW_RETRY_FAILED",
+                    });
+                  }
+                }
+                return { window, plan: chunk, validationError: chunkValidationError || undefined };
+              };
+
+              for (let batchStart = 0; batchStart < windows.length; batchStart += 2) {
+                const batch = await Promise.all(windows.slice(batchStart, batchStart + 2).map(generateWindow));
+                const clarification = batch.find((result) => result.clarification)?.clarification;
+                if (clarification) {
+                  b = clarification;
+                  break;
+                }
+                const failedWindow = batch.find((result) => result.validationError);
+                if (failedWindow?.validationError) {
+                  windowValidationError = failedWindow.validationError;
+                  break;
+                }
+                generatedWindows.push(...batch.map(({ window, plan }) => ({
+                  window,
+                  plan: plan as Record<string, unknown>,
+                })));
+              }
+              if (!windowValidationError && b?.clarification_needed !== true) {
+                b = mergePlanWindows(outline, generatedWindows, w);
+                b.duration_weeks = w;
+              }
+            }
+          }
+        }
       } catch (e) {
         console.warn("plan AI failed", e);
         throw e;
@@ -1599,12 +1755,31 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           },
         });
       }
-      const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
-        .filter(Boolean)
-        .join(" ");
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
+      if (windowValidationError) {
+        const qualityAlertType = windowValidationError === "INSUFFICIENT_ACTION_TREE"
+          ? "action_tree_blocked"
+          : windowValidationError === "GENERIC_SESSION_TASK"
+          ? "generic_plan_blocked"
+          : windowValidationError === "REPETITIVE_SCHEDULE"
+          ? "repetitive_plan_blocked"
+          : "plan_quality_blocked";
+        await recordQualityAlert(req, uid, typeof p?.goal_id === "string" ? p.goal_id : null, "goal-plan", qualityAlertType, windowValidationError, str(g?.title || g?.outcome, 300), {
+          available_days: ds,
+          duration_weeks: w,
+          windowed_generation: true,
+          research_required: researchRequired,
+        });
+        await releasePlanningEntitlement(req, entitlementReservationId);
+        entitlementReservationId = null;
+        return json({
+          error: "VOW AI returned a plan that did not meet VOW's planning quality checks. Please try again.",
+          code: windowValidationError,
+          quality_alert: qualityAlertType,
+        }, 502);
+      }
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, planCategory || str(b?.category, 80).toLowerCase());
       let validationRetryRateLimited = false;
-      if (validationError && (
+      if (validationError && !windowedPlan && (
         validationError === "GENERIC_SESSION_TASK" ||
         validationError === "REPETITIVE_SCHEDULE" ||
         validationError.startsWith("CATEGORY_DETAIL_") ||

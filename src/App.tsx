@@ -295,12 +295,11 @@ function AppContent() {
           } catch (preferenceError) {
             console.warn('[VOW] Notification permission was granted, but the reminder preference could not be enabled:', preferenceError);
           }
+          try { localStorage.setItem(promptKey, 'true'); } catch { /* ignore */ }
         }
-        try { localStorage.setItem(promptKey, 'true'); } catch { /* ignore */ }
       })
       .catch((err) => {
         console.warn('[VOW] Notification permission request failed:', err);
-        try { localStorage.setItem(promptKey, 'true'); } catch { /* ignore */ }
       });
   }, [session, termsAccepted]);
 

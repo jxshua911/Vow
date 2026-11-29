@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { buildSupportEmail } from './emailTemplate.ts';
 
 const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
@@ -22,7 +23,6 @@ function secretKey(): string {
   }
   return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 }
-const escapeHtml = (value: string) => value.replace(/[&<>\'\"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] || character);
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
 Deno.serve(async (request) => {
@@ -132,12 +132,14 @@ Deno.serve(async (request) => {
     return json({ accepted: false, persisted: true, delivery_status: recorded ? 'failed' : 'unknown', delivery_configured: false, status_recorded: recorded });
   }
   const received = new Date(submission.created_at).toISOString();
-  const subject = `[VOW Support] ${issue.replace(/[\r\n]+/g, ' ').slice(0, 120)}`;
-  const replyInstructions = email
-    ? 'Reply directly to this email to respond to the requester; the reply-to address is set to the requester.'
-    : 'No reply email was provided, so this message does not have a requester reply-to address.';
-  const plainText = ['New support request', '', replyInstructions, '', `Name: ${name}`, `Email: ${email || 'Not provided'}`, `Issue: ${issue}`, '', 'Message', message, '', `Reference: ${submission.id}`, `Received: ${received}`].join('\n');
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;color:#111;background:#fff;line-height:1.5"><h1 style="font-size:20px;font-weight:600;margin:0 0 16px">New support request</h1><p style="padding:12px;background:#f2f5f8;border-radius:6px;font-size:14px">${escapeHtml(replyInstructions)}</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><td style="padding:6px 16px 6px 0;font-weight:600;vertical-align:top">Name</td><td style="padding:6px 0">${escapeHtml(name)}</td></tr><tr><td style="padding:6px 16px 6px 0;font-weight:600;vertical-align:top">Email</td><td style="padding:6px 0">${escapeHtml(email || 'Not provided')}</td></tr><tr><td style="padding:6px 16px 6px 0;font-weight:600;vertical-align:top">Issue</td><td style="padding:6px 0">${escapeHtml(issue)}</td></tr></table><h2 style="font-size:15px;margin:28px 0 8px">Message</h2><div style="white-space:pre-wrap;border-left:2px solid #111;padding-left:14px">${escapeHtml(message)}</div><p style="font-size:12px;color:#555;margin-top:28px">Reference: ${escapeHtml(submission.id)}<br>Received: ${escapeHtml(received)} UTC</p></div>`;
+  const { subject, text: plainText, html } = buildSupportEmail({
+    name,
+    email,
+    issue,
+    message,
+    submissionId: submission.id,
+    receivedAt: received,
+  });
   try {
     const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `vow-support-${submission.id}` }, body: JSON.stringify({ from, to: [recipient], reply_to: email || undefined, subject, text: plainText, html }) });
     const providerResult = await response.json().catch(() => ({}));
