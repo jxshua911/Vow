@@ -82,10 +82,10 @@ export async function listNativeCalendarEvents(from: Date, to: Date): Promise<Na
   });
 }
 
-export async function syncSessionsToNativeCalendar(sessions: Session[], preferredAccountEmail?: string): Promise<number> {
+export async function syncSessionsToNativeCalendar(sessions: Session[], preferredAccountEmail?: string, calendarAccessGranted = false): Promise<number> {
   if (!Capacitor.isNativePlatform()) return 0;
   const upcoming = sessions.filter((session) => session.status === 'scheduled' && Boolean(session.scheduled_at) && new Date(session.scheduled_at as string).getTime() > Date.now());
-  if (!upcoming.length || !await requestNativeCalendarAccess()) return 0;
+  if (!upcoming.length || (!calendarAccessGranted && !await requestNativeCalendarAccess())) return 0;
   // Keep the optional argument for older callers; the device default calendar wins.
   void preferredAccountEmail;
   const calendarId = await getCalendarId();
