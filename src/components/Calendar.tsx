@@ -50,7 +50,20 @@ export function CalendarPage() {
   const createPanelRef = useRef<HTMLDivElement | null>(null);
   const routineInputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const loadSessions = useCallback(async () => { if (!authSession) { setLoading(false); return; } if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; } const start = new Date(); start.setMonth(start.getMonth() - 2); start.setHours(0,0,0,0); const end = new Date(); end.setMonth(end.getMonth() + 3); end.setHours(23,59,59,999); const { data, error: sessionsError } = await supabase.from('sessions').select('*').eq('user_id', authSession.user.id).or('and(scheduled_at.gte.' + start.toISOString() + ',scheduled_at.lte.' + end.toISOString() + '),scheduled_at.is.null').order('scheduled_at', { ascending: true, nullsFirst: false }); if (sessionsError) setError(navigator.onLine ? 'Could not refresh your schedule. Your saved calendar remains available.' : 'You’re offline. Reconnect to refresh your schedule.'); else { setSessions(data || []); setError(null); } setLoading(false); }, [authSession]);
+  const loadSessions = useCallback(async () => {
+    if (!authSession) { setLoading(false); return; }
+    if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; }
+    // Load the user's full session history so past completed, missed, skipped
+    // and previously scheduled sessions remain visible when navigating back.
+    const { data, error: sessionsError } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('user_id', authSession.user.id)
+      .order('scheduled_at', { ascending: true, nullsFirst: false });
+    if (sessionsError) setError(navigator.onLine ? 'Could not refresh your schedule. Your saved calendar remains available.' : 'You’re offline. Reconnect to refresh your schedule.');
+    else { setSessions(data || []); setError(null); }
+    setLoading(false);
+  }, [authSession]);
   const checkGoogleConnection = useCallback(async () => {
     if (!authSession || !navigator.onLine) return false;
     try {
