@@ -7,6 +7,7 @@ import type { Session } from '@/types/database';
 
 const ENABLE_KEY = 'vow:native-calendar-sync';
 const DISMISSED_KEY_PREFIX = 'vow:native-calendar-sync-ui-dismissed:';
+const SYNC_STATE_EVENT = 'vow:native-calendar-sync-state';
 
 export function NativeCalendarSync() {
   const { session } = useAuth();
@@ -72,6 +73,7 @@ export function NativeCalendarSync() {
       }
       if (!calendarAccessGranted) {
         localStorage.setItem(ENABLE_KEY, 'false');
+        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
         if (!cancelled) {
           setEnabled(false);
           setMessage('Calendar access was not granted. You can enable phone calendar sync again when ready.');
@@ -123,12 +125,14 @@ export function NativeCalendarSync() {
         // The sync effect requests calendar access exactly once and then passes
         // that grant through to the native sync helper.
         localStorage.setItem(ENABLE_KEY, 'true');
+        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: true }));
         localStorage.removeItem(DISMISSED_KEY_PREFIX + userId);
         setHiding(false);
         setEnabled(true);
         setMessage('Refreshing your phone calendar…');
       } else {
         localStorage.setItem(ENABLE_KEY, 'false');
+        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
         setEnabled(false);
         dismissAfterSuccess('Phone calendar sync is off. Existing calendar events are unchanged.');
       }
