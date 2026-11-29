@@ -19,6 +19,14 @@ function nativeDescription(session: Session): string {
   return [task, ...steps.map((step, index) => `${index + 1}. ${step}`), `${session.duration_minutes} min commitment created from VOW.`].join('\n');
 }
 
+/** Silent permission check. Never opens the OS permission dialog. */
+export async function hasNativeCalendarAccess(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  const { result } = await CapacitorCalendar.checkAllPermissions();
+  return result.readCalendar === 'granted' && result.writeCalendar === 'granted';
+}
+
+/** Call only from an explicit user action. */
 export async function requestNativeCalendarAccess(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const { result } = await CapacitorCalendar.requestFullCalendarAccess();
@@ -41,7 +49,7 @@ async function getCalendarId(): Promise<string | undefined> {
 
 export async function addSessionToNativeCalendar(session: Session, preferredAccountEmail?: string): Promise<string | null> {
   if (!Capacitor.isNativePlatform() || !session.scheduled_at) return null;
-  if (!await requestNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
+  if (!await hasNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
   // Keep the optional argument for older callers; the device default calendar wins.
   void preferredAccountEmail;
   const calendarId = await getCalendarId();
@@ -63,7 +71,7 @@ export type NativeCalendarEvent = {
 
 export async function listNativeCalendarEvents(from: Date, to: Date): Promise<NativeCalendarEvent[]> {
   if (!Capacitor.isNativePlatform()) return [];
-  if (!await requestNativeCalendarAccess()) return [];
+  if (!await hasNativeCalendarAccess()) return [];
   const { result } = await CapacitorCalendar.listEventsInRange({
     from: from.getTime(),
     to: to.getTime(),
@@ -85,7 +93,7 @@ export async function listNativeCalendarEvents(from: Date, to: Date): Promise<Na
 export async function syncSessionsToNativeCalendar(sessions: Session[], preferredAccountEmail?: string, calendarAccessGranted = false): Promise<number> {
   if (!Capacitor.isNativePlatform()) return 0;
   const upcoming = sessions.filter((session) => session.status === 'scheduled' && Boolean(session.scheduled_at) && new Date(session.scheduled_at as string).getTime() > Date.now());
-  if (!upcoming.length || (!calendarAccessGranted && !await requestNativeCalendarAccess())) return 0;
+  if (!upcoming.length || !await hasNativeCalendarAccess()) return 0;
   // Keep the optional argument for older callers; the device default calendar wins.
   void preferredAccountEmail;
   const calendarId = await getCalendarId();
