@@ -100,7 +100,7 @@ export function NativeCalendarSync() {
         return;
       }
       try {
-        const created = await syncSessionsToNativeCalendar(data as Session[], undefined, calendarAccessGranted);
+        const created = await syncSessionsToNativeCalendar(data as Session[]);
         if (!cancelled) { setSyncing(false); dismissAfterSuccess(created ? created + ' upcoming VOW sessions are synced to your phone calendar.' : 'Phone calendar sync is up to date.'); }
       } catch (error) {
         console.error('[VOW] Native calendar sync failed:', error);
