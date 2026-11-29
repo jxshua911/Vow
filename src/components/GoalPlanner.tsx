@@ -366,6 +366,10 @@ async function invokeGoalAI(body: Record<string, unknown>) {
   try {
     if (context instanceof Response) {
       const payload = await context.clone().json();
+      const retryAfter = Number(payload?.retry_after_seconds);
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        throw new Error(`VOW AI is cooling down. Try again in ${Math.ceil(retryAfter)} seconds.`);
+      }
       if (payload?.error) throw new Error(String(payload.error));
     }
   } catch (contextError) {
@@ -415,7 +419,17 @@ export function GoalPlanner({
   const activeDraftStorageKey = 'vow-goal-planner-draft:' + userId + (resumeDraftId || draftGoalId ? ':' + (resumeDraftId || draftGoalId) : ':new');
   const [draftReady, setDraftReady] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
+  const [cooldownNow, setCooldownNow] = useState(Date.now());
+  const coolingDown = cooldownUntil !== null && cooldownUntil > cooldownNow;
+  const cooldownRemaining = coolingDown ? Math.ceil((cooldownUntil! - cooldownNow) / 1000) : 0;
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!coolingDown) return;
+    const timer = window.setInterval(() => setCooldownNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [coolingDown]);
   const [creationSuccess, setCreationSuccess] = useState(false);
   const [error, setError] = useState('');
   const [resourceError, setResourceError] = useState('');
@@ -720,8 +734,14 @@ export function GoalPlanner({
     return data || [];
   }
 
+  function recordCooldown(err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    const match = /cooling down\. Try again in (\d+) seconds/i.exec(message);
+    if (match) setCooldownUntil(Date.now() + Number(match[1]) * 1000);
+  }
+
   async function askQuestions() {
-    if (!rawInput.trim() || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
+    if (coolingDown || !rawInput.trim() || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
     if (rawInput.trim().length < 3) {
       setError('Please describe your goal in at least a few characters.');
       return;
@@ -814,6 +834,7 @@ export function GoalPlanner({
       );
       if (ie) throw ie;
     } catch (err) {
+      recordCooldown(err);
       setError(userFacingError(err, 'VOW could not prepare the follow-up questions. Please try again.'));
     } finally {
       setPlanning(false);
@@ -821,7 +842,7 @@ export function GoalPlanner({
   }
 
   async function buildPlan() {
-    if (!clarification || !domain || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
+    if (coolingDown || !clarification || !domain || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
     setPlanning(true);
     setError('');
     try {
@@ -935,6 +956,7 @@ export function GoalPlanner({
         console.warn('[VOW] Generated plan could not be persisted to the draft row:', draftPlanError.message);
       }
     } catch (err) {
+      recordCooldown(err);
       setError(userFacingError(err, 'VOW could not build the plan. Please try again.'));
     } finally {
       setPlanning(false);
@@ -1397,8 +1419,8 @@ export function GoalPlanner({
           ))}
           {error && (
             <div className="flex items-start gap-3 border-l-2 border-vow-ink pl-3">
-              <p className="text-sm text-vow-ink flex-1">{error}</p>
-              <button onClick={buildPlan} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">
+              <p className="text-sm text-vow-ink flex-1">{coolingDown ? `VOW AI is cooling down. Try again in ${cooldownRemaining} seconds.` : error}</p>
+              <button onClick={buildPlan} disabled={coolingDown} className="text-xs text-vow-ink underline underline-offset-4 shrink-0 disabled:opacity-40">
                 Retry
               </button>
             </div>
@@ -1407,8 +1429,8 @@ export function GoalPlanner({
             <button onClick={() => setClarification(null)} className="vow-btn-ghost">
               Back
             </button>
-            <button onClick={buildPlan} disabled={planning} className="vow-btn-primary flex-1">
-              {planning ? 'VOW is building your plan…' : 'Build my VOW plan'}
+            <button onClick={buildPlan} disabled={planning || coolingDown} className="vow-btn-primary flex-1">
+              {planning ? 'VOW is building your plan…' : coolingDown ? `Try again in ${cooldownRemaining}s` : 'Build my VOW plan'}
             </button>
           </div>
         </div>
@@ -1550,8 +1572,8 @@ export function GoalPlanner({
 
         {error && (
           <div className="flex items-start gap-3 border-l-2 border-vow-ink pl-3">
-            <p className="text-sm text-vow-ink flex-1">{error}</p>
-            <button onClick={askQuestions} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">
+            <p className="text-sm text-vow-ink flex-1">{coolingDown ? `VOW AI is cooling down. Try again in ${cooldownRemaining} seconds.` : error}</p>
+            <button onClick={askQuestions} disabled={coolingDown} className="text-xs text-vow-ink underline underline-offset-4 shrink-0 disabled:opacity-40">
               Retry
             </button>
           </div>
@@ -1563,10 +1585,10 @@ export function GoalPlanner({
           </button>
           <button
             onClick={askQuestions}
-            disabled={!rawInput.trim() || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0}
+            disabled={coolingDown || !rawInput.trim() || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0}
             className="vow-btn-primary flex-1"
           >
-            {planning ? 'VOW is preparing questions…' : missingSessionTimes.length > 0 ? `Choose time for ${missingSessionTimes.length} day${missingSessionTimes.length === 1 ? '' : 's'}` : !selectedDurationWeeks ? 'Choose a duration' : 'Continue'}
+            {planning ? 'VOW is preparing questions…' : coolingDown ? `Try again in ${cooldownRemaining}s` : missingSessionTimes.length > 0 ? `Choose time for ${missingSessionTimes.length} day${missingSessionTimes.length === 1 ? '' : 's'}` : !selectedDurationWeeks ? 'Choose a duration' : 'Continue'}
           </button>
         </div>
       </div>
