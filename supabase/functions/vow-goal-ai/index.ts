@@ -1365,7 +1365,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
@@ -1808,11 +1808,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "ENTITLEMENT_FINALIZE_FAILED",
             "GROQ_API_KEY_MISSING",
             "MISTRAL_API_KEY_MISSING",
-            "QWEN_API_KEY_MISSING",
-            "NOVA_API_KEY_MISSING",
             "MISTRAL_429",
-            "QWEN_429",
-            "NOVA_429",
             "OPENAI_API_KEY_MISSING",
             "AI_RESEARCH_NOT_PERFORMED",
             "GROQ_EMPTY_RESPONSE",
@@ -1872,8 +1868,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
     if (
       m === "GROQ_API_KEY_MISSING" ||
       m === "MISTRAL_API_KEY_MISSING" ||
-      m === "QWEN_API_KEY_MISSING" ||
-      m === "NOVA_API_KEY_MISSING" ||
       m === "AI_PROVIDER_UNAVAILABLE"
     )
       return json({ error: "VOW AI is temporarily unavailable." }, 503);
