@@ -595,17 +595,14 @@ async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX)
 }
 
 
-type AiProvider = "groq" | "mistral" | "qwen" | "nova";
+type AiProvider = "groq" | "mistral";
 
 function providerOrder(): AiProvider[] {
-  // Provider priority is an operational contract, not a probability.
-  // Keep the requested order deterministic so stale environment weights
-  // cannot silently route production traffic to a depleted provider first.
+  // Only the two approved providers are eligible for goal generation.
+  // Missing credentials are reported without exposing secret values.
   const configured: Array<[AiProvider, string]> = [
     ["groq", "GROQ_API_KEY"],
     ["mistral", "MISTRAL_API_KEY"],
-    ["nova", "AWS_BEARER_TOKEN_BEDROCK"],
-    ["qwen", "DASHSCOPE_API_KEY"],
   ];
   const enabled = configured
     .filter(([, envName]) => Boolean(Deno.env.get(envName)))
@@ -696,94 +693,6 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   }
 }
 
-async function callQwen(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("DASHSCOPE_API_KEY");
-  if (!key) throw new Error("QWEN_API_KEY_MISSING");
-  const baseUrl = (Deno.env.get("DASHSCOPE_BASE_URL") || "https://dashscope-us.aliyuncs.com/compatible-mode/v1").replace(/\/$/, "");
-  const model = Deno.env.get("QWEN_MODEL") || "qwen3.7-flash";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: MAX[kind],
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Qwen provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "QWEN_429" : `QWEN_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("QWEN_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function callNova(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("AWS_BEARER_TOKEN_BEDROCK");
-  if (!key) throw new Error("NOVA_API_KEY_MISSING");
-  const region = Deno.env.get("AWS_BEDROCK_REGION") || "us-east-1";
-  const model = Deno.env.get("AWS_NOVA_MODEL") || "amazon.nova-micro-v1:0";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const system = messages
-      .filter((m: any) => m?.role === "system")
-      .map((m: any) => ({ text: String(m.content || "") }))
-      .filter((m: any) => m.text);
-    const userMessages = messages
-      .filter((m: any) => m?.role !== "system")
-      .map((m: any) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: [{ text: String(m.content || "") }],
-      }));
-    const r = await fetch(
-      `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(model)}/converse`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-        signal: c.signal,
-        body: JSON.stringify({
-          system,
-          messages: userMessages,
-          inferenceConfig: { maxTokens: MAX[kind], temperature: 0.2 },
-        }),
-      }
-    );
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Nova provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "NOVA_429" : `NOVA_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.output?.message?.content
-      ?.filter((x: any) => typeof x?.text === "string")
-      ?.map((x: any) => x.text)
-      ?.join("");
-    if (!content?.trim()) throw new Error("NOVA_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researchRequired = false, preferFallback = false) {
   const requestId = await claimGuardrail(req);
   try {
@@ -805,22 +714,14 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
                 ...messages,
                 {
                   role: "system",
-                  content:
-                    provider === "groq"
-                      ? "Groq does not support provider-side web research. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available. Do not claim extra research, and return the same valid JSON structure requested by the original prompt."
-                      : "Fallback provider mode: provider-side web research is unavailable on this path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
+                  content: "Provider-side web research is unavailable on this path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
                 },
               ]
             : messages;
 
-        const result =
-          provider === "groq"
-            ? await callGroq(req, providerMessages, kind, researchRequired)
-            : provider === "mistral"
-              ? await callMistral(req, providerMessages, kind)
-              : provider === "qwen"
-                ? await callQwen(req, providerMessages, kind)
-                : await callNova(req, providerMessages, kind);
+        const result = provider === "groq"
+          ? await callGroq(req, providerMessages, kind, researchRequired)
+          : await callMistral(req, providerMessages, kind);
         console.log("[VOW AI] Provider succeeded", { provider });
         return result;
       } catch (providerError) {
