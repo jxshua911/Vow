@@ -1577,7 +1577,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         } else {
           // Keep each model response bounded. A 17–52 week plan is assembled
           // from independently generated and validated windows of at most 8 weeks.
-          const fullContext = JSON.parse(String(planMessages[1]?.content || "{}"));
           const windows: Array<{ start: number; end: number; plan: any }> = [];
           const fullPlanWeeks = w;
           for (let start = 1; start <= fullPlanWeeks; start += 8) {
@@ -1593,21 +1592,23 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             const userMessage = windowMessages.find((message: any) => message.role === "user");
             if (userMessage) {
               const windowContext = JSON.parse(String(userMessage.content || "{}"));
-              if (windowContext.context?.goal) {
-                windowContext.context.goal.duration_weeks = windowWeeks;
-                windowContext.context.goal.start_date = str(g?.start_date, 30);
-                windowContext.context.goal.deadline = str(g?.deadline, 30);
+              if (windowContext.goal) {
+                windowContext.goal.duration_weeks = windowWeeks;
+                windowContext.goal.start_date = str(g?.start_date, 30);
+                windowContext.goal.deadline = str(g?.deadline, 30);
               }
               windowContext.window = { start_week: start, end_week: end, full_duration_weeks: fullPlanWeeks };
               windowContext.prior_window_summary = windows.length
                 ? {
                     outcome: str(windows[0].plan?.outcome, 500),
                     completed_window_focus: windows.flatMap((item) => Array.isArray(item.plan?.weekly_focus) ? item.plan.weekly_focus : []).slice(-8),
-                    completed_window_milestones: windows.flatMap((item) => Array.isArray(item.plan?.milestones) ? item.plan.milestones : []).slice(-8).map((item: any) => ({
-                      title: str(item?.title, 160),
-                      description: str(item?.description, 250),
-                      week: Number(item?.week) + item.start - 1,
-                    })),
+                    completed_window_milestones: windows.flatMap((window) =>
+                      (Array.isArray(window.plan?.milestones) ? window.plan.milestones : []).map((milestone: any) => ({
+                        title: str(milestone?.title, 160),
+                        description: str(milestone?.description, 250),
+                        week: Number(milestone?.week) + window.start - 1,
+                      }))
+                    ).slice(-8),
                   }
                 : null;
               windowContext.message = String(windowContext.message || "")
