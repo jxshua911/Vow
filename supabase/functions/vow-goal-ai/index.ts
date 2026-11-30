@@ -555,46 +555,6 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
   }
 }
 
-async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new Error("OPENAI_API_KEY_MISSING");
-
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages,
-        max_completion_tokens: MAX[kind],
-        temperature: 0.15,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    const raw = await r.text();
-    if (r.ok) {
-      const payload = JSON.parse(raw);
-      const message = payload?.choices?.[0]?.message;
-      const content = message?.content;
-      if (typeof content !== "string" || !content.trim()) throw new Error("OPENAI_EMPTY_RESPONSE");
-      return parse(content);
-    }
-
-    console.error("OpenAI provider error", { status: r.status });
-    throw new Error(`OPENAI_PROVIDER_ERROR_${r.status}`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-
 type AiProvider = "groq" | "mistral";
 
 function providerOrder(): AiProvider[] {
@@ -728,35 +688,6 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
           provider,
           error: providerError instanceof Error ? providerError.message : String(providerError),
         });
-      }
-    }
-
-    // Paid fallback is deliberately opt-in during VOW launch.
-    // Keep this disabled while we are relying on free provider capacity.
-    if (Deno.env.get("VOW_AI_ENABLE_PAID_FALLBACK") === "true" && Deno.env.get("OPENAI_API_KEY")) {
-      const fallbackMessages = researchRequired
-        ? [
-            ...messages,
-            {
-              role: "system",
-              content:
-                "Emergency fallback mode: live web research is unavailable on this provider path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
-            },
-          ]
-        : messages;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const result = await callOpenAI(req, fallbackMessages, kind);
-          console.log("[VOW AI] OpenAI emergency fallback succeeded", { attempt: attempt + 1 });
-          return result;
-        } catch (openaiError) {
-          lastError = openaiError;
-          console.error("[VOW AI] OpenAI emergency fallback failed", {
-            attempt: attempt + 1,
-            error: openaiError instanceof Error ? openaiError.message : String(openaiError),
-          });
-          if (attempt === 0) await sleep(500);
-        }
       }
     }
 
@@ -1365,8 +1296,8 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
-          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
         if (!providerFailure) throw e;
@@ -1809,7 +1740,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "GROQ_API_KEY_MISSING",
             "MISTRAL_API_KEY_MISSING",
             "MISTRAL_429",
-            "OPENAI_API_KEY_MISSING",
             "AI_RESEARCH_NOT_PERFORMED",
             "GROQ_EMPTY_RESPONSE",
             "MISTRAL_EMPTY_RESPONSE",
