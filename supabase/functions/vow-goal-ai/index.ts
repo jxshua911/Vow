@@ -693,13 +693,11 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   }
 }
 
-async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researchRequired = false, preferFallback = false) {
+async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researchRequired = false) {
   const requestId = await claimGuardrail(req);
   try {
     const configuredProviders = providerOrder();
-    const providers = preferFallback && configuredProviders.length > 1
-      ? [...configuredProviders.slice(1), configuredProviders[0]]
-      : configuredProviders;
+    const providers = configuredProviders;
     console.log("[VOW AI] Provider routing", {
       selected: providers[0] || "none",
       fallback_order: providers.slice(1),
@@ -1367,7 +1365,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|QWEN_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|QWEN_429|NOVA_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|QWEN_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
@@ -1652,7 +1650,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           }
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError);
-          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429", "QWEN_429", "NOVA_429"].includes(retryErrorMessage);
+          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429"].includes(retryErrorMessage);
           console.warn("[VOW AI] Plan quality retry failed", {
             validation_error: validationError,
             error_code: validationRetryRateLimited ? retryErrorMessage : "PLAN_RETRY_FAILED",
@@ -1833,7 +1831,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       );
     }
     console.error("vow-goal-ai", { mode, error_code: telemetryCode });
-    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "QWEN_429" || m === "NOVA_429")
+    if (m === "GROQ_429" || m === "MISTRAL_429")
       return json(
         { error: "VOW AI is temporarily busy. Please try again shortly." },
         429,
