@@ -84,7 +84,7 @@ Deno.serve(async (request) => {
     "Thanks for being part of VOW.",
     "The VOW Team",
     "https://vowglobal.online",
-  ].join("\\n");
+  ].join("\n");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p><strong>Your VOW Premium is now active.</strong></p><p>You’re all set. Make a plan, take the next step, and keep your VOW.</p><p>Thanks for being part of VOW.<br>The VOW Team</p><p><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
 
   try {
