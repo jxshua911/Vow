@@ -75,7 +75,7 @@ Deno.serve(async (request) => {
 
   const displayNameRaw = user.user_metadata?.full_name || user.user_metadata?.name || user.email.split("@")[0];
   const displayName = String(displayNameRaw).trim().slice(0, 100) || "there";
-  const from = (Deno.env.get("VOW_SUPPORT_FROM_EMAIL") || "VOW <noreply@vowglobal.online>").trim();
+  const from = (Deno.env.get("VOW_PREMIUM_FROM_EMAIL") || "VOW Premium <premium@vowglobal.online>").trim();
   const text = [
     `Hi ${displayName},`, "",
     "Your VOW Premium is now active.",
