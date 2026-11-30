@@ -1722,31 +1722,22 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       m === "AI_USER_MONTHLY_LIMIT" ||
       m === "AI_GLOBAL_DAILY_BUDGET" ||
       m === "AI_GLOBAL_MONTHLY_BUDGET";
+    const isProviderFailure =
+      /^(?:GROQ|MISTRAL)_(?:PROVIDER_ERROR_\\d{3}|API_KEY_MISSING|EMPTY_RESPONSE|429)$/.test(m) ||
+      m === "AI_PROVIDER_UNAVAILABLE" ||
+      m === "INVALID_AI_JSON";
     const telemetryCode =
-      blocked
+      blocked || isProviderFailure ||
+      [
+        "AI_USAGE_CHECK_FAILED",
+        "AI_GUARDRAIL_CHECK_FAILED",
+        "ENTITLEMENT_CHECK_FAILED",
+        "ENTITLEMENT_RESERVATION_FAILED",
+        "ENTITLEMENT_FINALIZE_FAILED",
+        "AI_RESEARCH_NOT_PERFORMED",
+      ].includes(m)
         ? m
-        : [
-            "GROQ_429",
-            "AI_USAGE_CHECK_FAILED",
-            "AI_GUARDRAIL_CHECK_FAILED",
-            "AI_CONCURRENCY_LIMIT",
-            "AI_USER_DAILY_LIMIT",
-            "AI_USER_MONTHLY_LIMIT",
-            "AI_GLOBAL_DAILY_BUDGET",
-            "AI_GLOBAL_MONTHLY_BUDGET",
-            "ENTITLEMENT_CHECK_FAILED",
-            "ENTITLEMENT_RESERVATION_FAILED",
-            "ENTITLEMENT_FINALIZE_FAILED",
-            "GROQ_API_KEY_MISSING",
-            "MISTRAL_API_KEY_MISSING",
-            "MISTRAL_429",
-            "AI_RESEARCH_NOT_PERFORMED",
-            "GROQ_EMPTY_RESPONSE",
-            "MISTRAL_EMPTY_RESPONSE",
-            "INVALID_AI_JSON",
-          ].includes(m)
-          ? m
-          : "AI_REQUEST_FAILED";
+        : "AI_REQUEST_FAILED";
     if (uid) {
       await record(
         req,
@@ -1761,6 +1752,15 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       return json(
         { error: "VOW AI is temporarily busy. Please try again shortly." },
         429,
+        { "Retry-After": "30" }
+      );
+    // A provider's 402/401/5xx must not surface as an opaque HTTP 500 after
+    // every configured provider has already been attempted. Keep the precise
+    // provider code in telemetry while returning a retryable service response.
+    if (isProviderFailure)
+      return json(
+        { error: "VOW AI is temporarily unavailable. Please try again shortly." },
+        503,
         { "Retry-After": "30" }
       );
     if (m === "AI_USAGE_CHECK_FAILED")
