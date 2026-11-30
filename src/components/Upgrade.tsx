@@ -63,6 +63,15 @@ export function UpgradePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (usage?.plan !== 'premium') return;
+    // Store purchases are emailed by their verified server-side event handlers.
+    // This idempotent endpoint covers explicit manual Premium grants only.
+    void supabase.functions.invoke('vow-premium-email', { body: {} }).then(({ error }) => {
+      if (error) console.warn('[VOW] Premium activation email could not be confirmed:', error.message);
+    });
+  }, [usage?.plan]);
+
   async function handleRestore() {
     setRestoreState('');
     if (!Capacitor.isNativePlatform()) {
