@@ -1725,7 +1725,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         .join(" ");
       let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
       let validationRetryRateLimited = false;
-      if (validationError && (
+      if (w <= 16 && validationError && (
         validationError === "GENERIC_SESSION_TASK" ||
         validationError === "REPETITIVE_SCHEDULE" ||
         validationError.startsWith("CATEGORY_DETAIL_") ||
