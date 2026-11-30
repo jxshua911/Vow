@@ -597,39 +597,24 @@ async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX)
 
 type AiProvider = "groq" | "mistral" | "qwen" | "nova";
 
-function providerWeights(): Record<AiProvider, number> {
-  // Stable priority order: try the primary provider first, then walk the
-  // configured fallbacks. A random first choice makes rate-limit incidents
-  // unpredictable and can repeatedly select a provider with no available quota.
-  const defaults: Record<AiProvider, number> = { mistral: 0.6, groq: 0.3, qwen: 0.07, nova: 0.03 };
-  try {
-    const raw = JSON.parse(Deno.env.get("VOW_AI_PROVIDER_WEIGHTS") || "{}");
-    for (const provider of ["groq", "mistral", "qwen", "nova"] as AiProvider[]) {
-      const value = Number(raw?.[provider]);
-      if (Number.isFinite(value) && value >= 0) defaults[provider] = value;
-    }
-  } catch {
-    console.warn("[VOW AI] Invalid VOW_AI_PROVIDER_WEIGHTS; using defaults.");
-  }
-  return defaults;
-}
-
 function providerOrder(): AiProvider[] {
-  const weights = providerWeights();
-  const keyPresent: Record<AiProvider, boolean> = {
-    groq: Boolean(Deno.env.get("GROQ_API_KEY")),
-    mistral: Boolean(Deno.env.get("MISTRAL_API_KEY")),
-    qwen: Boolean(Deno.env.get("DASHSCOPE_API_KEY")),
-    nova: Boolean(Deno.env.get("AWS_BEARER_TOKEN_BEDROCK")),
-  };
-  const enabled = (["groq", "mistral", "qwen", "nova"] as AiProvider[])
-    .filter((provider) => keyPresent[provider]);
-  const prioritized = enabled
-    .filter((provider) => weights[provider] > 0)
-    .sort((a, b) => weights[b] - weights[a]);
-  // A zero-weight provider is still a fallback; if all weights are zero,
-  // retain the documented deterministic order instead of disabling AI.
-  return [...prioritized, ...enabled.filter((provider) => !prioritized.includes(provider))];
+  // Provider priority is an operational contract, not a probability.
+  // Keep the requested order deterministic so stale environment weights
+  // cannot silently route production traffic to a depleted provider first.
+  const configured: Array<[AiProvider, string]> = [
+    ["groq", "GROQ_API_KEY"],
+    ["mistral", "MISTRAL_API_KEY"],
+    ["nova", "AWS_BEARER_TOKEN_BEDROCK"],
+    ["qwen", "DASHSCOPE_API_KEY"],
+  ];
+  const enabled = configured
+    .filter(([, envName]) => Boolean(Deno.env.get(envName)))
+    .map(([provider]) => provider);
+  console.log("[VOW AI] Provider availability", {
+    enabled,
+    missing: configured.filter(([, envName]) => !Deno.env.get(envName)).map(([provider]) => provider),
+  });
+  return enabled;
 }
 
 async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX) {
@@ -809,7 +794,6 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
     console.log("[VOW AI] Provider routing", {
       selected: providers[0] || "none",
       fallback_order: providers.slice(1),
-      weights: providerWeights(),
     });
 
     let lastError: unknown = null;
