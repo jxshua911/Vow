@@ -1572,7 +1572,106 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           ];
       let b: any;
       try {
-        b = await ai(req, planMessages, "plan", researchRequired);
+        if (w <= 16) {
+          b = await ai(req, planMessages, "plan", researchRequired);
+        } else {
+          // Keep each model response bounded. A 17–52 week plan is assembled
+          // from independently generated and validated windows of at most 8 weeks.
+          const fullContext = JSON.parse(String(planMessages[1]?.content || "{}"));
+          const windows: Array<{ start: number; end: number; plan: any }> = [];
+          const fullPlanWeeks = w;
+          for (let start = 1; start <= fullPlanWeeks; start += 8) {
+            const end = Math.min(fullPlanWeeks, start + 7);
+            const windowWeeks = end - start + 1;
+            const windowMessages = planMessages.map((message: any) => ({ ...message }));
+            const systemMessage = windowMessages.find((message: any) => message.role === "system");
+            if (systemMessage) {
+              systemMessage.content = String(systemMessage.content || "")
+                .replace(`Duration (${w} weeks)`, `Duration (${windowWeeks} weeks)`);
+              systemMessage.content += `\n\nWINDOWED PLAN REQUIREMENT: Generate only weeks ${start}–${end} of the user's full ${fullPlanWeeks}-week goal. Return local week numbers 1–${windowWeeks} in all week-indexed fields. Provide a complete executable schedule for every selected day in every local week, with all required actions. This is window ${Math.ceil(start / 8)} of ${Math.ceil(fullPlanWeeks / 8)}. Treat prior-window context as completed work and make this window progress from it. Do not return sessions outside this window.`;
+            }
+            const userMessage = windowMessages.find((message: any) => message.role === "user");
+            if (userMessage) {
+              const windowContext = JSON.parse(String(userMessage.content || "{}"));
+              if (windowContext.context?.goal) {
+                windowContext.context.goal.duration_weeks = windowWeeks;
+                windowContext.context.goal.start_date = str(g?.start_date, 30);
+                windowContext.context.goal.deadline = str(g?.deadline, 30);
+              }
+              windowContext.window = { start_week: start, end_week: end, full_duration_weeks: fullPlanWeeks };
+              windowContext.prior_window_summary = windows.length
+                ? {
+                    outcome: str(windows[0].plan?.outcome, 500),
+                    completed_window_focus: windows.flatMap((item) => Array.isArray(item.plan?.weekly_focus) ? item.plan.weekly_focus : []).slice(-8),
+                    completed_window_milestones: windows.flatMap((item) => Array.isArray(item.plan?.milestones) ? item.plan.milestones : []).slice(-8).map((item: any) => ({
+                      title: str(item?.title, 160),
+                      description: str(item?.description, 250),
+                      week: Number(item?.week) + item.start - 1,
+                    })),
+                  }
+                : null;
+              windowContext.message = String(windowContext.message || "")
+                .replace(`Goal duration: ${w} weeks`, `Full goal duration: ${fullPlanWeeks} weeks. Generate only weeks ${start}–${end} (a ${windowWeeks}-week window).`);
+              userMessage.content = JSON.stringify(windowContext);
+            }
+            const windowPlan = await ai(req, windowMessages, "plan", researchRequired);
+            if (!windowPlan || typeof windowPlan !== "object") {
+              throw new Error(`PLAN_WINDOW_EMPTY_${start}_${end}`);
+            }
+            const windowValidationContext = [
+              str(g?.title || g?.outcome, 500),
+              str(g?.why_it_matters, 300),
+              message,
+            ].filter(Boolean).join(" ");
+            const windowError = validatePlan(
+              windowPlan,
+              windowWeeks,
+              ds,
+              windowValidationContext,
+              g?.schedule_times_enabled === true,
+              str(g?.domain?.category || g?.category || windowPlan?.category, 80).toLowerCase(),
+            );
+            if (windowError) {
+              console.error("[VOW AI] Windowed plan failed validation", {
+                start_week: start,
+                end_week: end,
+                validation_error: windowError,
+              });
+              throw new Error(`PLAN_WINDOW_VALIDATION_FAILED_${start}_${end}_${windowError}`);
+            }
+            windows.push({ start, end, plan: windowPlan });
+          }
+
+          const first = windows[0]?.plan;
+          if (!first || windows.length !== Math.ceil(fullPlanWeeks / 8)) {
+            throw new Error("PLAN_WINDOW_ASSEMBLY_INCOMPLETE");
+          }
+          const offsetWeek = (item: any, offset: number) => ({
+            ...item,
+            week: Math.max(1, Math.min(fullPlanWeeks, Math.round(Number(item?.week) || 1) + offset)),
+          });
+          b = {
+            ...first,
+            duration_weeks: fullPlanWeeks,
+            milestones: windows.flatMap((window) =>
+              (Array.isArray(window.plan?.milestones) ? window.plan.milestones : [])
+                .map((item: any) => offsetWeek(item, window.start - 1))
+            ),
+            weekly_focus: windows.flatMap((window) =>
+              Array.isArray(window.plan?.weekly_focus) ? window.plan.weekly_focus : []
+            ),
+            weekly_session_templates: windows.flatMap((window) =>
+              (Array.isArray(window.plan?.weekly_session_templates) ? window.plan.weekly_session_templates : [])
+                .map((item: any) => offsetWeek(item, window.start - 1))
+            ),
+            session_templates: first.session_templates || [],
+            references: [...new Map(
+              windows.flatMap((window) => Array.isArray(window.plan?.references) ? window.plan.references : [])
+                .filter((item: any) => item?.url)
+                .map((item: any) => [String(item.url), item])
+            ).values()].slice(0, 12),
+          };
+        }
       } catch (e) {
         console.warn("plan AI failed", e);
         throw e;
