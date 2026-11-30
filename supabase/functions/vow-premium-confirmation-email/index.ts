@@ -86,24 +86,16 @@ Deno.serve(async (request) => {
   const rawName = user.user_metadata?.full_name || user.user_metadata?.name || user.email.split("@")[0];
   const displayName = String(rawName).trim().slice(0, 100) || "there";
   const from = (Deno.env.get("VOW_SUPPORT_FROM_EMAIL") || "VOW <noreply@vowglobal.online>").trim();
-  const periodEnd = entitlement.current_period_end ? new Date(entitlement.current_period_end) : null;
-  const validPeriodEnd = periodEnd && Number.isFinite(periodEnd.getTime()) ? periodEnd : null;
-  const periodText = validPeriodEnd
-    ? `Your current subscription period ends on ${validPeriodEnd.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}.`
-    : "You can check your current subscription details in VOW.";
   const text = [
     `Hi ${displayName},`, "",
-    "Your VOW Premium access is now active.",
-    `Your billing plan is ${billingPeriod}.`,
-    periodText,
+    "Your VOW Premium is now active.",
+    "You’re all set. Make a plan, take the next step, and keep your VOW.",
     "",
-    "Open VOW to continue planning toward your goals.",
-    "If your account does not show Premium as active, reopen the app and check My Account.",
-    "",
-    "VOW Support",
+    "Thanks for being part of VOW.",
+    "The VOW Team",
     "https://vowglobal.online",
-  ].join("\n");
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p>Your <strong>VOW Premium access is now active.</strong></p><p>Your billing plan is ${escapeHtml(billingPeriod)}. ${escapeHtml(periodText)}</p><p>Open VOW to continue planning toward your goals.</p><p>If your account does not show Premium as active, reopen the app and check My Account.</p><p>VOW Support<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
+  ].join("\\n");
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p><strong>Your VOW Premium is now active.</strong></p><p>You’re all set. Make a plan, take the next step, and keep your VOW.</p><p>Thanks for being part of VOW.<br>The VOW Team</p><p><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -116,7 +108,7 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         from,
         to: [user.email],
-        subject: "Your VOW Premium access is active",
+        subject: "Your VOW Premium is now active",
         text,
         html,
         tags: [{ name: "category", value: "premium-activation" }],
