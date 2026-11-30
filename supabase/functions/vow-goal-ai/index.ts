@@ -1579,6 +1579,27 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           // from independently generated and validated windows of at most 8 weeks.
           const windows: Array<{ start: number; end: number; plan: any }> = [];
           const fullPlanWeeks = w;
+          const skeleton = await ai(req, [
+            {
+              role: "system",
+              content: `Create a concise, coherent master roadmap for this full ${fullPlanWeeks}-week goal. Use the supplied goal, answers, domain profile, knowledge and research. Do not generate sessions or action trees. Return ONLY JSON with outcome, success_metric, baseline, assumptions (0-8), milestones (at least 2, spread across the full horizon, each with title,description,week), weekly_focus (exactly ${fullPlanWeeks} distinct, progressive strings, one per week), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), and summary. Use global week numbers 1–${fullPlanWeeks}. Make the roadmap specific to this goal, realistic, safe, and progressively structured. Do not invent research or claims.`,
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                goal: context.goal,
+                answers,
+                references: refs,
+                domain,
+                research,
+                knowledge,
+                message,
+              }),
+            },
+          ], "plan", researchRequired);
+          if (!skeleton || typeof skeleton !== "object" || !Array.isArray(skeleton.weekly_focus) || skeleton.weekly_focus.length !== fullPlanWeeks) {
+            throw new Error("PLAN_SKELETON_INCOMPLETE");
+          }
           for (let start = 1; start <= fullPlanWeeks; start += 8) {
             const end = Math.min(fullPlanWeeks, start + 7);
             const windowWeeks = end - start + 1;
@@ -1598,6 +1619,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
                 windowContext.goal.deadline = str(g?.deadline, 30);
               }
               windowContext.window = { start_week: start, end_week: end, full_duration_weeks: fullPlanWeeks };
+              windowContext.master_roadmap = skeleton;
               windowContext.prior_window_summary = windows.length
                 ? {
                     outcome: str(windows[0].plan?.outcome, 500),
@@ -1652,15 +1674,14 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             week: Math.max(1, Math.min(fullPlanWeeks, Math.round(Number(item?.week) || 1) + offset)),
           });
           b = {
+            ...skeleton,
             ...first,
             duration_weeks: fullPlanWeeks,
             milestones: windows.flatMap((window) =>
               (Array.isArray(window.plan?.milestones) ? window.plan.milestones : [])
                 .map((item: any) => offsetWeek(item, window.start - 1))
             ),
-            weekly_focus: windows.flatMap((window) =>
-              Array.isArray(window.plan?.weekly_focus) ? window.plan.weekly_focus : []
-            ),
+            weekly_focus: skeleton.weekly_focus,
             weekly_session_templates: windows.flatMap((window) =>
               (Array.isArray(window.plan?.weekly_session_templates) ? window.plan.weekly_session_templates : [])
                 .map((item: any) => offsetWeek(item, window.start - 1))
