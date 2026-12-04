@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
+import { SplashScreen } from '@capacitor/splash-screen';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { ThemeProvider, useTheme } from '@/lib/theme';
@@ -421,6 +422,12 @@ function AppContent() {
   }
 
   const contentReady = !loading && !settingsLoading && !termsLoading;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !splashMinElapsed || !contentReady) return;
+    void SplashScreen.hide({ fadeOutDuration: SPLASH_FADE_OUT_MS }).catch((error) => {
+      console.warn('[VOW] Could not hide the native splash screen:', error);
+    });
+  }, [splashMinElapsed, contentReady]);
   useEffect(() => { if (splashMounted && splashMinElapsed && contentReady && !splashFadingOut) { setSplashFadingOut(true); const timer = window.setTimeout(() => setSplashMounted(false), SPLASH_FADE_OUT_MS); return () => window.clearTimeout(timer); } }, [splashMounted, splashMinElapsed, contentReady, splashFadingOut]);
 
   let content: React.ReactNode;

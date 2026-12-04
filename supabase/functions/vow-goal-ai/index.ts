@@ -597,16 +597,15 @@ async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX,
 }
 
 
-type AiProvider = "groq" | "mistral" | "qwen" | "nova";
+type AiProvider = "groq" | "mistral" | "nova";
 
 function providerWeights(): Record<AiProvider, number> {
-  // Stable priority order: try the primary provider first, then walk the
-  // configured fallbacks. A random first choice makes rate-limit incidents
-  // unpredictable and can repeatedly select a provider with no available quota.
-  const defaults: Record<AiProvider, number> = { mistral: 0.6, groq: 0.3, qwen: 0.07, nova: 0.03 };
+  // Provider availability is deterministic: Groq is always first, Mistral
+  // is always second, and Nova is always the final configured fallback.
+  const defaults: Record<AiProvider, number> = { groq: 1, mistral: 1, nova: 1 };
   try {
     const raw = JSON.parse(Deno.env.get("VOW_AI_PROVIDER_WEIGHTS") || "{}");
-    for (const provider of ["groq", "mistral", "qwen", "nova"] as AiProvider[]) {
+    for (const provider of ["groq", "mistral", "nova"] as AiProvider[]) {
       const value = Number(raw?.[provider]);
       if (Number.isFinite(value) && value >= 0) defaults[provider] = value;
     }
@@ -617,21 +616,13 @@ function providerWeights(): Record<AiProvider, number> {
 }
 
 function providerOrder(): AiProvider[] {
-  const weights = providerWeights();
   const keyPresent: Record<AiProvider, boolean> = {
     groq: Boolean(Deno.env.get("GROQ_API_KEY")),
     mistral: Boolean(Deno.env.get("MISTRAL_API_KEY")),
-    qwen: Boolean(Deno.env.get("DASHSCOPE_API_KEY")),
     nova: Boolean(Deno.env.get("AWS_BEARER_TOKEN_BEDROCK")),
   };
-  const enabled = (["groq", "mistral", "qwen", "nova"] as AiProvider[])
+  return (["groq", "mistral", "nova"] as AiProvider[])
     .filter((provider) => keyPresent[provider]);
-  const prioritized = enabled
-    .filter((provider) => weights[provider] > 0)
-    .sort((a, b) => weights[b] - weights[a]);
-  // A zero-weight provider is still a fallback; if all weights are zero,
-  // retain the documented deterministic order instead of disabling AI.
-  return [...prioritized, ...enabled.filter((provider) => !prioritized.includes(provider))];
 }
 
 async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX, onUsage?: (model: string, usage: any) => Promise<void>) {
@@ -836,9 +827,7 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
   };
   try {
     const configuredProviders = providerOrder();
-    const providers = preferFallback && configuredProviders.length > 1
-      ? [...configuredProviders.slice(1), configuredProviders[0]]
-      : configuredProviders;
+    const providers = configuredProviders;
     console.log("[VOW AI] Provider routing", {
       selected: providers[0] || "none",
       fallback_order: providers.slice(1),
@@ -867,9 +856,7 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
             ? await callGroq(req, providerMessages, kind, researchRequired, (model, usage) => usageRecorder(provider, model, usage))
             : provider === "mistral"
               ? await callMistral(req, providerMessages, kind, (model, usage) => usageRecorder(provider, model, usage))
-              : provider === "qwen"
-                ? await callQwen(req, providerMessages, kind, (model, usage) => usageRecorder(provider, model, usage))
-                : await callNova(req, providerMessages, kind, (model, usage) => usageRecorder(provider, model, usage));
+              : await callNova(req, providerMessages, kind, (model, usage) => usageRecorder(provider, model, usage));
         console.log("[VOW AI] Provider succeeded", { provider });
         return result;
       } catch (providerError) {
