@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { importPKCS8, SignJWT } from "npm:jose@6.1.0";
+import { tierForCountry } from "../_shared/googlePlayMarket.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -203,20 +204,17 @@ Deno.serve(async (req) => {
       }
     }
 
-    const storeRegionCode = typeof purchase.regionCode === "string" && /^[A-Z]{2}$/.test(purchase.regionCode.toUpperCase())
-      ? purchase.regionCode.toUpperCase()
-      : null;
-    let marketTier: string | null = null;
-    if (storeRegionCode) {
-      const { data: market, error: marketError } = await serviceClient
+    const market = await tierForCountry(purchase.regionCode, async (countryCode) => {
+      const { data, error } = await serviceClient
         .from("vow_google_play_market_catalog")
         .select("market_tier")
-        .eq("country_code", storeRegionCode)
+        .eq("country_code", countryCode)
         .eq("is_enabled", true)
         .maybeSingle();
-      if (marketError) throw new Error("GOOGLE_PLAY_MARKET_LOOKUP_FAILED");
-      marketTier = market?.market_tier ?? null;
-    }
+      return { marketTier: data?.market_tier, error };
+    });
+    const storeRegionCode = market.countryCode;
+    const marketTier = market.marketTier;
 
     const { error: recordError } = await serviceClient.rpc("vow_set_subscription_record", {
       p_user_id: user.id,
@@ -233,14 +231,12 @@ Deno.serve(async (req) => {
 
     if (recordError) throw new Error("SUBSCRIPTION_RECORD_FAILED");
 
-    if (storeRegionCode) {
-      const { error: marketAssignmentError } = await serviceClient
-        .from("vow_subscription_records")
-        .update({ store_region_code: storeRegionCode, market_tier: marketTier })
-        .eq("provider", "google_play")
-        .eq("provider_purchase_id", purchaseToken);
-      if (marketAssignmentError) throw new Error("GOOGLE_PLAY_MARKET_ASSIGNMENT_FAILED");
-    }
+    const { error: marketAssignmentError } = await serviceClient
+      .from("vow_subscription_records")
+      .update({ store_region_code: storeRegionCode, market_tier: marketTier })
+      .eq("provider", "google_play")
+      .eq("provider_purchase_id", purchaseToken);
+    if (marketAssignmentError) throw new Error("GOOGLE_PLAY_MARKET_ASSIGNMENT_FAILED");
 
     // Google recommends server-side acknowledgement after verification.
     if (active && purchase.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") {
@@ -300,6 +296,12 @@ Deno.serve(async (req) => {
     });
   } catch (error) {
     const code = error instanceof Error ? error.message : "GOOGLE_PLAY_VERIFICATION_FAILED";
+    if (code.startsWith("GOOGLE_PLAY_MARKET_UNMAPPED:")) {
+      return json(422, {
+        error: "GOOGLE_PLAY_MARKET_UNMAPPED",
+        countryCode: code.slice("GOOGLE_PLAY_MARKET_UNMAPPED:".length),
+      });
+    }
     return json(502, { error: code });
   }
 });
