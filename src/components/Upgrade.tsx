@@ -4,6 +4,7 @@ import { PageHeader } from './AppShell';
 import { getEntitlementSnapshot, refreshEntitlementSnapshot, type EntitlementSnapshot } from '@/lib/entitlements';
 import { getPremiumProducts, openPremiumManagement, purchasePremium, restorePremium } from '@/lib/premiumPurchases';
 import { VOW_PREMIUM_MONTHLY } from '@/lib/premiumConfig';
+import { getGooglePlayPriceLabel, hasGooglePlayPrice } from '@/lib/googlePlayPrice';
 import { userFacingError } from '@/lib/userFacingError';
 
 
@@ -25,10 +26,12 @@ export function UpgradePage() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [purchaseState, setPurchaseState] = useState('');
   const [products, setProducts] = useState<Array<{ identifier: string; price: number; priceString: string }>>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
   const monthlyProduct = products.find((product) => product.identifier === VOW_PREMIUM_MONTHLY);
+  const localizedPrice = monthlyProduct && hasGooglePlayPrice(monthlyProduct.priceString) ? monthlyProduct.priceString : null;
   // Approved launch pricing; Google Play's localized catalogue price takes over when available.
   const isPremium = usage?.plan === 'premium';
-  const selectedProduct = monthlyProduct;
+  const selectedProduct = localizedPrice ? monthlyProduct : undefined;
 
   useEffect(() => {
     let active = true;
@@ -53,7 +56,9 @@ export function UpgradePage() {
         price: Number(product.price || 0),
         priceString: product.priceString || '',
       })));
-    }).catch(() => { if (active) setProducts([]); });
+    }).catch(() => { if (active) setProducts([]); }).finally(() => {
+      if (active) setProductsLoading(false);
+    });
     return () => {
       active = false;
       window.removeEventListener('vow:entitlement-changed', onEntitlementChanged);
@@ -88,6 +93,10 @@ export function UpgradePage() {
     setPurchaseState('');
     if (!Capacitor.isNativePlatform()) {
       setPurchaseState('VOW Premium subscriptions are currently available through Google Play on Android. Open VOW on an Android device to subscribe.');
+      return;
+    }
+    if (!monthlyProduct || !hasGooglePlayPrice(monthlyProduct.priceString)) {
+      setPurchaseState('Google Play pricing is currently unavailable. Please try again later.');
       return;
     }
     try {
@@ -164,7 +173,7 @@ export function UpgradePage() {
       <div className="grid grid-cols-1 gap-4 mb-6">
         <div className="relative border border-vow-ink rounded-xl p-5 pt-8">
           <p className="text-sm font-medium text-vow-ink mb-4">Premium</p>
-          <div className="text-3xl font-medium text-vow-ink mb-1">{monthlyProduct?.priceString || (Capacitor.isNativePlatform() ? 'Loading Google Play price…' : 'See price on Android')}</div>
+          <div className="text-3xl font-medium text-vow-ink mb-1">{getGooglePlayPriceLabel(monthlyProduct?.priceString, productsLoading, Capacitor.isNativePlatform())}</div>
           <p className="text-xs text-vow-muted mb-5">per month</p>
           <div className="space-y-2.5">{premiumBenefits.map((benefit) => <div key={benefit} className="flex items-start gap-2 text-sm text-vow-muted"><span aria-hidden="true" className="text-vow-ink">✓</span><span>{benefit}</span></div>)}</div>
         </div>
