@@ -30,7 +30,7 @@ function ResourceIcon({ type }: { type: GoalResource['resource_type'] }) {
   return <Link2 className="w-4 h-4" />;
 }
 
-export function GoalResources({ goalId }: { goalId: string }) {
+export function GoalResources({ goalId, readOnly = false }: { goalId: string; readOnly?: boolean }) {
   const [resources, setResources] = useState<Array<GoalResource & { displayUrl: string }>>([]);
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(true);
@@ -132,7 +132,7 @@ export function GoalResources({ goalId }: { goalId: string }) {
           <p className="text-xs text-vow-muted mt-1">Add a link that represents the outcome you want. You can use a picture or other inspiration yourself; VOW will focus on turning your goal into a practical plan.</p>
         </div>
       </div>
-      <div className="border border-vow-border p-4 mb-4 space-y-3">
+      {!readOnly && <div className="border border-vow-border p-4 mb-4 space-y-3">
         <input
           value={url}
           onChange={(e) => { setUrl(e.target.value); if (error) setError(''); }}
@@ -147,7 +147,7 @@ export function GoalResources({ goalId }: { goalId: string }) {
         <button type="button" onClick={addResource} disabled={!url.trim() || saving} className="vow-btn-soft text-xs disabled:opacity-50">
           {saving ? 'Saving…' : 'Add reference'}
         </button>
-      </div>
+      </div>}
       {loading ? (
         <div className="text-vow-muted text-sm">Loading references…</div>
       ) : resources.length === 0 ? (
@@ -179,7 +179,7 @@ export function GoalResources({ goalId }: { goalId: string }) {
                   </button>
                 )}
               </div>
-              {!resource.isPlanReference && <button type="button" onClick={() => removeResource(resource.id)} className="text-xs text-vow-muted hover:text-vow-ink disabled:opacity-50 flex-shrink-0" aria-label={`Remove reference ${resource.title || resource.url}`}>
+              {!readOnly && !resource.isPlanReference && <button type="button" onClick={() => removeResource(resource.id)} className="text-xs text-vow-muted hover:text-vow-ink disabled:opacity-50 flex-shrink-0" aria-label={`Remove reference ${resource.title || resource.url}`}>
                 <Trash2 className="w-4 h-4" />
               </button>}
             </div>

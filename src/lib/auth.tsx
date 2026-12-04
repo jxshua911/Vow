@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { PASSWORD_RECOVERY_STORAGE_KEY } from './passwordRecovery';
 
-interface AuthContextValue { session: Session | null; loading: boolean; displayName: string; updateDisplayName: (name: string) => Promise<{ error: Error | null }>; }
-const AuthContext = createContext<AuthContextValue>({ session: null, loading: true, displayName: 'there', updateDisplayName: async () => ({ error: null }) });
+interface AuthContextValue { session: Session | null; loading: boolean; displayName: string; passwordRecovery: boolean; clearPasswordRecovery: () => void; updateDisplayName: (name: string) => Promise<{ error: Error | null }>; }
+const AuthContext = createContext<AuthContextValue>({ session: null, loading: true, displayName: 'there', passwordRecovery: false, clearPasswordRecovery: () => undefined, updateDisplayName: async () => ({ error: null }) });
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function getDisplayName(session: Session | null) {
@@ -58,9 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState('there');
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
     let active = true;
+    try {
+      setPasswordRecovery(window.sessionStorage.getItem(PASSWORD_RECOVERY_STORAGE_KEY) === 'true');
+    } catch {
+      // Session storage is optional; the Supabase recovery event remains authoritative.
+    }
 
     const applySession = (nextSession: Session | null) => {
       setSession(nextSession);
@@ -90,11 +97,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+        try { window.sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, 'true'); } catch { /* optional storage */ }
+      }
+      if (event === 'SIGNED_OUT') {
+        setPasswordRecovery(false);
+        try { window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY); } catch { /* optional storage */ }
+      }
       applySession(nextSession);
     });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+    const onNativePasswordRecovery = () => setPasswordRecovery(true);
+    window.addEventListener('vow:password-recovery', onNativePasswordRecovery);
+    return () => { active = false; listener.subscription.unsubscribe(); window.removeEventListener('vow:password-recovery', onNativePasswordRecovery); };
   }, []);
+
+  function clearPasswordRecovery() {
+    setPasswordRecovery(false);
+    try { window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY); } catch { /* optional storage */ }
+  }
 
   async function updateDisplayName(name: string) {
     const next = name.trim();
@@ -132,7 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setDisplayName(next);
     return { error: null };
   }
-  return <AuthContext.Provider value={{ session, loading, displayName, updateDisplayName }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ session, loading, displayName, passwordRecovery, clearPasswordRecovery, updateDisplayName }}>{children}</AuthContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
