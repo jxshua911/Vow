@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { supabase } from './supabase';
+import { PASSWORD_RECOVERY_STORAGE_KEY } from './passwordRecovery';
 
 export const NATIVE_OAUTH_REDIRECT = 'com.vow.app://callback';
 export const NATIVE_CALENDAR_REDIRECT = 'com.vow.app://calendar-callback';
@@ -64,6 +65,14 @@ export async function initNativeAuthListener() {
         return;
       }
 
+      if (urlObj.searchParams.get('type') === 'recovery') {
+        try {
+          window.sessionStorage.setItem(PASSWORD_RECOVERY_STORAGE_KEY, 'true');
+        } catch {
+          // The auth event is also dispatched for an already-mounted app.
+        }
+        window.dispatchEvent(new CustomEvent('vow:password-recovery'));
+      }
       console.log('[VOW OAuth] Session established successfully.');
       window.dispatchEvent(new CustomEvent('vow:oauth-success'));
     } catch (error) {

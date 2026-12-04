@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { SignJWT, importPKCS8 } from "npm:jose@6.1.0";
+import { getAccountDeletionSchedule } from "../_shared/accountDeletionSchedule.ts";
 const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:CORS});
 function adminClient(){return createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",{auth:{persistSession:false,autoRefreshToken:false}});}
@@ -92,26 +93,18 @@ Deno.serve(async(req)=>{
   const auth=authClient(req);const {data:{user},error:userError}=await auth.auth.getUser();
   if(userError||!user)return json({error:"AUTH_REQUIRED"},401);
   const admin=adminClient();
-  let deletedAt=new Date().toISOString();
-  let deletionExpiresAt=new Date(Date.now()+14*24*60*60*1000).toISOString();
   const {data:existingSettings,error:settingsReadError}=await admin.from("user_settings")
     .select("user_id,account_status,deleted_at,deletion_expires_at").eq("user_id",user.id).maybeSingle();
   if(settingsReadError)return json({error:"ACCOUNT_STATE_READ_FAILED"},500);
   if(existingSettings?.account_status==="purging")return json({error:"ACCOUNT_PURGE_ALREADY_STARTED"},409);
-  const priorDeletedAt=Date.parse(String(existingSettings?.deleted_at||""));
-  const priorDeletionExpiresAt=Date.parse(String(existingSettings?.deletion_expires_at||""));
-  const existingDeletionIsValid=existingSettings?.account_status==="deleted"
-    &&Number.isFinite(priorDeletedAt)&&Number.isFinite(priorDeletionExpiresAt);
+  const {deletedAt,deletionExpiresAt,preservesExistingDeadline:existingDeletionIsValid}=getAccountDeletionSchedule(existingSettings);
   let settingsWriteError:{message?:string}|null=null;
-  if(existingDeletionIsValid){
-    deletedAt=new Date(priorDeletedAt).toISOString();
-    deletionExpiresAt=new Date(priorDeletionExpiresAt).toISOString();
-  }else if(existingSettings){
+  if(!existingDeletionIsValid&&existingSettings){
     const result=await admin.from("user_settings").update({
       account_status:"deleted",deleted_at:deletedAt,deletion_expires_at:deletionExpiresAt,updated_at:new Date().toISOString(),
     }).eq("user_id",user.id);
     settingsWriteError=result.error;
-  }else{
+  }else if(!existingDeletionIsValid){
     const result=await admin.from("user_settings").insert({
       user_id:user.id,timezone:"UTC",notification_frequency:"weekly",coaching_tone:"honest_encouraging",
       onboarding_complete:false,account_status:"deleted",deleted_at:deletedAt,deletion_expires_at:deletionExpiresAt,

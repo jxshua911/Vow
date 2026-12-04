@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { track } from '@/lib/telemetry';
 import { getEntitlementSnapshot, subscribeToEntitlementChanges } from '@/lib/entitlements';
 import { AuthPage } from '@/components/AuthPage';
+import { PasswordRecoveryPage } from '@/components/PasswordRecovery';
 import { AccountDeletionPendingPage } from '@/components/AccountDeletionPending';
 import { Onboarding } from '@/components/Onboarding';
 import { TermsAcceptance, VOW_TERMS_VERSION } from '@/components/TermsAcceptance';
@@ -77,7 +78,7 @@ const SPLASH_FADE_OUT_MS = 420;
 function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><BrandLogo className="vow-splash-logo" /></div>; }
 
 function AppContent() {
-  const { session, loading } = useAuth();
+  const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [accountDeletionPending, setAccountDeletionPending] = useState(false);
@@ -195,11 +196,17 @@ function AppContent() {
       setTermsLoading(false);
       return;
     }
+    if (passwordRecovery) {
+      setSettingsLoading(false);
+      setTermsLoading(false);
+      return () => { cancelled = true; };
+    }
     setSettingsLoading(true);
     setTermsLoading(true);
     void (async () => {
       try {
         const { data: accountState, error: accountStateError } = await supabase.rpc('vow_restore_or_purge_account');
+        if (cancelled) return;
         if (accountStateError) {
           console.warn('[VOW] Account-state verification is unavailable:', accountStateError.message);
           // A temporary network outage must not sign a returning user out of their
@@ -273,7 +280,7 @@ function AppContent() {
       }
     })();
     return () => { cancelled = true; };
-  }, [session, loading]);
+  }, [session, loading, passwordRecovery]);
 
   useEffect(() => {
     if (!session) return;
@@ -431,7 +438,8 @@ function AppContent() {
   useEffect(() => { if (splashMounted && splashMinElapsed && contentReady && !splashFadingOut) { setSplashFadingOut(true); const timer = window.setTimeout(() => setSplashMounted(false), SPLASH_FADE_OUT_MS); return () => window.clearTimeout(timer); } }, [splashMounted, splashMinElapsed, contentReady, splashFadingOut]);
 
   let content: React.ReactNode;
-  if (loading || (session && (settingsLoading || termsLoading))) content = <AppLoading />;
+  if (passwordRecovery) content = session ? <PasswordRecoveryPage onContinue={clearPasswordRecovery} /> : <AppLoading />;
+  else if (loading || (session && (settingsLoading || termsLoading))) content = <AppLoading />;
   else if (!session) content = <AuthPage suspended={accountSuspended} onSuspensionDismiss={() => setAccountSuspended(false)} />;
   else if (accountDeletionPending) content = <AccountDeletionPendingPage expiresAt={deletionExpiresAt} onRestore={handleRestoreAccount} onSignOut={async () => { const { error } = await supabase.auth.signOut({ scope: 'local' }); if (error) throw error; }} />;
   else content = (

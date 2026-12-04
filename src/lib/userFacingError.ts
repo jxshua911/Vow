@@ -53,6 +53,7 @@ export function userFacingError(error: unknown, fallback = 'Something went wrong
     return 'VOW could not build a sufficiently specific plan yet. Your goal is still saved; try again shortly or adjust your answers.';
   }
   if (/password safety check/i.test(raw)) return 'VOW could not verify this password against known breaches. Check your connection and try again; account creation is paused until the check succeeds.';
+  if (/password has appeared in a known data breach/i.test(raw)) return 'That password has appeared in a known data breach. Please choose a different password.';
   if (/network|fetch|failed to fetch|connection/i.test(raw)) return 'VOW could not connect right now. Check your connection and try again.';
   if (/invalid login credentials/i.test(raw)) return 'That email or password is incorrect.';
   if (/email.*not confirmed/i.test(raw)) return 'Please confirm your email address before signing in.';
