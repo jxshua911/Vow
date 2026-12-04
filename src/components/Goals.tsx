@@ -359,10 +359,18 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly: offlineReadOnly
     setActionError(null);
     let combinedScheduledAt = target.scheduled_at;
     let calendarSyncWarning = false;
-    const mergeResult = await supabase.rpc('vow_merge_sessions', {
-      p_source_session_id: source.id,
-      p_target_session_id: target.id,
-    });
+    let mergeResult: Awaited<ReturnType<typeof supabase.rpc>>;
+    try {
+      mergeResult = await supabase.rpc('vow_merge_sessions', {
+        p_source_session_id: source.id,
+        p_target_session_id: target.id,
+      });
+    } catch (mergeFailure) {
+      console.error('[VOW] Atomic session merge request failed:', mergeFailure);
+      setActionError('VOW could not combine these sessions. Both sessions have been kept unchanged; please retry.');
+      setMergeBusy(false);
+      return;
+    }
     if (mergeResult.error || !mergeResult.data?.length) {
       console.error('[VOW] Atomic session merge failed:', mergeResult.error);
       const message = mergeResult.error?.message || 'No merge result was returned.';
@@ -381,12 +389,20 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly: offlineReadOnly
     };
     const combinedNotes = mergeRecord.combined_notes || '';
     const savedCombinedDuration = mergeRecord.combined_duration_minutes;
-    const { data: latestTarget, error: latestTargetError } = await supabase
-      .from('sessions')
-      .select('*')
-      .eq('id', mergeRecord.target_session_id)
-      .eq('user_id', session.user.id)
-      .maybeSingle();
+    let latestTarget: Session | null = null;
+    let latestTargetError: unknown = null;
+    try {
+      const result = await supabase
+        .from('sessions')
+        .select('*')
+        .eq('id', mergeRecord.target_session_id)
+        .eq('user_id', session.user.id)
+        .maybeSingle();
+      latestTarget = result.data as Session | null;
+      latestTargetError = result.error;
+    } catch (loadFailure) {
+      latestTargetError = loadFailure;
+    }
     if (latestTargetError || !latestTarget) {
       calendarSyncWarning = true;
       console.error('[VOW] Sessions merged, but the saved target could not be reloaded for calendar sync:', latestTargetError);
@@ -395,8 +411,8 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly: offlineReadOnly
     }
     const canSyncTargetCalendar = Boolean(latestTarget && !latestTargetError);
     const mergedTitle = (latestTarget as Session | null)?.title || target.title;
-    await cancelReminder(notificationId(source.id));
-    await cancelReminder(notificationId(target.id));
+    await cancelReminder(notificationId(source.id)).catch((error) => { calendarSyncWarning = true; console.error('[VOW] Could not cancel merged session reminders:', error); });
+    await cancelReminder(notificationId(target.id)).catch((error) => { calendarSyncWarning = true; console.error('[VOW] Could not cancel merged session reminders:', error); });
     await cancelActionRemindersForSession(source.id).catch((error) => { calendarSyncWarning = true; console.error('[VOW] Could not cancel source action reminders:', error); });
     await syncSessionActionReminders(target.id, mergedTitle).catch((error) => { calendarSyncWarning = true; console.error('[VOW] Could not resync combined action reminders:', error); });
     const combinedSession = {
@@ -413,15 +429,20 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly: offlineReadOnly
     });
     if (canSyncTargetCalendar && mergeRecord.target_external_event_id && combinedScheduledAt && navigator.onLine) {
       const eventEnd = new Date(new Date(combinedScheduledAt).getTime() + savedCombinedDuration * 60_000).toISOString();
-      const { error: calendarUpdateError } = await supabase.functions.invoke('google-calendar-events', {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        body: { action: 'update', eventId: mergeRecord.target_external_event_id, event: {
-          start: { dateTime: combinedScheduledAt }, end: { dateTime: eventEnd },
-          summary: `VOW · ${mergedTitle}`,
-          description: combinedNotes + `\n\n${savedCombinedDuration} minute combined commitment from VOW.`,
-        } },
-      });
-      if (calendarUpdateError) { calendarSyncWarning = true; console.error('[VOW] Sessions merged but Google Calendar target event could not be updated:', calendarUpdateError); }
+      try {
+        const { error: calendarUpdateError } = await supabase.functions.invoke('google-calendar-events', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          body: { action: 'update', eventId: mergeRecord.target_external_event_id, event: {
+            start: { dateTime: combinedScheduledAt }, end: { dateTime: eventEnd },
+            summary: `VOW · ${mergedTitle}`,
+            description: combinedNotes + `\n\n${savedCombinedDuration} minute combined commitment from VOW.`,
+          } },
+        });
+        if (calendarUpdateError) throw calendarUpdateError;
+      } catch (calendarError) {
+        calendarSyncWarning = true;
+        console.error('[VOW] Sessions merged but Google Calendar target event could not be updated:', calendarError);
+      }
     }
     if (Capacitor.isNativePlatform() && canSyncTargetCalendar) {
       try {
@@ -440,11 +461,16 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly: offlineReadOnly
       }
     }
     if (mergeRecord.source_external_event_id && navigator.onLine) {
-      const { error: googleDeleteError } = await supabase.functions.invoke('google-calendar-events', {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        body: { action: 'delete', eventId: mergeRecord.source_external_event_id },
-      });
-      if (googleDeleteError) { calendarSyncWarning = true; console.error('[VOW] Merged sessions but source Google Calendar event may remain:', googleDeleteError); }
+      try {
+        const { error: googleDeleteError } = await supabase.functions.invoke('google-calendar-events', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          body: { action: 'delete', eventId: mergeRecord.source_external_event_id },
+        });
+        if (googleDeleteError) throw googleDeleteError;
+      } catch (calendarError) {
+        calendarSyncWarning = true;
+        console.error('[VOW] Merged sessions but source Google Calendar event may remain:', calendarError);
+      }
     }
     setMergingSession(null);
     setMergeTargetId('');
@@ -631,7 +657,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly: offlineReadOnly
       console.warn('[VOW] Could not fully clear deleted goal from offline cache:', cacheError);
     }
     if (cleanupFailures.length) {
-      setActionError('The goal was deleted, but some external cleanup failed (' + [...new Set(cleanupFailures)].join(', ') + '). Check those calendars and notifications.');
+      await alert('The goal was deleted, but some external cleanup failed (' + [...new Set(cleanupFailures)].join(', ') + '). Check those calendars and notifications.');
     }
     onBack();
   }
