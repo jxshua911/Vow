@@ -2,6 +2,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { providerOrder as orderAiProviders, type AiProvider } from "../_shared/aiProviderRouting.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -597,32 +598,12 @@ async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX,
 }
 
 
-type AiProvider = "groq" | "mistral" | "nova";
-
-function providerWeights(): Record<AiProvider, number> {
-  // Provider availability is deterministic: Groq is always first, Mistral
-  // is always second, and Nova is always the final configured fallback.
-  const defaults: Record<AiProvider, number> = { groq: 1, mistral: 1, nova: 1 };
-  try {
-    const raw = JSON.parse(Deno.env.get("VOW_AI_PROVIDER_WEIGHTS") || "{}");
-    for (const provider of ["groq", "mistral", "nova"] as AiProvider[]) {
-      const value = Number(raw?.[provider]);
-      if (Number.isFinite(value) && value >= 0) defaults[provider] = value;
-    }
-  } catch {
-    console.warn("[VOW AI] Invalid VOW_AI_PROVIDER_WEIGHTS; using defaults.");
-  }
-  return defaults;
-}
-
 function providerOrder(): AiProvider[] {
-  const keyPresent: Record<AiProvider, boolean> = {
+  return orderAiProviders({
     groq: Boolean(Deno.env.get("GROQ_API_KEY")),
     mistral: Boolean(Deno.env.get("MISTRAL_API_KEY")),
     nova: Boolean(Deno.env.get("AWS_BEARER_TOKEN_BEDROCK")),
-  };
-  return (["groq", "mistral", "nova"] as AiProvider[])
-    .filter((provider) => keyPresent[provider]);
+  });
 }
 
 async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX, onUsage?: (model: string, usage: any) => Promise<void>) {
@@ -702,44 +683,6 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
       }
       throw parseError instanceof Error ? parseError : new Error("INVALID_AI_JSON");
     }
-  }
-}
-
-async function callQwen(req: Request, messages: any[], kind: keyof typeof MAX, onUsage?: (model: string, usage: any) => Promise<void>) {
-  const key = Deno.env.get("DASHSCOPE_API_KEY");
-  if (!key) throw new Error("QWEN_API_KEY_MISSING");
-  const baseUrl = (Deno.env.get("DASHSCOPE_BASE_URL") || "https://dashscope-us.aliyuncs.com/compatible-mode/v1").replace(/\/$/, "");
-  const model = Deno.env.get("QWEN_MODEL") || "qwen3.7-flash";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: MAX[kind],
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Qwen provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "QWEN_429" : `QWEN_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    await onUsage?.(payload?.model || model, payload?.usage ?? {});
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("QWEN_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -831,7 +774,6 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
     console.log("[VOW AI] Provider routing", {
       selected: providers[0] || "none",
       fallback_order: providers.slice(1),
-      weights: providerWeights(),
     });
 
     let lastError: unknown = null;
@@ -1468,7 +1410,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|QWEN_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|QWEN_429|NOVA_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|QWEN_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|NOVA_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
@@ -1632,7 +1574,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           }
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError);
-          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429", "QWEN_429", "NOVA_429"].includes(retryErrorMessage);
+          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429", "NOVA_429"].includes(retryErrorMessage);
           console.warn("[VOW AI] Plan quality retry failed", {
             validation_error: validationError,
             error_code: validationRetryRateLimited ? retryErrorMessage : "PLAN_RETRY_FAILED",
@@ -1761,10 +1703,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "ENTITLEMENT_FINALIZE_FAILED",
             "GROQ_API_KEY_MISSING",
             "MISTRAL_API_KEY_MISSING",
-            "QWEN_API_KEY_MISSING",
             "NOVA_API_KEY_MISSING",
             "MISTRAL_429",
-            "QWEN_429",
             "NOVA_429",
             "OPENAI_API_KEY_MISSING",
             "AI_RESEARCH_NOT_PERFORMED",
@@ -1784,7 +1724,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       );
     }
     console.error("vow-goal-ai", { mode, error_code: telemetryCode });
-    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "QWEN_429" || m === "NOVA_429")
+    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "NOVA_429")
       return json(
         { error: "VOW AI is temporarily busy. Please try again shortly." },
         429,
@@ -1825,7 +1765,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
     if (
       m === "GROQ_API_KEY_MISSING" ||
       m === "MISTRAL_API_KEY_MISSING" ||
-      m === "QWEN_API_KEY_MISSING" ||
       m === "NOVA_API_KEY_MISSING" ||
       m === "AI_PROVIDER_UNAVAILABLE"
     )
