@@ -134,7 +134,11 @@ export async function requestExactAlarmPermission(): Promise<boolean | null> {
 }
 
 export async function scheduleReminder(id: number, title: string, body: string, at: Date, sessionId?: string, kind: 'session' | 'action' = 'session'): Promise<void> {
-  if (!Capacitor.isNativePlatform() || at.getTime() <= Date.now()) return;
+  const timestamp = at.getTime();
+  // Invalid timestamps must never reach the native scheduler. Capacitor's
+  // native implementations differ in how they handle an invalid Date: some
+  // reject it, while others can create an immediately-fired reminder.
+  if (!Capacitor.isNativePlatform() || !Number.isFinite(timestamp) || timestamp <= Date.now()) return;
 
   const preferences = getNotificationPreferences();
   if (!preferences.enabled || await getNotificationPermission() !== 'granted') return;
