@@ -13,7 +13,14 @@ export function GoalHistoryActions() {
 
   const load = useCallback(async () => {
     if (!session) return;
-    const { data } = await supabase.from('goals').select('*').eq('user_id', session.user.id).in('status', ['completed','abandoned']).order('created_at', { ascending: false });
+    const { data, error: loadError } = await supabase.from('goals').select('*').eq('user_id', session.user.id).in('status', ['completed','abandoned']).order('created_at', { ascending: false });
+    if (loadError) {
+      console.error('[VOW] Goal history load failed:', loadError);
+      setError('Goal history could not be loaded. Check your connection and try again.');
+      setLoading(false);
+      return;
+    }
+    setError(null);
     setGoals((data || []) as Goal[]);
     setLoading(false);
   }, [session]);
@@ -38,12 +45,13 @@ export function GoalHistoryActions() {
     setDeleting(null);
   }
 
-  if (loading || goals.length === 0) return null;
+  if (loading || (goals.length === 0 && !error)) return null;
 
   return (
     <section className="mt-12 border-t border-vow-border pt-8">
       <h2 className="vow-label mb-2">Goal history</h2>
       <p className="text-xs text-vow-muted mb-4">Completed and abandoned goals stay here until you choose to permanently delete them.</p>
+      {error && <p role="alert" className="text-sm text-vow-ink leading-relaxed border-l-2 border-vow-ink pl-3 mb-4">{error}</p>}
       {error && <p className="text-sm text-vow-ink leading-relaxed border-l-2 border-vow-ink pl-3 mb-4">{error}</p>}
       <div className="border-t border-vow-border">
         {goals.map((goal) => (
