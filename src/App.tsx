@@ -39,6 +39,7 @@ function AppContent() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsLoadError, setSettingsLoadError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsLoading, setTermsLoading] = useState(true);
   const accountStateReady = useRef(false);
@@ -132,6 +133,7 @@ function AppContent() {
     let cancelled = false;
     if (!session) {
       accountStateReady.current = false;
+      setSettingsLoadError(null);
       setSettings(null);
       setSettingsLoading(false);
       setTermsAccepted(false);
@@ -139,6 +141,7 @@ function AppContent() {
       return;
     }
     setSettingsLoading(true);
+    setSettingsLoadError(null);
     setTermsLoading(true);
     void (async () => {
       try {
@@ -199,6 +202,13 @@ function AppContent() {
         if (settingsResult.error) console.warn('[VOW] Failed to load user settings:', settingsResult.error.message);
         if (termsResult.error) console.warn('[VOW] Failed to load terms acceptance:', termsResult.error.message);
         const resolvedSettings = settingsResult.data as UserSettings | null;
+        if (settingsResult.error && !cachedSettings) {
+          // A failed settings read is not proof that this is a new account.
+          // Do not send returning users through onboarding until the read succeeds.
+          setSettingsLoadError('VOW could not verify your account settings. Your existing account has not been changed.');
+        } else {
+          setSettingsLoadError(null);
+        }
         if (resolvedSettings) {
           setSettings(resolvedSettings);
           try { localStorage.setItem(settingsCacheKey, JSON.stringify(resolvedSettings)); } catch { /* Offline cache is best-effort. */ }
@@ -219,6 +229,7 @@ function AppContent() {
         console.error('[VOW] Failed to load account state:', err);
         if (cancelled) return;
         setSettings(null);
+        setSettingsLoadError('VOW could not load your account settings. Please retry before continuing.');
         setTermsAccepted(false);
       } finally {
         if (!cancelled) {
@@ -363,8 +374,15 @@ function AppContent() {
     if (!session) return;
     setSettingsLoading(true);
     const { data, error } = await supabase.from('user_settings').select('*').eq('user_id', session.user.id).maybeSingle();
-    if (error) console.error('[VOW] Failed to refresh settings:', error);
-    setSettings(data as UserSettings | null); setSettingsLoading(false);
+    if (error) {
+      console.error('[VOW] Failed to refresh settings:', error);
+      setSettingsLoadError('VOW could not verify your saved settings. Please retry.');
+      setSettingsLoading(false);
+      return;
+    }
+    setSettingsLoadError(null);
+    setSettings(data as UserSettings | null);
+    setSettingsLoading(false);
   }
 
   const contentReady = !loading && !settingsLoading && !termsLoading;
@@ -373,6 +391,16 @@ function AppContent() {
   let content: React.ReactNode;
   if (loading || (session && (settingsLoading || termsLoading))) content = <AppLoading />;
   else if (!session) content = <AuthPage suspended={accountSuspended} onSuspensionDismiss={() => setAccountSuspended(false)} />;
+  else if (settingsLoadError) content = (
+    <main className="min-h-screen flex items-center justify-center p-6">
+      <section className="max-w-md text-center">
+        <BrandLogo className="w-16 h-16 mx-auto mb-6" />
+        <h1 className="vow-heading text-xl text-vow-ink mb-3">Your account is safe</h1>
+        <p className="text-sm text-vow-muted mb-6">{settingsLoadError}</p>
+        <button type="button" className="vow-btn-primary" onClick={() => window.location.reload()}>Retry</button>
+      </section>
+    </main>
+  );
   else content = (
     <ProtectedRoute fallback={<AuthPage suspended={accountSuspended} onSuspensionDismiss={() => setAccountSuspended(false)} />}>
       {!termsAccepted ? (
