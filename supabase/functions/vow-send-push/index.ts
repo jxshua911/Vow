@@ -43,11 +43,39 @@ Deno.serve(async (req) => {
         method: "POST", headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
         body: JSON.stringify({ message: { token: device.token, notification: { title: payload.title, body: payload.body }, data: payload.data ?? {}, android: { priority: "HIGH", notification: { channel_id: "vow-reminders-sound-vibrate-v1", icon: "ic_vow_monochrome" } } } }),
       });
-      if (response.ok) return { id: device.id, ok: true };
-      return { id: device.id, ok: false };
+      if (response.ok) return { id: device.id, ok: true, invalidToken: false };
+
+      // FCM's UNREGISTERED response is the definitive signal that a token
+      // can no longer receive messages. Preserve registrations for all other
+      // failures (429, 5xx, auth/configuration errors, malformed payloads).
+      let fcmStatus = "";
+      try {
+        const body = await response.json();
+        fcmStatus = String(body?.error?.details?.find(
+          (detail: { "@type"?: string; errorCode?: string }) =>
+            detail?.["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError"
+        )?.errorCode || body?.error?.status || "");
+      } catch {
+        // A non-JSON error response is not evidence of an invalid token.
+      }
+      return {
+        id: device.id,
+        ok: false,
+        invalidToken: fcmStatus === "UNREGISTERED",
+        status: response.status,
+        fcmStatus: fcmStatus || "UNKNOWN",
+      };
     }));
-    const invalidIds = results.filter((result) => !result.ok).map((result) => result.id);
-    if (invalidIds.length) await supabaseAdmin.from("vow_push_devices").delete().in("id", invalidIds);
-    return Response.json({ sent: results.filter((result) => result.ok).length, removed: invalidIds.length });
+    const invalidIds = results.filter((result) => result.invalidToken).map((result) => result.id);
+    if (invalidIds.length) {
+      const { error: deleteError } = await supabaseAdmin
+        .from("vow_push_devices")
+        .delete()
+        .in("id", invalidIds);
+      if (deleteError) throw new Error("Unable to remove invalid push registrations");
+    }
+    const sent = results.filter((result) => result.ok).length;
+    const failed = results.length - sent;
+    return Response.json({ sent, failed, removed: invalidIds.length });
   } catch (error) { console.error("[VOW] Push send failed:", error); return Response.json({ error: "Push delivery failed" }, { status: 502 }); }
 });
