@@ -5,7 +5,7 @@
 	"plugins": {
 		"SplashScreen": {
 			"launchShowDuration": 1400,
-			"launchAutoHide": false,
+			"launchAutoHide": true,
 			"androidScaleType": "CENTER_INSIDE",
 			"showSpinner": false,
 			"launchFadeOutDuration": 180,

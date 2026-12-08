@@ -223,12 +223,25 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
     return () => window.removeEventListener('vow:refresh', refresh);
   }, [load]);
   async function updateSessionStatus(sessId: string, status: Session['status']) {
+    if (!session) return;
     const updates: Partial<Session> = { status, updated_at: new Date().toISOString() };
     if (status === 'completed') updates.completed_at = new Date().toISOString();
-    const { error } = await supabase.from('sessions').update(updates).eq('id', sessId);
-    if (!error && status !== 'scheduled') {
-      await cancelReminder(notificationId(sessId));
-      await cancelActionRemindersForSession(sessId);
+    const { error } = await supabase.from('sessions').update(updates)
+      .eq('id', sessId)
+      .eq('user_id', session.user.id);
+    if (error) {
+      console.error('[VOW] Could not update session status:', error);
+      alert('VOW could not update this session. Your saved status has not been changed. Please try again.');
+      return;
+    }
+    if (status !== 'scheduled') {
+      try {
+        await cancelReminder(notificationId(sessId));
+        await cancelActionRemindersForSession(sessId);
+      } catch (reminderError) {
+        console.warn('[VOW] Session status was saved, but reminder cleanup failed:', reminderError);
+        alert('The session status was saved, but an old reminder could not be cleared. Check your notification settings.');
+      }
     }
     await load();
   }
