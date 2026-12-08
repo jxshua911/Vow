@@ -145,12 +145,27 @@ function AppContent() {
         const { data: accountState, error: accountStateError } = await supabase.rpc('vow_restore_or_purge_account');
         if (accountStateError) {
           console.warn('[VOW] Account-state verification is unavailable:', accountStateError.message);
-          // A temporary network outage must not sign a returning user out of their
-          // locally persisted session. The server remains authoritative when online.
-          if (typeof navigator !== 'undefined' && navigator.onLine) {
+
+          // navigator.onLine only reports network-interface status; it does not
+          // prove that Supabase rejected the user's session. Validate the token
+          // independently and sign out only for an explicit authentication failure.
+          const { error: authValidationError } = await supabase.auth.getUser();
+          const authStatus = Number((authValidationError as { status?: number } | null)?.status);
+          const authCode = String((authValidationError as { code?: string } | null)?.code || '').toLowerCase();
+          const authMessage = String(authValidationError?.message || '').toLowerCase();
+          const sessionRejected = Boolean(authValidationError) && (
+            authStatus === 401 ||
+            ['invalid_jwt', 'jwt_expired', 'session_not_found', 'user_not_found'].includes(authCode) ||
+            /invalid (jwt|token)|jwt (is )?expired|session (was )?not found/.test(authMessage)
+          );
+
+          if (sessionRejected) {
+            console.warn('[VOW] Supabase explicitly rejected the persisted session; signing out locally.');
             await supabase.auth.signOut({ scope: 'local' });
             return;
           }
+          // Transient RPC/auth-validation failures leave the local session intact.
+          // Continue loading cached/account data and allow the app to recover.
         } else if (accountState?.status === 'purge_required') {
           const { data: purgeResult, error: purgeError } = await supabase.functions.invoke('vow-account-purge-expired', { body: {} });
           if (purgeError || !['purged', 'already_purged'].includes(String(purgeResult?.status))) {
