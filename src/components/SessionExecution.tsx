@@ -124,65 +124,74 @@ export function SessionExecution({ session, actions, initialActionId = null, rea
     const wasCompleted = completed.has(key);
     setSaving(true);
     setError(null);
-    const result = wasCompleted
-      ? await supabase.from('session_action_completions').delete().eq('session_id', session.id).eq('action_id', target.id).eq('set_number', setNumber).eq('user_id', userId)
-      : await supabase.from('session_action_completions').upsert({
-          session_id: session.id, action_id: target.id, set_number: setNumber,
-          user_id: userId, completed_at: new Date().toISOString(),
-        }, { onConflict: 'session_id,action_id,set_number' });
-    if (result.error) {
-      console.error('[VOW] Could not save set/task completion:', result.error);
-      setError('Progress could not be saved. Check your connection and try again.');
+    try {
+      const result = wasCompleted
+        ? await supabase.from('session_action_completions').delete().eq('session_id', session.id).eq('action_id', target.id).eq('set_number', setNumber).eq('user_id', userId)
+        : await supabase.from('session_action_completions').upsert({
+            session_id: session.id, action_id: target.id, set_number: setNumber,
+            user_id: userId, completed_at: new Date().toISOString(),
+          }, { onConflict: 'session_id,action_id,set_number' });
+      if (result.error) {
+        console.error('[VOW] Could not save set/task completion:', result.error);
+        setError('Progress could not be saved. Check your connection and try again.');
+        return;
+      }
+      setCompleted(existing => {
+        const next = new Set(existing);
+        if (wasCompleted) next.delete(key); else next.add(key);
+        return next;
+      });
+      if (wasCompleted) {
+        setTimerRemaining(null);
+        setTimerRunning(false);
+      } else if (target.sets && target.sets > setNumber && target.rest_seconds && target.rest_seconds > 0) {
+        setTimerRemaining(target.rest_seconds);
+        setTimerRunning(true);
+      }
+      if (target.sets && target.sets > 0) {
+        const allSetsDone = Array.from({ length: target.sets }, (_, index) => index + 1)
+          .every(n => (n === setNumber ? !wasCompleted : completed.has(keyFor(target.id, n))));
+        const { error: statusError } = await supabase.from('session_actions').update({
+          status: allSetsDone ? 'completed' : 'pending',
+          completed_at: allSetsDone ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        }).eq('id', target.id).eq('session_id', session.id).eq('user_id', userId);
+        if (statusError) console.warn('[VOW] Set progress saved but the action summary could not be refreshed:', statusError);
+      } else if (target.action_type !== 'rest' && target.action_type !== 'break') {
+        const { error: statusError } = await supabase.from('session_actions').update({
+          status: wasCompleted ? 'pending' : 'completed',
+          completed_at: wasCompleted ? null : new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }).eq('id', target.id).eq('session_id', session.id).eq('user_id', userId);
+        if (statusError) console.warn('[VOW] Task progress saved but the action summary could not be refreshed:', statusError);
+      }
+    } catch (saveError) {
+      console.error('[VOW] Session progress request failed unexpectedly:', saveError);
+      setError('Progress could not be saved because the connection failed. Please try again.');
+    } finally {
       setSaving(false);
-      return;
     }
-    setCompleted(existing => {
-      const next = new Set(existing);
-      if (wasCompleted) next.delete(key); else next.add(key);
-      return next;
-    });
-    if (wasCompleted) {
-      setTimerRemaining(null);
-      setTimerRunning(false);
-    } else if (target.sets && target.sets > setNumber && target.rest_seconds && target.rest_seconds > 0) {
-      setTimerRemaining(target.rest_seconds);
-      setTimerRunning(true);
-    }
-    if (target.sets && target.sets > 0) {
-      const allSetsDone = Array.from({ length: target.sets }, (_, index) => index + 1)
-        .every(n => (n === setNumber ? !wasCompleted : completed.has(keyFor(target.id, n))));
-      const { error: statusError } = await supabase.from('session_actions').update({
-        status: allSetsDone ? 'completed' : 'pending',
-        completed_at: allSetsDone ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      }).eq('id', target.id).eq('session_id', session.id).eq('user_id', userId);
-      if (statusError) console.warn('[VOW] Set progress saved but the action summary could not be refreshed:', statusError);
-    } else if (!isRest) {
-      const { error: statusError } = await supabase.from('session_actions').update({
-        status: wasCompleted ? 'pending' : 'completed',
-        completed_at: wasCompleted ? null : new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }).eq('id', target.id).eq('session_id', session.id).eq('user_id', userId);
-      if (statusError) console.warn('[VOW] Task progress saved but the action summary could not be refreshed:', statusError);
-    }
-    setSaving(false);
   }
-
   async function finishSession() {
     if (!userId || readOnly || saving || !allDone) return;
     setSaving(true);
     setError(null);
-    const { error: finishError } = await supabase.from('sessions').update({
-      status: 'completed', completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    }).eq('id', session.id).eq('user_id', userId);
-    if (finishError) {
-      console.error('[VOW] Could not complete session:', finishError);
-      setError('The session progress is saved, but VOW could not mark the session complete. Please retry.');
+    try {
+      const { error: finishError } = await supabase.from('sessions').update({
+        status: 'completed', completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }).eq('id', session.id).eq('user_id', userId);
+      if (finishError) {
+        console.error('[VOW] Could not complete session:', finishError);
+        setError('The session progress is saved, but VOW could not mark the session complete. Please retry.');
+        return;
+      }
+      setFinished(true);
+    } catch (finishError) {
+      console.error('[VOW] Session completion request failed unexpectedly:', finishError);
+      setError('VOW could not confirm session completion. Your saved progress is intact; please retry.');
+    } finally {
       setSaving(false);
-      return;
     }
-    setSaving(false);
-    setFinished(true);
   }
 
   return <section className="mt-4 rounded-md border border-vow-border p-4">
