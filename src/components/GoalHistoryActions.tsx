@@ -52,7 +52,6 @@ export function GoalHistoryActions() {
       <h2 className="vow-label mb-2">Goal history</h2>
       <p className="text-xs text-vow-muted mb-4">Completed and abandoned goals stay here until you choose to permanently delete them.</p>
       {error && <p role="alert" className="text-sm text-vow-ink leading-relaxed border-l-2 border-vow-ink pl-3 mb-4">{error}</p>}
-      {error && <p className="text-sm text-vow-ink leading-relaxed border-l-2 border-vow-ink pl-3 mb-4">{error}</p>}
       <div className="border-t border-vow-border">
         {goals.map((goal) => (
           <div key={goal.id} className="border-b border-vow-border py-4 flex items-center gap-4">
