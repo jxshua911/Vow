@@ -256,15 +256,17 @@ export function SessionActions({ session: currentSession, readOnly = false }: Se
     setBusyId(action.id);
     setError(null);
     const nextStatus = action.status === 'completed' ? 'pending' : 'completed';
-    const { error: updateError } = await supabase.from('session_actions').update({
-      status: nextStatus,
-      completed_at: nextStatus === 'completed' ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
-    }).eq('id', action.id).eq('user_id', authSession.user.id);
-    if (updateError) {
-      console.error('[VOW] Could not save action completion:', updateError);
-      setError('Completion could not be saved. Please try again.');
-    } else {
+    try {
+      const { error: updateError } = await supabase.from('session_actions').update({
+        status: nextStatus,
+        completed_at: nextStatus === 'completed' ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      }).eq('id', action.id).eq('user_id', authSession.user.id);
+      if (updateError) {
+        console.error('[VOW] Could not save action completion:', updateError);
+        setError('Completion could not be saved. Please try again.');
+        return;
+      }
       let reminderWarning = false;
       try {
         if (nextStatus === 'completed') {
@@ -279,8 +281,12 @@ export function SessionActions({ session: currentSession, readOnly = false }: Se
       const completedAt = nextStatus === 'completed' ? new Date().toISOString() : null;
       setActions((existing) => existing.map((item) => item.id === action.id ? { ...item, status: nextStatus, completed_at: completedAt } : item));
       if (reminderWarning) setError('The step was updated, but its reminder could not be synchronized. Check notification permissions.');
+    } catch (unexpectedError) {
+      console.error('[VOW] Action completion request failed unexpectedly:', unexpectedError);
+      setError('Completion could not be saved because the connection failed. Please try again.');
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
   }
 
   function beginEditAction(action: SessionAction) {
@@ -379,19 +385,26 @@ export function SessionActions({ session: currentSession, readOnly = false }: Se
     setBusyId(action.id);
     setError(null);
 
-    const updates = await Promise.all(reordered
-      .filter((item, order) => item.sort_order !== order)
-      .map((item) => supabase.from('session_actions')
-        .update({ sort_order: orderById.get(item.id), updated_at: new Date().toISOString() })
-        .eq('id', item.id)
-        .eq('user_id', authSession.user.id)));
-    const failed = updates.some((result) => result.error);
-    if (failed) {
-      console.error('[VOW] Could not persist session action order:', updates.find((result) => result.error)?.error);
+    try {
+      const updates = await Promise.all(reordered
+        .filter((item, order) => item.sort_order !== order)
+        .map((item) => supabase.from('session_actions')
+          .update({ sort_order: orderById.get(item.id), updated_at: new Date().toISOString() })
+          .eq('id', item.id)
+          .eq('user_id', authSession.user.id)));
+      const failed = updates.some((result) => result.error);
+      if (failed) {
+        console.error('[VOW] Could not persist session action order:', updates.find((result) => result.error)?.error);
+        setActions(previous);
+        setError('The step order could not be saved. Your previous order has been restored.');
+      }
+    } catch (unexpectedError) {
+      console.error('[VOW] Session action reorder request failed unexpectedly:', unexpectedError);
       setActions(previous);
-      setError('The step order could not be saved. Your previous order has been restored.');
+      setError('The step order could not be saved because the connection failed. Your previous order has been restored.');
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
   }
 
   function renderAction(action: SessionAction, depth = 0) {
