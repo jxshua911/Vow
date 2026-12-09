@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { AuthProvider, useAuth } from '@/lib/auth';
-import { ThemeProvider, useTheme } from '@/lib/theme';
+import { ThemeProvider } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 import { track } from '@/lib/telemetry';
 import { getEntitlementSnapshot, subscribeToEntitlementChanges } from '@/lib/entitlements';
@@ -24,7 +24,6 @@ import { UpgradePage } from '@/components/Upgrade';
 import { NativeCalendarSync } from '@/components/NativeCalendarSync';
 import { cancelAllVowNotifications, clearCloudPushRegistration, getNotificationPermission, requestNotificationPermission, setNotificationPreferences, isRemotePushConfigured, setupCloudPushActionListener, setupCloudPushNotifications, syncUserUpcomingSessionNotifications } from '@/lib/notifications';
 import type { UserSettings } from '@/types/database';
-import { BrandLogo } from '@/components/BrandLogo';
 import { LanguageContext } from '@/lib/i18n';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { VOW_BUILD_TIER } from '@/lib/buildTier';
@@ -32,7 +31,7 @@ import { VOW_BUILD_TIER } from '@/lib/buildTier';
 const SPLASH_MIN_MS = 1400;
 const SPLASH_FADE_OUT_MS = 420;
 
-function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><BrandLogo className="vow-splash-logo" /></div>; }
+function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} aria-hidden={fadingOut}><img src="/vow-splash.png" alt="VOW" className="vow-splash-logo" /></div>; }
 
 function AppContent() {
   const { session, loading } = useAuth();
