@@ -126,6 +126,7 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
   const next = { ...getNotificationPreferences(userId), ...preferences };
 
   if (!Capacitor.isNativePlatform()) {
+    await persistRemoteReminderPreference(next, userId);
     try { localStorage.setItem(preferenceKey(userId), JSON.stringify(next)); } catch { /* ignore */ }
     return next;
   }
@@ -141,7 +142,10 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
   }
 
   if (await getNotificationPermission() !== 'granted') {
-    return { ...next, enabled: false };
+    const denied = { ...next, enabled: false };
+    await persistRemoteReminderPreference(denied, userId);
+    try { localStorage.setItem(preferenceKey(userId), JSON.stringify(denied)); } catch { /* ignore */ }
+    return denied;
   }
 
   await persistRemoteReminderPreference(next, userId);
@@ -470,21 +474,25 @@ export async function clearCloudPushRegistration(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
 
   const token = await getStoredPushToken();
+  let remoteCleanupFailed = false;
   try {
     const { data: { user } } = await supabase.auth.getUser();
     if (token && user) {
       const { error } = await supabase.from('vow_push_devices').delete().eq('token', token).eq('user_id', user.id);
-      if (error) throw error;
+      if (error) {
+        remoteCleanupFailed = true;
+        console.warn('[VOW] Remote push token cleanup failed; retaining the local token for a later retry:', error.message);
+      }
     }
   } catch (error) {
     console.error('[VOW] Push registration cleanup failed; keeping the local token so cleanup can be retried:', error);
-    throw error;
+    remoteCleanupFailed = true;
   }
 
   try { await PushNotifications.unregister(); } catch (error) {
     console.warn('[VOW] Device push unregistration could not be confirmed:', error);
   }
-  await clearStoredPushToken();
+  if (!remoteCleanupFailed) await clearStoredPushToken();
 }
 
 export async function setupCloudPushActionListener(onNavigate: (sessionId?: string) => void): Promise<() => void> {

@@ -82,46 +82,43 @@ Deno.serve(async (req) => {
       .select("provider,stripe_subscription_id,status").eq("user_id", user.id).maybeSingle();
     if (entitlementError) return json({ error: "BILLING_LOOKUP_FAILED" }, 503);
 
-    let stripeResumed = false;
     let resubscribeRequired = false;
     let billingStatusUnverified = false;
     let currentPeriodEnd: string | null = null;
 
-    if (settings?.account_status === "deleted" && entitlement?.provider === "stripe"
-      && entitlement.stripe_subscription_id && ["active", "grace"].includes(String(entitlement.status))) {
-      const secret = Deno.env.get("STRIPE_SECRET_KEY") || "";
-      if (!secret) return json({ error: "STRIPE_RESTORATION_NOT_CONFIGURED" }, 503);
-      const response = await fetch("https://api.stripe.com/v1/subscriptions/" + encodeURIComponent(entitlement.stripe_subscription_id), {
-        method: "POST",
-        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ cancel_at_period_end: "false" }),
-      });
-      if (!response.ok) return json({ error: "STRIPE_RESTORATION_FAILED" }, 503);
-      stripeResumed = true;
-    } else if (settings?.account_status === "deleted" && entitlement?.provider === "google_play") {
+    if (settings?.account_status === "deleted" && entitlement?.provider === "google_play") {
       const { data: subscription, error: subscriptionError } = await admin.from("vow_subscription_records")
         .select("auto_renewing,current_period_end,status,provider_purchase_id").eq("user_id", user.id).eq("provider", "google_play")
         .order("current_period_end", { ascending: false }).limit(1).maybeSingle();
-      if (subscriptionError) return json({ error: "GOOGLE_PLAY_SUBSCRIPTION_LOOKUP_FAILED" }, 503);
+      if (subscriptionError) {
+        billingStatusUnverified = true;
+      }
       currentPeriodEnd = subscription?.current_period_end || null;
       let autoRenewing = subscription?.auto_renewing;
       const purchaseToken = String(subscription?.provider_purchase_id || "").trim();
       const serviceAccountRaw = Deno.env.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON") || "";
       if (purchaseToken && serviceAccountRaw) {
-        const account = JSON.parse(serviceAccountRaw) as GoogleServiceAccount;
-        const accessToken = await googleAccessToken(account);
-        const packageName = Deno.env.get("GOOGLE_PLAY_PACKAGE_NAME") || "com.vow.app";
-        const endpoint = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-          + encodeURIComponent(packageName) + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(purchaseToken);
-        const googleResponse = await fetch(endpoint, { headers: { Authorization: `Bearer ${accessToken}` } });
-        if (!googleResponse.ok) {
+        try {
+          const account = JSON.parse(serviceAccountRaw) as GoogleServiceAccount;
+          const accessToken = await googleAccessToken(account);
+          const packageName = Deno.env.get("GOOGLE_PLAY_PACKAGE_NAME") || "com.vow.app";
+          const endpoint = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
+            + encodeURIComponent(packageName) + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(purchaseToken);
+          const googleResponse = await fetch(endpoint, { headers: { Authorization: `Bearer ${accessToken}` } });
+          if (!googleResponse.ok) {
+            billingStatusUnverified = true;
+          } else {
+            const purchase = await googleResponse.json();
+            const lineItem = Array.isArray(purchase.lineItems) ? purchase.lineItems[0] : null;
+            autoRenewing = lineItem?.autoRenewingPlan?.autoRenewEnabled ?? autoRenewing;
+            currentPeriodEnd = lineItem?.expiryTime || currentPeriodEnd;
+          }
+        } catch (googleError) {
+          console.warn("[VOW] Google Play restoration status could not be verified:", googleError instanceof Error ? googleError.message : "UNKNOWN_ERROR");
           billingStatusUnverified = true;
-        } else {
-          const purchase = await googleResponse.json();
-          const lineItem = Array.isArray(purchase.lineItems) ? purchase.lineItems[0] : null;
-          autoRenewing = lineItem?.autoRenewingPlan?.autoRenewEnabled ?? autoRenewing;
-          currentPeriodEnd = lineItem?.expiryTime || currentPeriodEnd;
         }
+      } else if (purchaseToken) {
+        billingStatusUnverified = true;
       }
       resubscribeRequired = autoRenewing === false
         && Boolean(currentPeriodEnd && new Date(currentPeriodEnd).getTime() > Date.now());
@@ -129,18 +126,29 @@ Deno.serve(async (req) => {
 
     const { data: restored, error: restoreError } = await userClient.rpc("vow_restore_account");
     if (restoreError || !["restored", "active"].includes(String(restored?.status))) {
-      if (stripeResumed && entitlement?.stripe_subscription_id) {
-        const secret = Deno.env.get("STRIPE_SECRET_KEY") || "";
-        if (secret) {
-          await fetch("https://api.stripe.com/v1/subscriptions/" + encodeURIComponent(entitlement.stripe_subscription_id), {
-            method: "POST",
-            headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({ cancel_at_period_end: "true" }),
-          }).catch(() => undefined);
-        }
-      }
       if (restoreError) return json({ error: "ACCOUNT_RESTORATION_FAILED" }, 503);
       return json({ status: String(restored?.status || "expired") });
+    }
+
+    if (entitlement?.provider === "stripe"
+      && entitlement.stripe_subscription_id
+      && ["active", "grace"].includes(String(entitlement.status))) {
+      const secret = Deno.env.get("STRIPE_SECRET_KEY") || "";
+      if (!secret) {
+        billingStatusUnverified = true;
+      } else {
+        try {
+          const response = await fetch("https://api.stripe.com/v1/subscriptions/" + encodeURIComponent(entitlement.stripe_subscription_id), {
+            method: "POST",
+            headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ cancel_at_period_end: "false" }),
+          });
+          if (!response.ok) billingStatusUnverified = true;
+        } catch (stripeError) {
+          console.warn("[VOW] Stripe restoration could not be reconciled:", stripeError instanceof Error ? stripeError.message : "UNKNOWN_ERROR");
+          billingStatusUnverified = true;
+        }
+      }
     }
 
     await sendAccountPush(user.id,"Your VOW account has been restored","Your account is active again. Your saved goals and progress are ready.",{event:"account_restored"});

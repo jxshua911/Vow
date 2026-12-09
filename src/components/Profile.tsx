@@ -206,7 +206,7 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
   async function handleSignOut() {
     setSignOutError('');
     try {
-      await Promise.all([cancelAllVowNotifications(), clearCloudPushRegistration()]);
+      await Promise.allSettled([cancelAllVowNotifications(), clearCloudPushRegistration()]);
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
     } catch (error) {
@@ -223,7 +223,7 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
       const { data, error } = await supabase.functions.invoke('vow-account-delete', { body: { confirm: true } });
       if (error) throw error;
       if (!data?.deleted) throw new Error(data?.error || 'Account deletion was not completed.');
-      await Promise.all([cancelAllVowNotifications(), clearCloudPushRegistration()]);
+      await Promise.allSettled([cancelAllVowNotifications(), clearCloudPushRegistration()]);
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
       if (signOutError) throw signOutError;
     } catch (error) {
