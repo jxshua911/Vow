@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - capacitor-mobile
+  pull_request:
+    branches:
+      - capacitor-mobile
   workflow_dispatch:
     inputs:
       release_mode:
@@ -167,10 +170,20 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
-      - name: Verify VOW production release APK
+      - name: Build VOW Play App Bundle
+        working-directory: android
+        env:
+          VOW_VERSION_CODE: "27"
+          VOW_VERSION_NAME: "1.9.1"
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon --stacktrace
+      - name: Verify VOW production release APK and App Bundle
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK"
+          test -s "$AAB"
           grep -q '<string name="app_name">VOW</string>' android/app/src/main/res/values/strings.xml
           grep -q 'android:label="@string/app_name"' android/app/src/main/AndroidManifest.xml
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -179,10 +192,12 @@ jobs:
           test -n "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.vow.app' versionCode='27' versionName='1.9.1'"
-      - name: Upload VOW APK artifact
+      - name: Upload VOW Android release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: VOW APK 1.9.1 ${{ github.event.inputs.release_mode == 'production' && 'Production Release' || 'QA' }}
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: VOW Android 1.9.1 ${{ github.event.inputs.release_mode == 'production' && 'Production Release' || 'QA' }}
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
