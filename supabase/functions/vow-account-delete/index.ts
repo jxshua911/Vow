@@ -78,6 +78,23 @@ Deno.serve(async(req)=>{
     admin.from("strava_connections").select("access_token,refresh_token").eq("user_id",user.id).maybeSingle(),
   ]);
   await Promise.all([google?.refresh_token?revokeGoogle(google.refresh_token):Promise.resolve(),google?.access_token?revokeGoogle(google.access_token):Promise.resolve(),strava?.access_token?revokeStrava(strava.access_token):Promise.resolve()]);
+
+  // Remove server-side credentials and device registrations for every device,
+  // not only the phone currently making the deletion request.
+  const [googleCleanup, stravaCleanup, pushCleanup] = await Promise.all([
+    admin.from("google_calendar_connections").delete().eq("user_id", user.id),
+    admin.from("strava_connections").delete().eq("user_id", user.id),
+    admin.from("vow_push_devices").delete().eq("user_id", user.id),
+  ]);
+  if (googleCleanup.error || stravaCleanup.error || pushCleanup.error) {
+    console.error("[VOW] Account connection cleanup failed:", {
+      google: Boolean(googleCleanup.error),
+      strava: Boolean(stravaCleanup.error),
+      push: Boolean(pushCleanup.error),
+    });
+    return json({ error: "ACCOUNT_CONNECTION_CLEANUP_FAILED" }, 500);
+  }
+
   let deletedAt = new Date().toISOString();
   let deletionExpiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
   const {data:existingSettings,error:settingsReadError}=await admin.from("user_settings")
