@@ -53,6 +53,7 @@ jobs:
           status=0
           for file in \
             supabase/functions/vow-goal-ai/index.ts \
+            supabase/functions/vow-send-push/index.ts \
             supabase/functions/vow-create-checkout/index.ts \
             supabase/functions/vow-create-portal/index.ts \
             supabase/functions/vow-google-play-verify/index.ts \
