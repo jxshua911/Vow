@@ -55,6 +55,6 @@
     "micromatch": "^4.0.8",
     "postcss-selector-parser": "^7.1.6",
     "tar": "^8.0.2",
-    "ws": "8.22.3"
+    "ws": "8.23.2"
   }
 }
