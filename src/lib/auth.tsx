@@ -2,8 +2,22 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
-interface AuthContextValue { session: Session | null; loading: boolean; displayName: string; updateDisplayName: (name: string) => Promise<{ error: Error | null }>; }
-const AuthContext = createContext<AuthContextValue>({ session: null, loading: true, displayName: 'there', updateDisplayName: async () => ({ error: null }) });
+interface AuthContextValue {
+  session: Session | null;
+  loading: boolean;
+  displayName: string;
+  passwordRecovery: boolean;
+  clearPasswordRecovery: () => void;
+  updateDisplayName: (name: string) => Promise<{ error: Error | null }>;
+}
+const AuthContext = createContext<AuthContextValue>({
+  session: null,
+  loading: true,
+  displayName: 'there',
+  passwordRecovery: false,
+  clearPasswordRecovery: () => undefined,
+  updateDisplayName: async () => ({ error: null }),
+});
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function getDisplayName(session: Session | null) {
@@ -58,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState('there');
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,7 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      if (event === 'SIGNED_OUT') setPasswordRecovery(false);
       applySession(nextSession);
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
@@ -132,7 +149,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setDisplayName(next);
     return { error: null };
   }
-  return <AuthContext.Provider value={{ session, loading, displayName, updateDisplayName }}>{children}</AuthContext.Provider>;
+  const clearPasswordRecovery = () => setPasswordRecovery(false);
+  return <AuthContext.Provider value={{ session, loading, displayName, passwordRecovery, clearPasswordRecovery, updateDisplayName }}>{children}</AuthContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
