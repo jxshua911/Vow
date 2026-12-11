@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { requestNativeCalendarAccess, syncSessionsToNativeCalendar } from '@/lib/nativeCalendar';
+import { hasNativeCalendarAccess, requestNativeCalendarAccess, syncSessionsToNativeCalendar } from '@/lib/nativeCalendar';
 import type { Session } from '@/types/database';
 
 const ENABLE_KEY = 'vow:native-calendar-sync';
 const DISMISSED_KEY_PREFIX = 'vow:native-calendar-sync-ui-dismissed:';
+const SYNC_STATE_EVENT = 'vow:native-calendar-sync-state';
 
 export function NativeCalendarSync() {
   const { session } = useAuth();
@@ -64,6 +65,23 @@ export function NativeCalendarSync() {
     async function sync() {
       setSyncing(true);
       setSyncFailed(false);
+      let calendarAccessGranted = false;
+      try {
+        calendarAccessGranted = await hasNativeCalendarAccess();
+      } catch (permissionError) {
+        console.warn('[VOW] Native calendar permission check failed:', permissionError);
+      }
+      if (!calendarAccessGranted) {
+        localStorage.setItem(ENABLE_KEY, 'false');
+        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
+        if (!cancelled) {
+          setEnabled(false);
+          setMessage('Calendar access was not granted. You can enable phone calendar sync again when ready.');
+          setSyncFailed(true);
+          setSyncing(false);
+        }
+        return;
+      }
       const { data, error } = await supabase
         .from('sessions')
         .select('*')
@@ -78,12 +96,12 @@ export function NativeCalendarSync() {
         return;
       }
       if (!data?.length) {
-        if (!cancelled) { setSyncing(false); dismissAfterSuccess('Phone calendar sync is enabled. Add a session time in Goals to sync it.', 2500); }
+        if (!cancelled) { setSyncing(false); dismissAfterSuccess('Phone calendar sync is enabled. Add a session time in Goals to sync it.'); }
         return;
       }
       try {
         const created = await syncSessionsToNativeCalendar(data as Session[]);
-        if (!cancelled) { setSyncing(false); dismissAfterSuccess(created ? created + ' upcoming VOW sessions are synced to your phone calendar.' : 'Phone calendar sync is up to date.', 2500); }
+        if (!cancelled) { setSyncing(false); dismissAfterSuccess(created ? created + ' upcoming VOW sessions are synced to your phone calendar.' : 'Phone calendar sync is up to date.'); }
       } catch (error) {
         console.error('[VOW] Native calendar sync failed:', error);
         if (!cancelled) { setMessage(error instanceof Error ? error.message : 'VOW could not refresh your phone calendar.'); setSyncFailed(true); setSyncing(false); }
@@ -104,15 +122,22 @@ export function NativeCalendarSync() {
     setMessage('');
     try {
       if (!enabled) {
+        // Only this explicit user action may trigger the OS permission dialog.
         const granted = await requestNativeCalendarAccess();
-        if (!granted) throw new Error('Calendar access was not granted.');
+        if (!granted) {
+          setMessage('Calendar access was not granted. Enable it in your device settings to sync.');
+          setSyncFailed(true);
+          return;
+        }
         localStorage.setItem(ENABLE_KEY, 'true');
+        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: true }));
         localStorage.removeItem(DISMISSED_KEY_PREFIX + userId);
         setHiding(false);
         setEnabled(true);
         setMessage('Refreshing your phone calendar…');
       } else {
         localStorage.setItem(ENABLE_KEY, 'false');
+        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
         setEnabled(false);
         dismissAfterSuccess('Phone calendar sync is off. Existing calendar events are unchanged.');
       }
