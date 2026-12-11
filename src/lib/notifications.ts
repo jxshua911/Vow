@@ -9,7 +9,8 @@ export type NotificationPermission = PermissionStatus['display'];
 export type NotificationPreferences = { enabled: boolean; sound: boolean; vibration: boolean };
 
 const CHANNEL_PREFIX = 'vow-reminders';
-const PREF_KEY = 'vow:notification-preferences';
+const PREF_KEY_PREFIX = 'vow:notification-preferences:';
+const LEGACY_PREF_KEY = 'vow:notification-preferences';
 const DEFAULT_PREFERENCES: NotificationPreferences = { enabled: false, sound: true, vibration: true };
 const PUSH_TOKEN_KEY = 'vow:fcm-token';
 let pushListenersReady = false;
@@ -44,9 +45,20 @@ function isVowNotification(notification: { title: string; extra?: unknown }): bo
   return notification.title.startsWith('VOW ·');
 }
 
+function notificationPreferenceKey(): string {
+  try {
+    const authKey = Object.keys(localStorage).find((key) => key.startsWith('sb-') && key.endsWith('-auth-token'));
+    const authSession = authKey ? JSON.parse(localStorage.getItem(authKey) || 'null') : null;
+    const userId = authSession?.user?.id;
+    return PREF_KEY_PREFIX + (typeof userId === 'string' && userId ? userId : 'anonymous');
+  } catch {
+    return PREF_KEY_PREFIX + 'anonymous';
+  }
+}
+
 export function getNotificationPreferences(): NotificationPreferences {
   try {
-    const stored = localStorage.getItem(PREF_KEY);
+    const stored = localStorage.getItem(notificationPreferenceKey());
     if (stored) {
       const parsed = JSON.parse(stored) as Partial<NotificationPreferences>;
       return {
@@ -63,7 +75,10 @@ export function getNotificationPreferences(): NotificationPreferences {
 
 export async function setNotificationPreferences(preferences: Partial<NotificationPreferences>): Promise<NotificationPreferences> {
   const next = { ...getNotificationPreferences(), ...preferences };
-  try { localStorage.setItem(PREF_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(LEGACY_PREF_KEY);
+    localStorage.setItem(notificationPreferenceKey(), JSON.stringify(next));
+  } catch { /* ignore */ }
 
   if (!Capacitor.isNativePlatform()) return next;
 
