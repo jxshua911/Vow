@@ -61,3 +61,12 @@ test('build refuses artwork drift instead of silently shipping a replacement', a
     await rm(dir, { recursive: true });
   }
 });
+
+
+test('dark mode never inverts the splash wordmark against its white background', async () => {
+  const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.match(
+    css,
+    /\[data-theme='dark'\] \.vow-brand-logo:not\(\.vow-splash-logo\) \{ filter: invert\(1\); \}/,
+  );
+});
