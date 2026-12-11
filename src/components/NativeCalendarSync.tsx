@@ -101,7 +101,10 @@ export function NativeCalendarSync() {
       } catch (error) {
         if (cancelled) return;
         console.error('[VOW] Native calendar sync failed:', error);
-        setMessage('VOW could not refresh your phone calendar. Please try again.');
+        const detail = error instanceof Error ? error.message : '';
+        setMessage(detail.startsWith('No writable calendar')
+          ? detail
+          : 'VOW could not refresh your phone calendar. Please try again.');
         setSyncFailed(true);
       } finally {
         if (!cancelled) setSyncing(false);
