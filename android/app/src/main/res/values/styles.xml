@@ -14,7 +14,7 @@
         <item name="android:windowBackground">@color/vow_icon_background</item>
     </style>
 
-    <!-- Keep the native launch mark in sync with the canonical web wordmark. -->
+    <!-- Full supplied artwork, proportionally padded for the system splash mask. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:windowBackground">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/vow_icon_background</item>

@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+test('push-device cleanup is scoped to the signed-in account before session teardown', async () => {
+  const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
+  const profile = await readFile(new URL('../src/components/Profile.tsx', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const calendar = await readFile(new URL('../src/components/NativeCalendarSync.tsx', import.meta.url), 'utf8');
+
+  assert.match(notifications, /\.eq\('token', token\)\s*\.eq\('user_id', ownerId\)/);
+  assert.match(notifications, /PREF_KEY_PREFIX = 'vow:notification-preferences:'/);
+  assert.match(notifications, /authSession\?\.user\?\.id/);
+  assert.match(calendar, /ENABLE_KEY_PREFIX \+ userId/);
+  assert.match(calendar, /enabledUserId !== userId/);
+  assert.ok(
+    profile.indexOf('await clearCloudPushRegistration(session?.user.id)') <
+      profile.indexOf('await supabase.auth.signOut({ scope: \'local\' })'),
+  );
+  const appCleanup = app.indexOf('await clearCloudPushRegistration(session.user.id)');
+  const suspendedSignOut = app.indexOf('const { error: signOutError } = await supabase.auth.signOut({ scope: \'local\' })');
+  assert.ok(appCleanup >= 0 && suspendedSignOut > appCleanup);
+});

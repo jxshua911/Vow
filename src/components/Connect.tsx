@@ -25,6 +25,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
   const [connecting, setConnecting] = useState<string | null>(null);
   const [googleCalendarConnected, setGoogleCalendarConnected] = useState(false);
   const [googleCalendarAvailable, setGoogleCalendarAvailable] = useState(false);
+  const [googleCalendarError, setGoogleCalendarError] = useState('');
   const [showAll, setShowAll] = useState(() => localStorage.getItem(FIRST_VIEW_KEY) === 'true');
 
   useEffect(() => { localStorage.setItem('vow:connections', JSON.stringify(connected)); }, [connected]);
@@ -60,13 +61,15 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
     if (id === 'google-calendar') {
       if (!googleCalendarAvailable) return;
       setConnecting(id);
+      setGoogleCalendarError('');
       try {
         const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : `${window.location.origin}/calendar/oauth/callback`;
         const { data, error: invokeError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } });
         if (invokeError || !data?.authorizationUrl) throw invokeError || new Error('Google Calendar is not configured yet.');
         if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl);
-      } catch {
-        setGoogleCalendarAvailable(false);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Google Calendar connection could not be started.';
+        setGoogleCalendarError(message);
       } finally { setConnecting(null); }
       return;
     }
@@ -82,6 +85,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
   return <div>
     {onBack && <button onClick={onBack} className="text-sm text-vow-muted hover:text-vow-ink mb-6 flex items-center gap-1 transition-colors"><ArrowLeft className="w-4 h-4" />Back to profile</button>}
     <PageHeader title="Connect" subtitle="Connect the services that can give VOW reliable evidence for your routines and commitments." />
+    {googleCalendarError && <p role="alert" className="mb-4 border-l-2 border-vow-ink pl-3 text-xs text-vow-muted">{googleCalendarError}</p>}
     <section className="mb-8 border border-vow-border p-5 md:p-6"><h2 className="text-sm font-medium text-vow-ink mb-1">One place for your evidence</h2><p className="text-sm text-vow-muted leading-relaxed">VOW starts with a small set of immediately useful connections instead of overwhelming you with a catalogue. Connected and first-hand sources are prioritised; broader discovery is available when you want it.</p></section>
     <div className="mb-5"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search connections" aria-label="Search connections" className="w-full border border-vow-border bg-transparent px-4 py-3 text-sm text-vow-ink outline-none focus:border-vow-ink" /></div>
     <div className="flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-hide">{categories.map((item) => <button key={item.id} onClick={() => setCategory(item.id)} className={`whitespace-nowrap px-3 py-2 text-xs border transition-colors ${category === item.id ? 'border-vow-ink text-vow-ink' : 'border-vow-border text-vow-muted hover:text-vow-ink'}`}>{item.label}</button>)}</div>

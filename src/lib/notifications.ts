@@ -9,7 +9,8 @@ export type NotificationPermission = PermissionStatus['display'];
 export type NotificationPreferences = { enabled: boolean; sound: boolean; vibration: boolean };
 
 const CHANNEL_PREFIX = 'vow-reminders';
-const PREF_KEY = 'vow:notification-preferences';
+const PREF_KEY_PREFIX = 'vow:notification-preferences:';
+const LEGACY_PREF_KEY = 'vow:notification-preferences';
 const DEFAULT_PREFERENCES: NotificationPreferences = { enabled: false, sound: true, vibration: true };
 const PUSH_TOKEN_KEY = 'vow:fcm-token';
 let pushListenersReady = false;
@@ -44,9 +45,20 @@ function isVowNotification(notification: { title: string; extra?: unknown }): bo
   return notification.title.startsWith('VOW ·');
 }
 
+function notificationPreferenceKey(): string {
+  try {
+    const authKey = Object.keys(localStorage).find((key) => key.startsWith('sb-') && key.endsWith('-auth-token'));
+    const authSession = authKey ? JSON.parse(localStorage.getItem(authKey) || 'null') : null;
+    const userId = authSession?.user?.id;
+    return PREF_KEY_PREFIX + (typeof userId === 'string' && userId ? userId : 'anonymous');
+  } catch {
+    return PREF_KEY_PREFIX + 'anonymous';
+  }
+}
+
 export function getNotificationPreferences(): NotificationPreferences {
   try {
-    const stored = localStorage.getItem(PREF_KEY);
+    const stored = localStorage.getItem(notificationPreferenceKey());
     if (stored) {
       const parsed = JSON.parse(stored) as Partial<NotificationPreferences>;
       return {
@@ -63,13 +75,23 @@ export function getNotificationPreferences(): NotificationPreferences {
 
 export async function setNotificationPreferences(preferences: Partial<NotificationPreferences>): Promise<NotificationPreferences> {
   const next = { ...getNotificationPreferences(), ...preferences };
-  try { localStorage.setItem(PREF_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(LEGACY_PREF_KEY);
+    localStorage.setItem(notificationPreferenceKey(), JSON.stringify(next));
+  } catch { /* ignore */ }
 
   if (!Capacitor.isNativePlatform()) return next;
 
   if (!next.enabled) {
-    await cancelAllVowNotifications();
-    await clearCloudPushRegistration();
+    const cleanup = await Promise.allSettled([
+      cancelAllVowNotifications(),
+      clearCloudPushRegistration(),
+    ]);
+    cleanup.forEach((result) => {
+      if (result.status === 'rejected') {
+        console.warn('[VOW] Reminder shutdown cleanup was incomplete:', result.reason);
+      }
+    });
     return next;
   }
 
@@ -134,7 +156,11 @@ export async function requestExactAlarmPermission(): Promise<boolean | null> {
 }
 
 export async function scheduleReminder(id: number, title: string, body: string, at: Date, sessionId?: string, kind: 'session' | 'action' = 'session'): Promise<void> {
-  if (!Capacitor.isNativePlatform() || at.getTime() <= Date.now()) return;
+  const timestamp = at.getTime();
+  // Invalid timestamps must never reach the native scheduler. Capacitor's
+  // native implementations differ in how they handle an invalid Date: some
+  // reject it, while others can create an immediately-fired reminder.
+  if (!Capacitor.isNativePlatform() || !Number.isFinite(timestamp) || timestamp <= Date.now()) return;
 
   const preferences = getNotificationPreferences();
   if (!preferences.enabled || await getNotificationPermission() !== 'granted') return;
@@ -145,9 +171,17 @@ export async function scheduleReminder(id: number, title: string, body: string, 
   // essential when a session is moved or its notification settings change.
   await LocalNotifications.cancel({ notifications: [{ id }] }).catch(() => undefined);
 
-  const exactAlarmGranted = Capacitor.getPlatform() === 'android'
-    ? (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
-    : undefined;
+  let exactAlarmGranted: boolean | undefined;
+  if (Capacitor.getPlatform() === 'android') {
+    try {
+      exactAlarmGranted = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
+    } catch (error) {
+      // Exact-alarm status checks can fail on devices that do not expose the
+      // setting. Ordinary inexact reminders must still be scheduled.
+      console.warn('[VOW] Exact-alarm status is unavailable; scheduling an inexact reminder:', error);
+      exactAlarmGranted = false;
+    }
+  }
 
   const result = await LocalNotifications.schedule({
     notifications: [{
@@ -378,16 +412,30 @@ async function registerCloudPushNotifications(): Promise<void> {
   }
 }
 
-export async function clearCloudPushRegistration(): Promise<void> {
+export async function clearCloudPushRegistration(userId?: string): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
 
   const token = await getStoredPushToken();
   try {
     if (token) {
-      await supabase.from('vow_push_devices').delete().eq('token', token);
+      let ownerId = userId;
+      if (!ownerId) {
+        const { data, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        ownerId = data.user?.id;
+      }
+      if (!ownerId) throw new Error('PUSH_OWNER_NOT_AVAILABLE');
+      const { error } = await supabase
+        .from('vow_push_devices')
+        .delete()
+        .eq('token', token)
+        .eq('user_id', ownerId);
+      if (error) throw error;
     }
   } catch (error) {
-    console.warn('[VOW] Push registration cleanup failed:', error);
+    // Callers should unregister while the owning session is still active so
+    // row-level security can remove only that account's device token.
+    console.warn('[VOW] Push registration database cleanup failed:', error);
   }
 
   try { await PushNotifications.unregister(); } catch { /* ignore */ }

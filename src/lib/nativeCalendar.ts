@@ -19,10 +19,20 @@ function nativeDescription(session: Session): string {
   return [task, ...steps.map((step, index) => `${index + 1}. ${step}`), `${session.duration_minutes} min commitment created from VOW.`].join('\n');
 }
 
+/** Silent permission check. Never opens the OS permission dialog. */
+export async function hasNativeCalendarAccess(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  const { result } = await CapacitorCalendar.checkAllPermissions();
+  return result.readCalendar === 'granted' && result.writeCalendar === 'granted';
+}
+
+/** Call only from an explicit user action. */
 export async function requestNativeCalendarAccess(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const { result } = await CapacitorCalendar.requestFullCalendarAccess();
-  return result === 'granted';
+  if (result !== 'granted') return false;
+  // Confirm both read and write permissions after the OS dialog closes.
+  return hasNativeCalendarAccess();
 }
 
 async function getCalendarId(): Promise<string | undefined> {
@@ -36,12 +46,16 @@ async function getCalendarId(): Promise<string | undefined> {
   const writableDefault = defaultCalendar
     ? writable.find((calendar) => calendar.id === defaultCalendar.id)
     : undefined;
-  return writableDefault?.id ?? writable[0]?.id ?? defaultCalendar?.id ?? calendars[0]?.id;
+  const calendarId = writableDefault?.id ?? writable[0]?.id;
+  if (!calendarId) {
+    throw new Error('No writable calendar is available on this device. Enable a writable calendar and try again.');
+  }
+  return calendarId;
 }
 
 export async function addSessionToNativeCalendar(session: Session, preferredAccountEmail?: string): Promise<string | null> {
   if (!Capacitor.isNativePlatform() || !session.scheduled_at) return null;
-  if (!await requestNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
+  if (!await hasNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
   // Keep the optional argument for older callers; the device default calendar wins.
   void preferredAccountEmail;
   const calendarId = await getCalendarId();
@@ -63,7 +77,7 @@ export type NativeCalendarEvent = {
 
 export async function listNativeCalendarEvents(from: Date, to: Date): Promise<NativeCalendarEvent[]> {
   if (!Capacitor.isNativePlatform()) return [];
-  if (!await requestNativeCalendarAccess()) return [];
+  if (!await hasNativeCalendarAccess()) return [];
   const { result } = await CapacitorCalendar.listEventsInRange({
     from: from.getTime(),
     to: to.getTime(),
@@ -85,7 +99,7 @@ export async function listNativeCalendarEvents(from: Date, to: Date): Promise<Na
 export async function syncSessionsToNativeCalendar(sessions: Session[], preferredAccountEmail?: string): Promise<number> {
   if (!Capacitor.isNativePlatform()) return 0;
   const upcoming = sessions.filter((session) => session.status === 'scheduled' && Boolean(session.scheduled_at) && new Date(session.scheduled_at as string).getTime() > Date.now());
-  if (!upcoming.length || !await requestNativeCalendarAccess()) return 0;
+  if (!upcoming.length || !await hasNativeCalendarAccess()) return 0;
   // Keep the optional argument for older callers; the device default calendar wins.
   void preferredAccountEmail;
   const calendarId = await getCalendarId();
@@ -183,7 +197,7 @@ export async function syncSessionsToNativeCalendar(sessions: Session[], preferre
 /** Replace a session event without deleting the existing event until its replacement exists. */
 export async function replaceSessionInNativeCalendar(previous: Session, updated: Session): Promise<string | null> {
   if (!Capacitor.isNativePlatform()) return null;
-  if (!await requestNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
+  if (!await hasNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
 
   if (!updated.scheduled_at) {
     await deleteSessionFromNativeCalendar(previous);
@@ -237,7 +251,7 @@ export async function replaceSessionInNativeCalendar(previous: Session, updated:
 /** Remove the native event that belongs to a VOW session, including legacy synced events. */
 export async function deleteSessionFromNativeCalendar(session: Session): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
-  if (!await requestNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
+  if (!await hasNativeCalendarAccess()) throw new Error('Calendar access was not granted.');
   const storageKey = `${SYNCED_PREFIX}${session.id}`;
   const storedValue = localStorage.getItem(storageKey);
   let eventId = storedValue && storedValue !== 'true' ? storedValue : null;

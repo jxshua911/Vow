@@ -1,33 +1,61 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const logoPath = resolve(root, 'public/vow-logo.svg');
-const svg = await readFile(logoPath, 'utf8');
-const viewBox = svg.match(/viewBox="([\d.\s-]+)"/)?.[1];
-const paths = [...svg.matchAll(/<path\b([^>]*)\/>/g)]
-  .map(([, attributes]) => attributes.match(/\bd="([^"]+)"/)?.[1])
-  .filter((path) => path !== undefined);
 
-if (!viewBox || paths.length === 0) {
-  throw new Error(`Could not read splash logo paths from ${logoPath}`);
+// Derived by prepare-brand-assets.py from the founder's supplied PNG.
+// Keep the full supplied image proportional inside Android's square splash slot.
+export async function verifyBrandAssets(base = root) {
+  const manifest = JSON.parse(await readFile(resolve(base, 'branding/manifest.json'), 'utf8'));
+  for (const [path, expected] of Object.entries({
+    [manifest.source]: manifest.sourceSha256, ...manifest.files,
+  })) {
+    const actual = createHash('sha256').update(await readFile(resolve(base, path))).digest('hex');
+    if (actual !== expected) {
+      throw new Error(`VOW branding asset changed: ${path}. Restore the approved source or regenerate with scripts/prepare-brand-assets.py after reviewing the artwork.`);
+    }
+  }
+  return manifest;
 }
 
-const [x, y, width, height] = viewBox.trim().split(/\s+/).map(Number);
-if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
-  throw new Error(`Invalid splash logo viewBox: ${viewBox}`);
+const header = '<?xml version="1.0" encoding="utf-8"?>\n';
+const bitmap = (tint = '') => `${header}<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <bitmap android:src="@drawable/vow_splash_artwork" android:gravity="fill" android:filter="true"${tint} />
+    </item>
+</layer-list>
+`;
+
+export function androidBrandResources() {
+  const resources = new Map();
+  // Android controls the drawable bounds; fixed inner sizes cause clipping.
+  // Both modes use black on the existing white native background.
+  for (const directory of ['drawable', 'drawable-night']) {
+    resources.set(`${directory}/vow_splash_logo_source.xml`, bitmap());
+    resources.set(`${directory}/ic_vow_splash.xml`, bitmap());
+    resources.set(`${directory}/splash.xml`, `${header}<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/vow_icon_background" />
+    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/vow_splash_logo_source" />
+</layer-list>
+`);
+  }
+  resources.set('drawable/vow_splash_logo.xml', bitmap());
+  return resources;
 }
 
-for (const [directory, fillColor] of [
-  ['drawable', '#FF000000'],
-  ['drawable-night', '#FFFFFFFF'],
-]) {
-  const outputPath = resolve(root, `android/app/src/main/res/${directory}/vow_splash_logo_source.xml`);
-  const pathsXml = paths.map((pathData) =>
-    `    <path android:fillColor="${fillColor}" android:fillType="evenOdd" android:pathData="${pathData}" />`,
-  ).join('\n');
-  const xml = `<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="256dp"\n    android:height="${(256 * height / width).toFixed(2)}dp"\n    android:viewportWidth="${width}"\n    android:viewportHeight="${height}">\n${pathsXml}\n</vector>\n`;
-  await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, xml);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await verifyBrandAssets();
+  for (const [path, xml] of androidBrandResources()) {
+    const outputPath = resolve(root, 'android/app/src/main/res', path);
+    await mkdir(dirname(outputPath), { recursive: true });
+    const existing = await readFile(outputPath, 'utf8').catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    // AAPT may retain Windows read handles; avoid touching identical resources.
+    if (existing?.replace(/\r\n/g, '\n') === xml) continue;
+    await writeFile(outputPath, xml);
+  }
 }
