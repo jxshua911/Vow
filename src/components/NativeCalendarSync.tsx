@@ -63,48 +63,48 @@ export function NativeCalendarSync() {
     if (!Capacitor.isNativePlatform() || !userId || !enabled) return;
     let cancelled = false;
     async function sync() {
+      if (cancelled) return;
       setSyncing(true);
       setSyncFailed(false);
-      let calendarAccessGranted = false;
       try {
-        calendarAccessGranted = await hasNativeCalendarAccess();
-      } catch (permissionError) {
-        console.warn('[VOW] Native calendar permission check failed:', permissionError);
-      }
-      if (!calendarAccessGranted) {
-        localStorage.setItem(ENABLE_KEY, 'false');
-        window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
-        if (!cancelled) {
+        const calendarAccessGranted = await hasNativeCalendarAccess();
+        if (cancelled) return;
+        if (!calendarAccessGranted) {
+          localStorage.setItem(ENABLE_KEY, 'false');
+          window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
           setEnabled(false);
           setMessage('Calendar access was not granted. You can enable phone calendar sync again when ready.');
           setSyncFailed(true);
-          setSyncing(false);
+          return;
         }
-        return;
-      }
-      const { data, error } = await supabase
-        .from('sessions')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('status', 'scheduled')
-        .gte('scheduled_at', new Date().toISOString())
-        .order('scheduled_at', { ascending: true });
-      if (cancelled) return;
-      if (error) {
-        console.error('[VOW] Native calendar sync session lookup failed:', error);
-        if (!cancelled) { setMessage('VOW could not refresh your phone calendar. Please try again.'); setSyncFailed(true); setSyncing(false); }
-        return;
-      }
-      if (!data?.length) {
-        if (!cancelled) { setSyncing(false); dismissAfterSuccess('Phone calendar sync is enabled. Add a session time in Goals to sync it.'); }
-        return;
-      }
-      try {
+
+        const { data, error } = await supabase
+          .from('sessions')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('status', 'scheduled')
+          .gte('scheduled_at', new Date().toISOString())
+          .order('scheduled_at', { ascending: true });
+        if (cancelled) return;
+        if (error) throw error;
+
+        if (!data?.length) {
+          dismissAfterSuccess('Phone calendar sync is enabled. Add a session time in Goals to sync it.');
+          return;
+        }
+
         const created = await syncSessionsToNativeCalendar(data as Session[]);
-        if (!cancelled) { setSyncing(false); dismissAfterSuccess(created ? created + ' upcoming VOW sessions are synced to your phone calendar.' : 'Phone calendar sync is up to date.'); }
+        if (cancelled) return;
+        dismissAfterSuccess(created
+          ? created + ' upcoming VOW sessions are synced to your phone calendar.'
+          : 'Phone calendar sync is up to date.');
       } catch (error) {
+        if (cancelled) return;
         console.error('[VOW] Native calendar sync failed:', error);
-        if (!cancelled) { setMessage(error instanceof Error ? error.message : 'VOW could not refresh your phone calendar.'); setSyncFailed(true); setSyncing(false); }
+        setMessage('VOW could not refresh your phone calendar. Please try again.');
+        setSyncFailed(true);
+      } finally {
+        if (!cancelled) setSyncing(false);
       }
     }
     const refresh = () => { if (document.visibilityState === 'visible') void sync(); };
