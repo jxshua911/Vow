@@ -105,9 +105,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
+    let authEventVersion = 0;
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      const eventVersion = ++authEventVersion;
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
       if (event === 'SIGNED_OUT') setPasswordRecovery(false);
+
+      if (event === 'SIGNED_IN' && nextSession) {
+        // A deliberate sign-in is the user's explicit request to restore an
+        // account still inside its 14-day deletion grace period. Resolve this
+        // before AppContent runs its account-active check.
+        setLoading(true);
+        window.setTimeout(() => {
+          let restored = false;
+          const fallbackTimer = window.setTimeout(() => {
+            if (active && eventVersion === authEventVersion && !restored) {
+              console.warn('[VOW] Account restoration check timed out; continuing with normal account validation.');
+              applySession(nextSession);
+            }
+          }, 8000);
+          void supabase.rpc('vow_restore_account')
+            .then(({ data, error }) => {
+              if (error) {
+                console.warn('[VOW] Account restoration check failed:', error.message);
+              } else if (data?.status === 'restored') {
+                window.dispatchEvent(new CustomEvent('vow:account-restored'));
+              }
+            })
+            .catch((error) => {
+              console.warn('[VOW] Account restoration check failed:', error);
+            })
+            .finally(() => {
+              restored = true;
+              window.clearTimeout(fallbackTimer);
+              if (active && eventVersion === authEventVersion) applySession(nextSession);
+            });
+        }, 0);
+        return;
+      }
+
       applySession(nextSession);
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
