@@ -149,9 +149,17 @@ export async function scheduleReminder(id: number, title: string, body: string, 
   // essential when a session is moved or its notification settings change.
   await LocalNotifications.cancel({ notifications: [{ id }] }).catch(() => undefined);
 
-  const exactAlarmGranted = Capacitor.getPlatform() === 'android'
-    ? (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
-    : undefined;
+  let exactAlarmGranted: boolean | undefined;
+  if (Capacitor.getPlatform() === 'android') {
+    try {
+      exactAlarmGranted = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
+    } catch (error) {
+      // Exact-alarm status checks can fail on devices that do not expose the
+      // setting. Ordinary inexact reminders must still be scheduled.
+      console.warn('[VOW] Exact-alarm status is unavailable; scheduling an inexact reminder:', error);
+      exactAlarmGranted = false;
+    }
+  }
 
   const result = await LocalNotifications.schedule({
     notifications: [{
