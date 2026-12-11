@@ -30,7 +30,9 @@ export async function hasNativeCalendarAccess(): Promise<boolean> {
 export async function requestNativeCalendarAccess(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const { result } = await CapacitorCalendar.requestFullCalendarAccess();
-  return result === 'granted';
+  if (result !== 'granted') return false;
+  // Confirm both read and write permissions after the OS dialog closes.
+  return hasNativeCalendarAccess();
 }
 
 async function getCalendarId(): Promise<string | undefined> {
@@ -44,7 +46,11 @@ async function getCalendarId(): Promise<string | undefined> {
   const writableDefault = defaultCalendar
     ? writable.find((calendar) => calendar.id === defaultCalendar.id)
     : undefined;
-  return writableDefault?.id ?? writable[0]?.id ?? defaultCalendar?.id ?? calendars[0]?.id;
+  const calendarId = writableDefault?.id ?? writable[0]?.id;
+  if (!calendarId) {
+    throw new Error('No writable calendar is available on this device. Enable a writable calendar and try again.');
+  }
+  return calendarId;
 }
 
 export async function addSessionToNativeCalendar(session: Session, preferredAccountEmail?: string): Promise<string | null> {
