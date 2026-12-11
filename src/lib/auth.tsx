@@ -117,9 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // before AppContent runs its account-active check.
         setLoading(true);
         window.setTimeout(() => {
-          let restored = false;
+          let sessionApplied = false;
           const fallbackTimer = window.setTimeout(() => {
-            if (active && eventVersion === authEventVersion && !restored) {
+            if (active && eventVersion === authEventVersion && !sessionApplied) {
+              sessionApplied = true;
               console.warn('[VOW] Account restoration check timed out; continuing with normal account validation.');
               applySession(nextSession);
             }
@@ -136,9 +137,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               console.warn('[VOW] Account restoration check failed:', error);
             })
             .finally(() => {
-              restored = true;
               window.clearTimeout(fallbackTimer);
-              if (active && eventVersion === authEventVersion) applySession(nextSession);
+              if (active && eventVersion === authEventVersion && !sessionApplied) {
+                sessionApplied = true;
+                applySession(nextSession);
+              }
             });
         }, 0);
         return;
