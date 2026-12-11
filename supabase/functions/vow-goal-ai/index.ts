@@ -60,8 +60,8 @@ const arr = (x: unknown, n = 8) =>
 function parse(s: string) {
   const t = s
     .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "");
+    .replace(/^```(?:json)?m === "GROQ_429" || m === "MISTRAL_429"s*/i, "")
+    .replace(/m === "GROQ_429" || m === "MISTRAL_429"s*```$/i, "");
   try {
     return JSON.parse(t);
   } catch {
@@ -75,7 +75,7 @@ function parse(s: string) {
         const ch = t[i];
         if (inString) {
           if (escaped) escaped = false;
-          else if (ch === "\\") escaped = true;
+          else if (ch === "m === "GROQ_429" || m === "MISTRAL_429"m === "GROQ_429" || m === "MISTRAL_429"") escaped = true;
           else if (ch === '"') inString = false;
           continue;
         }
@@ -394,7 +394,7 @@ function detectAmbiguousTerms(text: string): boolean {
   if (!text) return false;
 
   // 1. Uppercase acronyms (3+ letters). Keep a small allowlist of common terms.
-  const acronymPattern = /\b[A-Z]{3,}\b/g;
+  const acronymPattern = /m === "GROQ_429" || m === "MISTRAL_429"b[A-Z]{3,}m === "GROQ_429" || m === "MISTRAL_429"b/g;
   const acronyms = text.match(acronymPattern) || [];
   const commonAcronyms = [
     "USA", "FBI", "CIA", "NYC", "DNA", "API", "HTTP", "JSON",
@@ -422,9 +422,9 @@ function detectAmbiguousTerms(text: string): boolean {
 
   // 4. Goal phrasing that commonly introduces a niche/specialist domain.
   const technicalPatterns = [
-    /\b(professional|competitive|amateur|beginner)\s+\w+/i,
-    /\b(learn|master|become|win|champion)\s+\w+\s+(at|in)\s+\w+/i,
-    /\b(improve|get\s+better)\s+at\s+\w+/i,
+    /m === "GROQ_429" || m === "MISTRAL_429"b(professional|competitive|amateur|beginner)m === "GROQ_429" || m === "MISTRAL_429"s+m === "GROQ_429" || m === "MISTRAL_429"w+/i,
+    /m === "GROQ_429" || m === "MISTRAL_429"b(learn|master|become|win|champion)m === "GROQ_429" || m === "MISTRAL_429"s+m === "GROQ_429" || m === "MISTRAL_429"w+m === "GROQ_429" || m === "MISTRAL_429"s+(at|in)m === "GROQ_429" || m === "MISTRAL_429"s+m === "GROQ_429" || m === "MISTRAL_429"w+/i,
+    /m === "GROQ_429" || m === "MISTRAL_429"b(improve|getm === "GROQ_429" || m === "MISTRAL_429"s+better)m === "GROQ_429" || m === "MISTRAL_429"s+atm === "GROQ_429" || m === "MISTRAL_429"s+m === "GROQ_429" || m === "MISTRAL_429"w+/i,
   ];
   if (technicalPatterns.some((pattern) => pattern.test(text))) return true;
 
@@ -442,7 +442,7 @@ function retryDelayMs(response: Response, _attempt: number) {
     if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
     const absoluteDate = Date.parse(raw);
     if (Number.isFinite(absoluteDate)) return Math.max(0, absoluteDate - Date.now());
-    const duration = /^(\d+(?:\.\d+)?)\s*(ms|s|m)$/i.exec(raw.trim());
+    const duration = /^(m === "GROQ_429" || m === "MISTRAL_429"d+(?:m === "GROQ_429" || m === "MISTRAL_429".m === "GROQ_429" || m === "MISTRAL_429"d+)?)m === "GROQ_429" || m === "MISTRAL_429"s*(ms|s|m)$/i.exec(raw.trim());
     if (!duration) return null;
     const amount = Number(duration[1]);
     const unit = duration[2].toLowerCase();
@@ -567,50 +567,9 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
   }
 }
 
-async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new Error("OPENAI_API_KEY_MISSING");
-
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages,
-        max_completion_tokens: MAX[kind],
-        temperature: 0.15,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    const raw = await r.text();
-    if (r.ok) {
-      const payload = JSON.parse(raw);
-      const message = payload?.choices?.[0]?.message;
-      const content = message?.content;
-      if (typeof content !== "string" || !content.trim()) throw new Error("OPENAI_EMPTY_RESPONSE");
-      return parse(content);
-    }
-
-    console.error("OpenAI provider error", { status: r.status });
-    throw new Error(`OPENAI_PROVIDER_ERROR_${r.status}`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-
 type AiProvider = "groq" | "mistral";
 
-// Keep only the two approved providers. Nova and Qwen are intentionally
-// excluded so VOW has a predictable, low-cost provider path.
+// Keep only the two approved providers for a predictable, low-cost provider path.
 const PROVIDER_PRIORITY: readonly AiProvider[] = ["groq", "mistral"];
 
 function providerOrder(): AiProvider[] {
@@ -715,94 +674,6 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   }
 }
 
-async function callQwen(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("DASHSCOPE_API_KEY");
-  if (!key) throw new Error("QWEN_API_KEY_MISSING");
-  const baseUrl = (Deno.env.get("DASHSCOPE_BASE_URL") || "https://dashscope-us.aliyuncs.com/compatible-mode/v1").replace(/\/$/, "");
-  const model = Deno.env.get("QWEN_MODEL") || "qwen3.7-flash";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: MAX[kind],
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Qwen provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "QWEN_429" : `QWEN_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("QWEN_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function callNova(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("AWS_BEARER_TOKEN_BEDROCK");
-  if (!key) throw new Error("NOVA_API_KEY_MISSING");
-  const region = Deno.env.get("AWS_BEDROCK_REGION") || "us-east-1";
-  const model = Deno.env.get("AWS_NOVA_MODEL") || "amazon.nova-micro-v1:0";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const system = messages
-      .filter((m: any) => m?.role === "system")
-      .map((m: any) => ({ text: String(m.content || "") }))
-      .filter((m: any) => m.text);
-    const userMessages = messages
-      .filter((m: any) => m?.role !== "system")
-      .map((m: any) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: [{ text: String(m.content || "") }],
-      }));
-    const r = await fetch(
-      `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(model)}/converse`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-        signal: c.signal,
-        body: JSON.stringify({
-          system,
-          messages: userMessages,
-          inferenceConfig: { maxTokens: MAX[kind], temperature: 0.2 },
-        }),
-      }
-    );
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Nova provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "NOVA_429" : `NOVA_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.output?.message?.content
-      ?.filter((x: any) => typeof x?.text === "string")
-      ?.map((x: any) => x.text)
-      ?.join("");
-    if (!content?.trim()) throw new Error("NOVA_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function ai(req: Request, userId: string, parentRequestId: string, messages: any[], kind: keyof typeof MAX, researchRequired = false) {
   const requestId = await claimGuardrail(userId, parentRequestId);
   try {
@@ -852,35 +723,6 @@ async function ai(req: Request, userId: string, parentRequestId: string, message
       }
     }
 
-    // Paid fallback is deliberately opt-in during VOW launch.
-    // Keep this disabled while we are relying on free provider capacity.
-    if (Deno.env.get("VOW_AI_ENABLE_PAID_FALLBACK") === "true" && Deno.env.get("OPENAI_API_KEY")) {
-      const fallbackMessages = researchRequired
-        ? [
-            ...messages,
-            {
-              role: "system",
-              content:
-                "Emergency fallback mode: live web research is unavailable on this provider path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
-            },
-          ]
-        : messages;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const result = await callOpenAI(req, fallbackMessages, kind);
-          console.log("[VOW AI] OpenAI emergency fallback succeeded", { attempt: attempt + 1 });
-          return result;
-        } catch (openaiError) {
-          lastError = openaiError;
-          console.error("[VOW AI] OpenAI emergency fallback failed", {
-            attempt: attempt + 1,
-            error: openaiError instanceof Error ? openaiError.message : String(openaiError),
-          });
-          if (attempt === 0) await sleep(500);
-        }
-      }
-    }
-
     throw lastError instanceof Error ? lastError : new Error("AI_PROVIDER_UNAVAILABLE");
   } finally {
     await releaseGuardrail(userId, requestId);
@@ -912,7 +754,7 @@ async function researchGoalFacts(goalTitle: string, why: string) {
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/\s+/g, " ")
+    .replace(/m === "GROQ_429" || m === "MISTRAL_429"s+/g, " ")
     .trim();
   const fetchJson = async (url: string) => {
     const controller = new AbortController();
@@ -930,23 +772,23 @@ async function researchGoalFacts(goalTitle: string, why: string) {
       clearTimeout(timer);
     }
   };
-  const bookQuery = title.replace(/^.*?\b(?:read|finish|study|summarize|summarise)\s+(?:the\s+)?/i, "").trim();
-  const isBookGoal = /\b(read|book|novel|chapter|pages|atomic habits|monk who sold|monk with a ferrari)\b/i.test(title + " " + why);
-  const isNutritionGoal = /\b(nutrition|nutrients?|macros?|carbs?|carbohydrates?|protein|calories|calorie|food label|per 100g)\b/i.test(title + " " + why);
+  const bookQuery = title.replace(/^.*?m === "GROQ_429" || m === "MISTRAL_429"b(?:read|finish|study|summarize|summarise)m === "GROQ_429" || m === "MISTRAL_429"s+(?:them === "GROQ_429" || m === "MISTRAL_429"s+)?/i, "").trim();
+  const isBookGoal = /m === "GROQ_429" || m === "MISTRAL_429"b(read|book|novel|chapter|pages|atomic habits|monk who sold|monk with a ferrari)m === "GROQ_429" || m === "MISTRAL_429"b/i.test(title + " " + why);
+  const isNutritionGoal = /m === "GROQ_429" || m === "MISTRAL_429"b(nutrition|nutrients?|macros?|carbs?|carbohydrates?|protein|calories|calorie|food label|per 100g)m === "GROQ_429" || m === "MISTRAL_429"b/i.test(title + " " + why);
   const jobs: Promise<unknown>[] = [];
   if (isBookGoal && bookQuery) {
     jobs.push(fetchJson("https://openlibrary.org/search.json?title=" + encodeURIComponent(bookQuery) + "&limit=3&fields=title,author_name,first_publish_year,number_of_pages_median,key"));
   } else jobs.push(Promise.resolve(null));
-  const query = title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|buy|purchase|learn about|learn|read|study|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim();
+  const query = title.replace(/^m === "GROQ_429" || m === "MISTRAL_429"s*(?:i want to|i want|want to|save up to buy|save up for|save up to|buy|purchase|learn about|learn|read|study|train for|prepare for)m === "GROQ_429" || m === "MISTRAL_429"s+/i, "").replace(/^(?:a|an|the)m === "GROQ_429" || m === "MISTRAL_429"s+/i, "").trim();
   jobs.push(query
     ? fetchJson("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent(query) + "&format=json&utf8=1&srlimit=2")
     : Promise.resolve(null));
-  const foodQuery = title.replace(/^.*?\b(?:nutrition(?:al)? facts? for|carbs? in|carbohydrates? in|protein in|calories in|macros? for|track|calculate|count|eat)\s+/i, "").trim();
+  const foodQuery = title.replace(/^.*?m === "GROQ_429" || m === "MISTRAL_429"b(?:nutrition(?:al)? facts? for|carbs? in|carbohydrates? in|protein in|calories in|macros? for|track|calculate|count|eat)m === "GROQ_429" || m === "MISTRAL_429"s+/i, "").trim();
   jobs.push(isNutritionGoal && foodQuery
     ? fetchJson("https://world.openfoodfacts.org/cgi/search.pl?search_terms=" + encodeURIComponent(foodQuery) + "&search_simple=1&action=process&json=1&page_size=3&fields=product_name,brands,nutriments,code")
     : Promise.resolve(null));
-  const searchTerms = title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim();
-  const isPurchaseGoal = /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(title + " " + why);
+  const searchTerms = title.replace(/^m === "GROQ_429" || m === "MISTRAL_429"s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)m === "GROQ_429" || m === "MISTRAL_429"s+/i, "").replace(/^(?:a|an|the)m === "GROQ_429" || m === "MISTRAL_429"s+/i, "").trim();
+  const isPurchaseGoal = /m === "GROQ_429" || m === "MISTRAL_429"b(?:buy|purchase|save up|price|cost|budget|202[0-9])m === "GROQ_429" || m === "MISTRAL_429"b/i.test(title + " " + why);
   const researchSuffix = isPurchaseGoal ? " current price cost market value" : " authoritative guide beginner steps";
   const webSearchPromise = searchTerms
     ? fetchText("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(searchTerms + researchSuffix))
@@ -980,7 +822,7 @@ async function researchGoalFacts(goalTitle: string, why: string) {
   }));
   sources.push(...summaries.filter((item): item is { source: string; title: string; summary: string; url: string } => Boolean(item)));
   const webResults: Array<{ source: string; title: string; summary: string; url: string }> = [];
-  const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([m === "GROQ_429" || m === "MISTRAL_429"sm === "GROQ_429" || m === "MISTRAL_429"S]*?)<m === "GROQ_429" || m === "MISTRAL_429"/a>/gi;
   let match: RegExpExecArray | null;
   while ((match = resultPattern.exec(webSearchHtml)) && webResults.length < 4) {
     let url = match[1].replace(/&amp;/g, "&");
@@ -990,9 +832,9 @@ async function researchGoalFacts(goalTitle: string, why: string) {
     }
     const titleText = cleanHtml(match[2]).slice(0, 180);
     const tail = webSearchHtml.slice(match.index, match.index + 5000);
-    const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div)>/i.exec(tail);
+    const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([m === "GROQ_429" || m === "MISTRAL_429"sm === "GROQ_429" || m === "MISTRAL_429"S]*?)<m === "GROQ_429" || m === "MISTRAL_429"/(?:a|div)>/i.exec(tail);
     const summary = snippetMatch ? cleanHtml(snippetMatch[1]).slice(0, 700) : "";
-    if (/^https?:\/\//i.test(url) && titleText && summary) {
+    if (/^https?:m === "GROQ_429" || m === "MISTRAL_429"/m === "GROQ_429" || m === "MISTRAL_429"//i.test(url) && titleText && summary) {
       webResults.push({ source: "Web search", title: titleText, summary, url });
     }
   }
@@ -1022,8 +864,8 @@ function meaningfulTokens(text: string) {
   return new Set(
     text
       .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, " ")
-      .split(/\s+/)
+      .replace(/[^a-z0-9m === "GROQ_429" || m === "MISTRAL_429"s-]/g, " ")
+      .split(/m === "GROQ_429" || m === "MISTRAL_429"s+/)
       .map((x) => x.trim())
       .filter((x) => x.length >= 4)
       .filter((x) => !["your", "with", "from", "that", "this", "week", "session", "practice", "practise", "learn", "work"].includes(x))
@@ -1074,11 +916,11 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
   const unique = new Set(tasks);
   if (tasks.length >= 8 && unique.size / tasks.length < 0.55) return "REPETITIVE_SCHEDULE";
 
-  const generic = /^(work on|make progress on|continue working on|review your goal|do your task|practice more|practise more|keep practicing|keep practising|spend (some )?time|focus on improving|work through|learn more about|study the topic|practice the basics|practise the basics)\b/i;
-  const vague = /^(do|work|practice|practise|study|learn|review|focus)\s+(this|that|it|more|better|the goal|your goal|the topic)\b/i;
+  const generic = /^(work on|make progress on|continue working on|review your goal|do your task|practice more|practise more|keep practicing|keep practising|spend (some )?time|focus on improving|work through|learn more about|study the topic|practice the basics|practise the basics)m === "GROQ_429" || m === "MISTRAL_429"b/i;
+  const vague = /^(do|work|practice|practise|study|learn|review|focus)m === "GROQ_429" || m === "MISTRAL_429"s+(this|that|it|more|better|the goal|your goal|the topic)m === "GROQ_429" || m === "MISTRAL_429"b/i;
   if (planned.some((x: any) => {
     const task = str(x.task, 350);
-    return generic.test(task) || vague.test(task) || task.split(/\s+/).filter(Boolean).length < 4;
+    return generic.test(task) || vague.test(task) || task.split(/m === "GROQ_429" || m === "MISTRAL_429"s+/).filter(Boolean).length < 4;
   })) return "GENERIC_SESSION_TASK";
 
   const contextTokens = meaningfulTokens([
@@ -1095,7 +937,7 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
     // Sets x reps notation ("4x30s", "5x4", "6x2") is a genuine measure even
     // though no unit word follows the numbers.
     const hasMeasure = hasMeasurableEvidence(task);
-    const hasConcreteVerb = /\b(analy[sz]e|build|calculate|complete|create|draft|edit|film|identify|measure|mix|outline|perform|record|solve|write|draw|bake|knead|shape|letter|paint|run|cycle|swim|lift|code|debug|test|revise|compare|read|summari[sz]e|translate|memorise|memorize|recite|drill|trace|copy|compose|schedule|plan|track|time|score|review|hold|holds|land|lands|landing|attempt|attempts|stretch|stretches|rehearse|spar|shadowbox|warm|cool|make|makes|making|cook|cooks|cooking|boil|boils|boiling|chop|chops|chopping|dice|dices|dicing|simmer|simmers|simmering|stir|stirs|stirring|season|seasons|seasoning|drain|drains|toss|tosses|taste|tastes|plate|plates|serve|serves|prepare|prepares|preparing|saute|sauté|roast|roasts|grill|grills|whisk|whisks|combine|combines|peel|peels|grate|grates|fold|folds|blend|blends|pour|pours|heat|heats|rinse|rinses|shred|shreds)\b/i.test(task);
+    const hasConcreteVerb = /m === "GROQ_429" || m === "MISTRAL_429"b(analy[sz]e|build|calculate|complete|create|draft|edit|film|identify|measure|mix|outline|perform|record|solve|write|draw|bake|knead|shape|letter|paint|run|cycle|swim|lift|code|debug|test|revise|compare|read|summari[sz]e|translate|memorise|memorize|recite|drill|trace|copy|compose|schedule|plan|track|time|score|review|hold|holds|land|lands|landing|attempt|attempts|stretch|stretches|rehearse|spar|shadowbox|warm|cool|make|makes|making|cook|cooks|cooking|boil|boils|boiling|chop|chops|chopping|dice|dices|dicing|simmer|simmers|simmering|stir|stirs|stirring|season|seasons|seasoning|drain|drains|toss|tosses|taste|tastes|plate|plates|serve|serves|prepare|prepares|preparing|saute|sauté|roast|roasts|grill|grills|whisk|whisks|combine|combines|peel|peels|grate|grates|fold|folds|blend|blends|pour|pours|heat|heats|rinse|rinses|shred|shreds)m === "GROQ_429" || m === "MISTRAL_429"b/i.test(task);
     if (!overlapsContext && !hasMeasure) weakSpecificity++;
     else if (!hasConcreteVerb && !hasMeasure) weakSpecificity++;
   }
@@ -1190,7 +1032,7 @@ function schedule(b: any, w: number, ds: string[], startDate: string, scheduleTi
             type: (() => {
               const actionType = str(item?.type ?? item?.action_type, 24).toLowerCase();
               const actionTitle = str(item?.title || item?.name, 160);
-              if (actionType === "rest" || actionType === "break" || /^(rest|break)\b/i.test(actionTitle)) return "rest";
+              if (actionType === "rest" || actionType === "break" || /^(rest|break)m === "GROQ_429" || m === "MISTRAL_429"b/i.test(actionTitle)) return "rest";
               if (actionType === "category" || actionType === "group") return "category";
               if (actionType === "exercise" || item?.sets != null || item?.reps != null) return "exercise";
               return Array.isArray(item?.children) && item.children.length ? "category" : "task";
@@ -1203,7 +1045,7 @@ function schedule(b: any, w: number, ds: string[], startDate: string, scheduleTi
             rest_seconds: (() => {
               const rawType = String(item?.type ?? item?.action_type ?? "").toLowerCase();
               const title = str(item?.title || item?.name, 160);
-              const isRest = rawType === "rest" || rawType === "break" || /^(rest|break)\b/i.test(title);
+              const isRest = rawType === "rest" || rawType === "break" || /^(rest|break)m === "GROQ_429" || m === "MISTRAL_429"b/i.test(title);
               const rawRest = item?.rest_seconds ?? (isRest
                 ? item?.duration_seconds ?? (item?.duration_minutes == null ? null : Number(item.duration_minutes) * 60)
                 : null);
@@ -1218,7 +1060,7 @@ function schedule(b: any, w: number, ds: string[], startDate: string, scheduleTi
           return normalizeAction(action);
         }).filter((action: any) => action.title) : [],
         preferred_time: scheduleTimesEnabled
-          ? (/^\d{1,2}:\d{2}$/.test(str(template?.preferred_time, 10)) ? template.preferred_time : null)
+          ? (/^m === "GROQ_429" || m === "MISTRAL_429"d{1,2}:m === "GROQ_429" || m === "MISTRAL_429"d{2}$/.test(str(template?.preferred_time, 10)) ? template.preferred_time : null)
           : null,
         scheduled_at: scheduleTimesEnabled ? d.toISOString() : null,
       });
@@ -1367,11 +1209,11 @@ Deno.serve(async (req) => {
               title: str(r?.title, 200),
               resource_type: str(r?.resource_type, 80),
             }))
-            .filter((r: any) => /^https?:\/\//i.test(r.url))
+            .filter((r: any) => /^https?:m === "GROQ_429" || m === "MISTRAL_429"/m === "GROQ_429" || m === "MISTRAL_429"//i.test(r.url))
         : [],
       message = message0;
     const clean = answers.map((item: any) => String(item.answer ?? "").trim());
-    const unknown = /^(i\s*(don['']?t|do not)\s*know|not sure|unsure|unknown|n\/a)$/i;
+    const unknown = /^(im === "GROQ_429" || m === "MISTRAL_429"s*(don['']?t|do not)m === "GROQ_429" || m === "MISTRAL_429"s*know|not sure|unsure|unknown|nm === "GROQ_429" || m === "MISTRAL_429"/a)$/i;
     const isUnanswered = (a: string) => !a || unknown.test(a);
     const unresolved = clean.filter(isUnanswered).length;
     console.log("[VOW] Clarification answer summary:", { answer_count: answers.length, unresolved_count: unresolved });
@@ -1384,13 +1226,13 @@ Deno.serve(async (req) => {
       .filter(Boolean)
       .join(" ");
     const titleForResearch = str(g?.title || g?.outcome, 300);
-    const hasNamedEntity = /(?:^|\s)[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*(?=$|\s)/.test(titleForResearch.split(/\s+/).slice(1).join(" "));
+    const hasNamedEntity = /(?:^|m === "GROQ_429" || m === "MISTRAL_429"s)[A-Z][a-z]{2,}(?:m === "GROQ_429" || m === "MISTRAL_429"s+[A-Z][a-z]{2,})*(?=$|m === "GROQ_429" || m === "MISTRAL_429"s)/.test(titleForResearch.split(/m === "GROQ_429" || m === "MISTRAL_429"s+/).slice(1).join(" "));
     const researchRequired =
       domain?.needs_ai_research === true ||
       detectAmbiguousTerms(message) ||
       detectAmbiguousTerms(g?.outcome || "") ||
       hasNamedEntity ||
-      /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
+      /m === "GROQ_429" || m === "MISTRAL_429"b(?:buy|purchase|save up|price|cost|budget|202[0-9])m === "GROQ_429" || m === "MISTRAL_429"b/i.test(titleForResearch);
     const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
       searchKnowledge(knowledgeQuery),
@@ -1480,8 +1322,8 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|QWEN_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|QWEN_429|NOVA_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|QWEN_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
-          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|QWEN_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|QWEN_429|NOVA_429|GROQ_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|MISTRAL_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|QWEN_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|NOVA_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|QWEN_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_m === "GROQ_429" || m === "MISTRAL_429"d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
         if (!providerFailure) throw e;
@@ -1825,7 +1667,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       );
     }
     console.error("vow-goal-ai", { mode, error_code: telemetryCode });
-    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "QWEN_429" || m === "NOVA_429")
+    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "QWEN_429" ||m === "GROQ_429" || m === "MISTRAL_429")
       return json(
         { error: "VOW AI is temporarily busy. Please try again shortly." },
         429,
