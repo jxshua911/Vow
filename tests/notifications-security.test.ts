@@ -14,8 +14,7 @@ test('push-device cleanup is scoped to the signed-in account before session tear
     profile.indexOf('await clearCloudPushRegistration(session?.user.id)') <
       profile.indexOf('await supabase.auth.signOut({ scope: \'local\' })'),
   );
-  assert.ok(
-    app.indexOf('await clearCloudPushRegistration(session.user.id)') <
-      app.indexOf('await supabase.auth.signOut({ scope: \'local\' })'),
-  );
+  const appCleanup = app.indexOf('await clearCloudPushRegistration(session.user.id)');
+  const suspendedSignOut = app.indexOf('const { error: signOutError } = await supabase.auth.signOut({ scope: \'local\' })');
+  assert.ok(appCleanup >= 0 && suspendedSignOut > appCleanup);
 });
