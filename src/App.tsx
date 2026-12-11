@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { track } from '@/lib/telemetry';
 import { getEntitlementSnapshot, subscribeToEntitlementChanges } from '@/lib/entitlements';
 import { AuthPage } from '@/components/AuthPage';
+import { PasswordRecoveryPage } from '@/components/PasswordRecoveryPage';
 import { Onboarding } from '@/components/Onboarding';
 import { TermsAcceptance, VOW_TERMS_VERSION } from '@/components/TermsAcceptance';
 import { AppShell, type View } from '@/components/AppShell';
@@ -35,7 +36,7 @@ const SPLASH_FADE_OUT_MS = 420;
 function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><BrandLogo className="vow-splash-logo" /></div>; }
 
 function AppContent() {
-  const { session, loading } = useAuth();
+  const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(true);
@@ -389,7 +390,9 @@ function AppContent() {
   useEffect(() => { if (splashMounted && splashMinElapsed && contentReady && !splashFadingOut) { setSplashFadingOut(true); const timer = window.setTimeout(() => setSplashMounted(false), SPLASH_FADE_OUT_MS); return () => window.clearTimeout(timer); } }, [splashMounted, splashMinElapsed, contentReady, splashFadingOut]);
 
   let content: React.ReactNode;
-  if (loading || (session && (settingsLoading || termsLoading))) content = <AppLoading />;
+  if (loading) content = <AppLoading />;
+  else if (passwordRecovery && session) content = <PasswordRecoveryPage onComplete={clearPasswordRecovery} />;
+  else if (session && (settingsLoading || termsLoading)) content = <AppLoading />;
   else if (!session) content = <AuthPage suspended={accountSuspended} onSuspensionDismiss={() => setAccountSuspended(false)} />;
   else if (settingsLoadError) content = (
     <main className="min-h-screen flex items-center justify-center p-6">
