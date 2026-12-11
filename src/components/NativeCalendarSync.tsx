@@ -5,14 +5,16 @@ import { useAuth } from '@/lib/auth';
 import { hasNativeCalendarAccess, requestNativeCalendarAccess, syncSessionsToNativeCalendar } from '@/lib/nativeCalendar';
 import type { Session } from '@/types/database';
 
-const ENABLE_KEY = 'vow:native-calendar-sync';
+const ENABLE_KEY_PREFIX = 'vow:native-calendar-sync:';
+const LEGACY_ENABLE_KEY = 'vow:native-calendar-sync';
 const DISMISSED_KEY_PREFIX = 'vow:native-calendar-sync-ui-dismissed:';
 const SYNC_STATE_EVENT = 'vow:native-calendar-sync-state';
 
 export function NativeCalendarSync() {
   const { session } = useAuth();
   const userId = session?.user.id;
-  const [enabled, setEnabled] = useState(() => localStorage.getItem(ENABLE_KEY) === 'true');
+  const [enabled, setEnabled] = useState(false);
+  const [enabledUserId, setEnabledUserId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -26,6 +28,25 @@ export function NativeCalendarSync() {
   useEffect(() => () => {
     if (dismissTimer.current !== null) window.clearTimeout(dismissTimer.current);
   }, []);
+
+  // Calendar sync is a per-account preference. Never reuse one account's
+  // device-sync choice for another account on the same phone.
+  useEffect(() => {
+    if (!userId) {
+      setEnabled(false);
+      setEnabledUserId(null);
+      return;
+    }
+    let saved = false;
+    try {
+      saved = localStorage.getItem(ENABLE_KEY_PREFIX + userId) === 'true';
+      localStorage.removeItem(LEGACY_ENABLE_KEY);
+    } catch (error) {
+      console.warn('[VOW] Could not load phone calendar sync preference:', error);
+    }
+    setEnabled(saved);
+    setEnabledUserId(userId);
+  }, [userId]);
 
   // Auth can resolve after the component mounts. Rehydrate dismissal only
   // once the current user's ID is known, and re-check if the account changes.
@@ -60,7 +81,7 @@ export function NativeCalendarSync() {
   }, [userId]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || !userId || !enabled) return;
+    if (!Capacitor.isNativePlatform() || !userId || enabledUserId !== userId || !enabled) return;
     let cancelled = false;
     async function sync() {
       if (cancelled) return;
@@ -70,7 +91,7 @@ export function NativeCalendarSync() {
         const calendarAccessGranted = await hasNativeCalendarAccess();
         if (cancelled) return;
         if (!calendarAccessGranted) {
-          localStorage.setItem(ENABLE_KEY, 'false');
+          localStorage.setItem(ENABLE_KEY_PREFIX + userId, 'false');
           window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
           setEnabled(false);
           setMessage('Calendar access was not granted. You can enable phone calendar sync again when ready.');
@@ -115,7 +136,7 @@ export function NativeCalendarSync() {
     window.addEventListener('vow:refresh', refresh);
     void sync();
     return () => { cancelled = true; window.removeEventListener('focus', refresh); window.removeEventListener('vow:refresh', refresh); };
-  }, [enabled, userId, dismissAfterSuccess, retryKey]);
+  }, [enabled, enabledUserId, userId, dismissAfterSuccess, retryKey]);
 
   if (!Capacitor.isNativePlatform() || !session || !userId || dismissedUserId !== userId || dismissed !== false) return null;
 
@@ -132,14 +153,14 @@ export function NativeCalendarSync() {
           setSyncFailed(true);
           return;
         }
-        localStorage.setItem(ENABLE_KEY, 'true');
+        localStorage.setItem(ENABLE_KEY_PREFIX + userId, 'true');
         window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: true }));
         localStorage.removeItem(DISMISSED_KEY_PREFIX + userId);
         setHiding(false);
         setEnabled(true);
         setMessage('Refreshing your phone calendar…');
       } else {
-        localStorage.setItem(ENABLE_KEY, 'false');
+        localStorage.setItem(ENABLE_KEY_PREFIX + userId, 'false');
         window.dispatchEvent(new CustomEvent(SYNC_STATE_EVENT, { detail: false }));
         setEnabled(false);
         dismissAfterSuccess('Phone calendar sync is off. Existing calendar events are unchanged.');
