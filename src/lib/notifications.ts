@@ -390,16 +390,30 @@ async function registerCloudPushNotifications(): Promise<void> {
   }
 }
 
-export async function clearCloudPushRegistration(): Promise<void> {
+export async function clearCloudPushRegistration(userId?: string): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
 
   const token = await getStoredPushToken();
   try {
     if (token) {
-      await supabase.from('vow_push_devices').delete().eq('token', token);
+      let ownerId = userId;
+      if (!ownerId) {
+        const { data, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        ownerId = data.user?.id;
+      }
+      if (!ownerId) throw new Error('PUSH_OWNER_NOT_AVAILABLE');
+      const { error } = await supabase
+        .from('vow_push_devices')
+        .delete()
+        .eq('token', token)
+        .eq('user_id', ownerId);
+      if (error) throw error;
     }
   } catch (error) {
-    console.warn('[VOW] Push registration cleanup failed:', error);
+    // Callers should unregister while the owning session is still active so
+    // row-level security can remove only that account's device token.
+    console.warn('[VOW] Push registration database cleanup failed:', error);
   }
 
   try { await PushNotifications.unregister(); } catch { /* ignore */ }
