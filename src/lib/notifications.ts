@@ -68,8 +68,15 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
   if (!Capacitor.isNativePlatform()) return next;
 
   if (!next.enabled) {
-    await cancelAllVowNotifications();
-    await clearCloudPushRegistration();
+    const cleanup = await Promise.allSettled([
+      cancelAllVowNotifications(),
+      clearCloudPushRegistration(),
+    ]);
+    cleanup.forEach((result) => {
+      if (result.status === 'rejected') {
+        console.warn('[VOW] Reminder shutdown cleanup was incomplete:', result.reason);
+      }
+    });
     return next;
   }
 
