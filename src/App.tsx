@@ -288,8 +288,9 @@ function AppContent() {
       if (data === false) {
         setAccountSuspended(true);
         await cancelAllVowNotifications();
-        await clearCloudPushRegistration();
-        await supabase.auth.signOut({ scope: 'local' });
+        await clearCloudPushRegistration(session.user.id);
+        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+        if (signOutError) console.warn('[VOW] Suspended account sign-out failed:', signOutError);
       }
     };
     void validateAccount();
