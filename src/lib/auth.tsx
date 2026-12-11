@@ -125,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               applySession(nextSession);
             }
           }, 8000);
-          void supabase.rpc('vow_restore_account')
+          void Promise.resolve(supabase.rpc('vow_restore_account'))
             .then(({ data, error }) => {
               if (error) {
                 console.warn('[VOW] Account restoration check failed:', error.message);
@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 window.dispatchEvent(new CustomEvent('vow:account-restored'));
               }
             })
-            .catch((error) => {
+            .catch((error: unknown) => {
               console.warn('[VOW] Account restoration check failed:', error);
             })
             .finally(() => {
