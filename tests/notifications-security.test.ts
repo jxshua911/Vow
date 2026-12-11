@@ -8,6 +8,8 @@ test('push-device cleanup is scoped to the signed-in account before session tear
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 
   assert.match(notifications, /\.eq\('token', token\)\s*\.eq\('user_id', ownerId\)/);
+  assert.match(notifications, /PREF_KEY_PREFIX = 'vow:notification-preferences:'/);
+  assert.match(notifications, /authSession\?\.user\?\.id/);
   assert.ok(
     profile.indexOf('await clearCloudPushRegistration(session?.user.id)') <
       profile.indexOf('await supabase.auth.signOut({ scope: \'local\' })'),
