@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { track } from '@/lib/telemetry';
 import { getEntitlementSnapshot, subscribeToEntitlementChanges } from '@/lib/entitlements';
 import { AuthPage } from '@/components/AuthPage';
+import { AccountDeletionPendingPage } from '@/components/AccountDeletionPending';
 import { PasswordRecoveryPage } from '@/components/PasswordRecoveryPage';
 import { Onboarding } from '@/components/Onboarding';
 import { TermsAcceptance, VOW_TERMS_VERSION } from '@/components/TermsAcceptance';
@@ -39,6 +40,9 @@ function AppContent() {
   const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [accountSuspended, setAccountSuspended] = useState(false);
+  const [accountDeletionPending, setAccountDeletionPending] = useState(false);
+  const [deletionExpiresAt, setDeletionExpiresAt] = useState<string | null>(null);
+  const [accountStateVersion, setAccountStateVersion] = useState(0);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsLoadError, setSettingsLoadError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -128,7 +132,7 @@ function AppContent() {
       active = false;
       unsubscribe();
     };
-  }, [session]);
+  }, [session, accountStateVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -136,6 +140,8 @@ function AppContent() {
       accountStateReady.current = false;
       setSettingsLoadError(null);
       setSettings(null);
+      setAccountDeletionPending(false);
+      setDeletionExpiresAt(null);
       setSettingsLoading(false);
       setTermsAccepted(false);
       setTermsLoading(false);
@@ -170,19 +176,23 @@ function AppContent() {
           }
           // Transient RPC/auth-validation failures leave the local session intact.
           // Continue loading cached/account data and allow the app to recover.
-        } else if (accountState?.status === 'purge_required') {
-          const { data: purgeResult, error: purgeError } = await supabase.functions.invoke('vow-account-purge-expired', { body: {} });
-          if (purgeError || !['purged', 'already_purged'].includes(String(purgeResult?.status))) {
-            console.warn('[VOW] Expired account cleanup could not finish; signing out until cleanup can be retried.');
-            await supabase.auth.signOut({ scope: 'local' });
-            return;
-          }
-          await supabase.auth.signOut({ scope: 'local' });
+        } else if (accountState?.status === 'deletion_pending') {
+          if (cancelled) return;
+          setAccountDeletionPending(true);
+          setDeletionExpiresAt(typeof accountState.deletion_expires_at === 'string' ? accountState.deletion_expires_at : null);
+          setSettingsLoading(false);
+          setTermsLoading(false);
+          accountStateReady.current = false;
+          await cancelAllVowNotifications();
+          await clearCloudPushRegistration(session.user.id);
           return;
-        } else if (accountState?.status === 'purged') {
+        } else if (accountState?.status === 'purge_pending' || accountState?.status === 'purge_required' || accountState?.status === 'purged') {
+          await clearCloudPushRegistration(session.user.id);
           await supabase.auth.signOut({ scope: 'local' });
           return;
         }
+        setAccountDeletionPending(false);
+        setDeletionExpiresAt(null);
         accountStateReady.current = true;
 
         const [settingsResult, termsResult] = await Promise.all([
@@ -395,6 +405,28 @@ function AppContent() {
   else if (passwordRecovery && session) content = <PasswordRecoveryPage onComplete={clearPasswordRecovery} />;
   else if (session && (settingsLoading || termsLoading)) content = <AppLoading />;
   else if (!session) content = <AuthPage suspended={accountSuspended} onSuspensionDismiss={() => setAccountSuspended(false)} />;
+  else if (accountDeletionPending) content = (
+    <AccountDeletionPendingPage
+      expiresAt={deletionExpiresAt}
+      onRestore={async () => {
+        const { data, error } = await supabase.rpc('vow_restore_account');
+        if (error) throw error;
+        if (data?.status === 'expired') {
+          await clearCloudPushRegistration(session.user.id);
+          await supabase.auth.signOut({ scope: 'local' });
+          return;
+        }
+        setAccountDeletionPending(false);
+        setDeletionExpiresAt(null);
+        setAccountStateVersion((v) => v + 1);
+      }}
+      onSignOut={async () => {
+        await clearCloudPushRegistration(session.user.id);
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      }}
+    />
+  );
   else if (settingsLoadError) content = (
     <main className="min-h-screen flex items-center justify-center p-6">
       <section className="max-w-md text-center">

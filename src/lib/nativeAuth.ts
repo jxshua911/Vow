@@ -5,6 +5,14 @@ import { supabase } from './supabase';
 export const NATIVE_OAUTH_REDIRECT = 'com.vow.app://callback';
 export const NATIVE_CALENDAR_REDIRECT = 'com.vow.app://calendar-callback';
 export const WEB_CALENDAR_REDIRECT = 'https://vowglobal.online/calendar/oauth/callback';
+export const APP_WEB_CALENDAR_REDIRECT = 'https://app.vowglobal.online/calendar/oauth/callback';
+
+export function getWebCalendarRedirectUri(): string {
+  if (typeof window !== 'undefined' && window.location.origin === 'https://app.vowglobal.online') {
+    return APP_WEB_CALENDAR_REDIRECT;
+  }
+  return WEB_CALENDAR_REDIRECT;
+}
 
 export async function initNativeAuthListener() {
   const handledUrls = new Set<string>();

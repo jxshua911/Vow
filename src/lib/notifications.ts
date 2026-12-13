@@ -97,6 +97,18 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
 
   if (await getNotificationPermission() === 'granted') {
     await syncCurrentUserUpcomingSessionNotifications();
+    if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
+      const token = await getStoredPushToken();
+      if (token) {
+        await supabase.rpc('vow_touch_push_device', {
+          p_token: token,
+          p_build_tier: VOW_BUILD_TIER,
+          p_channel_id: channelId(next),
+        }).then(({ error }) => {
+          if (error) console.warn('[VOW] Could not sync push notification channel:', error.message);
+        });
+      }
+    }
   }
   return next;
 }
@@ -379,6 +391,7 @@ async function registerCloudPushNotifications(): Promise<void> {
         const { error } = await supabase.rpc('vow_touch_push_device', {
           p_token: value,
           p_build_tier: VOW_BUILD_TIER,
+          p_channel_id: channelId(getNotificationPreferences()),
         });
         if (error) throw error;
         finishPushRegistration();

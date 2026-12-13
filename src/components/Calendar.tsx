@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import type { Session } from '@/types/database';
 import { formatTime, toDateString } from '@/lib/dates';
 import { PageHeader } from './AppShell';
-import { NATIVE_CALENDAR_REDIRECT, WEB_CALENDAR_REDIRECT } from '@/lib/nativeAuth';
+import { NATIVE_CALENDAR_REDIRECT, getWebCalendarRedirectUri } from '@/lib/nativeAuth';
 import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/nativeCalendar';
 
 type CalendarEvent = { id: string; summary?: string; description?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } };
@@ -30,7 +30,20 @@ export function CalendarPage() {
   const [googleEvents, setGoogleEvents] = useState<CalendarEvent[]>([]);
   const [nativeEvents, setNativeEvents] = useState<NativeCalendarEvent[]>([]);
   const [googleConnected, setGoogleConnected] = useState(false);
-  const [phoneCalendarSyncEnabled, setPhoneCalendarSyncEnabled] = useState(() => localStorage.getItem('vow:native-calendar-sync') === 'true');
+  const [phoneCalendarSyncEnabled, setPhoneCalendarSyncEnabled] = useState(false);
+
+  useEffect(() => {
+    const userId = authSession?.user.id;
+    if (!userId) {
+      setPhoneCalendarSyncEnabled(false);
+      return;
+    }
+    try {
+      setPhoneCalendarSyncEnabled(localStorage.getItem(`vow:native-calendar-sync:${userId}`) === 'true');
+    } catch {
+      setPhoneCalendarSyncEnabled(false);
+    }
+  }, [authSession?.user.id]);
 
   useEffect(() => {
     const syncStateChanged = (event: Event) => {
@@ -193,7 +206,7 @@ export function CalendarPage() {
     }
     return () => { disposed = true; window.removeEventListener('focus', refreshConnection); document.removeEventListener('visibilitychange', refreshConnection); if (resumeHandle) void resumeHandle.remove(); };
   }, [checkGoogleConnection, loadSessions, loadNativeEvents]);
-  async function connectGoogleCalendar() { if (!authSession) return; setConnectingGoogle(true); setError(null); setGoogleStatusMessage(null); try { const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : WEB_CALENDAR_REDIRECT; const { data, error: functionError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } }); if (functionError) throw functionError; if (!data?.authorizationUrl) throw new Error('Google Calendar authorization URL was not returned.'); if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl); } catch (err) { setConnectingGoogle(false); setError(err instanceof Error ? err.message : 'Could not start Google Calendar connection.'); } }
+  async function connectGoogleCalendar() { if (!authSession) return; setConnectingGoogle(true); setError(null); setGoogleStatusMessage(null); try { const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : getWebCalendarRedirectUri(); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } }); if (functionError) throw functionError; if (!data?.authorizationUrl) throw new Error('Google Calendar authorization URL was not returned.'); if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl); } catch (err) { setConnectingGoogle(false); setError(err instanceof Error ? err.message : 'Could not start Google Calendar connection.'); } }
   function selectDate(day: Date) { const date = toDateString(day); setSelectedDate(date); setNewDate(date); setRoutineChange(''); setNewTitle(''); setShowCreate(true); requestAnimationFrame(() => { createPanelRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' }); }); }
   function openCreateForCurrentDate() { setSelectedDate(newDate); setShowCreate(true); requestAnimationFrame(() => createPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }
   async function createGoogleEvent() { if (!authSession || !googleConnected || (!newTitle.trim() && !routineChange.trim())) return; setCreatingEvent(true); setError(null); try { const title = newTitle.trim() || 'Routine change'; const description = routineChange.trim() || undefined; const start = new Date(`${newDate}T${newTime}`); const end = new Date(start.getTime() + Math.max(15, Number(newDuration) || 60) * 60000); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'create', event: { summary: title, description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, reminders: { useDefault: true } } } }); if (functionError) throw functionError; if (!data?.event) throw new Error('Google Calendar did not return the created event.'); const next = [...googleEvents, data.event]; setGoogleEvents(next); localStorage.setItem(`${CACHE_KEY_PREFIX}${authSession.user.id}`, JSON.stringify(next)); setShowCreate(false); setSelectedDate(null); setNewTitle(''); setRoutineChange(''); } catch (err) { setError(err instanceof Error ? err.message : 'Could not create Google Calendar event.'); } finally { setCreatingEvent(false); } }

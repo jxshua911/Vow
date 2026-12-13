@@ -21,3 +21,8 @@ test('push-device cleanup is scoped to the signed-in account before session tear
   const suspendedSignOut = app.indexOf('const { error: signOutError } = await supabase.auth.signOut({ scope: \'local\' })');
   assert.ok(appCleanup >= 0 && suspendedSignOut > appCleanup);
 });
+
+test('push device registration includes the user notification channel preference', async () => {
+  const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
+  assert.match(notifications, /vow_touch_push_device[\s\S]*p_channel_id:/);
+});
