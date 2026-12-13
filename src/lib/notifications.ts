@@ -96,7 +96,7 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
   }
 
   if (await getNotificationPermission() === 'granted') {
-    await syncCurrentUserUpcomingSessionNotifications();
+    await setupNotifications(next);
     if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
       const token = await getStoredPushToken();
       if (token) {
@@ -107,8 +107,13 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
         }).then(({ error }) => {
           if (error) console.warn('[VOW] Could not sync push notification channel:', error.message);
         });
+      } else {
+        await setupCloudPushNotifications().catch((error) => {
+          console.warn('[VOW] Could not register cloud push after enabling notifications:', error);
+        });
       }
     }
+    await syncCurrentUserUpcomingSessionNotifications();
   }
   return next;
 }

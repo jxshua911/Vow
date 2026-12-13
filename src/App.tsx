@@ -152,7 +152,18 @@ function AppContent() {
     setTermsLoading(true);
     void (async () => {
       try {
-        const { data: accountState, error: accountStateError } = await supabase.rpc('vow_restore_or_purge_account');
+        const withStartupTimeout = <T,>(promise: PromiseLike<T>, label: string, ms = 10000): Promise<T> =>
+          new Promise<T>((resolve, reject) => {
+            const timer = window.setTimeout(() => reject(new Error(`${label} timed out`)), ms);
+            Promise.resolve(promise).then(
+              (value) => { window.clearTimeout(timer); resolve(value); },
+              (error) => { window.clearTimeout(timer); reject(error); },
+            );
+          });
+        const { data: accountState, error: accountStateError } = await withStartupTimeout(
+          supabase.rpc('vow_restore_or_purge_account'),
+          'Account-state check',
+        ).catch((error) => ({ data: null, error: error instanceof Error ? error : new Error(String(error)) }));
         if (accountStateError) {
           console.warn('[VOW] Account-state verification is unavailable:', accountStateError.message);
 
@@ -195,10 +206,13 @@ function AppContent() {
         setDeletionExpiresAt(null);
         accountStateReady.current = true;
 
-        const [settingsResult, termsResult] = await Promise.all([
-          supabase.from('user_settings').select('*').eq('user_id', session.user.id).maybeSingle(),
-          supabase.from('vow_terms_acceptances').select('id').eq('user_id', session.user.id).eq('terms_version', VOW_TERMS_VERSION).maybeSingle(),
-        ]);
+        const [settingsResult, termsResult] = await withStartupTimeout(
+          Promise.all([
+            supabase.from('user_settings').select('*').eq('user_id', session.user.id).maybeSingle(),
+            supabase.from('vow_terms_acceptances').select('id').eq('user_id', session.user.id).eq('terms_version', VOW_TERMS_VERSION).maybeSingle(),
+          ]),
+          'Account settings load',
+        );
         if (cancelled) return;
         const settingsCacheKey = `vow:offline-settings:${session.user.id}`;
         const termsCacheKey = `vow:terms-accepted:${session.user.id}:${VOW_TERMS_VERSION}`;
@@ -250,7 +264,7 @@ function AppContent() {
       }
     })();
     return () => { cancelled = true; };
-  }, [session]);
+  }, [session, accountStateVersion]);
 
   useEffect(() => {
     if (!session) return;
@@ -330,6 +344,11 @@ function AppContent() {
         if (permission === 'granted') {
           try {
             await setNotificationPreferences({ enabled: true });
+            if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
+              await setupCloudPushNotifications().catch((pushError) => {
+                console.warn('[VOW] Cloud push setup after first-run grant failed:', pushError);
+              });
+            }
           } catch (preferenceError) {
             console.warn('[VOW] Notification permission was granted, but the reminder preference could not be enabled:', preferenceError);
           }

@@ -20,3 +20,9 @@ test('explicit sign-in restores accounts still inside the deletion grace period'
   assert.match(purge, /x-vow-account-purge-secret/);
   assert.match(purge, /vow_validate_account_purge_cron_secret/);
 });
+
+test('restoring a grace-period account reloads user settings and bounds startup network waits', async () => {
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /withStartupTimeout/);
+  assert.match(app, /\}, \[session, accountStateVersion\]\);/);
+});

@@ -21,3 +21,15 @@ test('calendar sync and Google OAuth state are account-scoped and handle callbac
   assert.match(callbackHtml, /calendar-oauth-callback\.js/);
   assert.match(callbackScript, /vow:google-calendar-oauth-result/);
 });
+
+test('goal planner and goal session mutations respect account-scoped native calendar sync and trailing slashes', async () => {
+  const goalPlanner = await readFile(new URL('../src/components/GoalPlanner.tsx', import.meta.url), 'utf8');
+  const goals = await readFile(new URL('../src/components/Goals.tsx', import.meta.url), 'utf8');
+  const nativeAuth = await readFile(new URL('../src/lib/nativeAuth.ts', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(goalPlanner, /localStorage\.getItem\('vow:native-calendar-sync'\)/);
+  assert.match(goalPlanner, /localStorage\.getItem\(`vow:native-calendar-sync:\$\{userId\}`\)/);
+  assert.match(goalPlanner, /why\.trim\(\)\.length > 500/);
+  assert.match(goals, /shouldSyncNativeCalendar\(/);
+  assert.match(nativeAuth, /urlObj\.pathname === '\/'/);
+});

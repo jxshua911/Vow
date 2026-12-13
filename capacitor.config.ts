@@ -5,6 +5,9 @@ const config: CapacitorConfig = {
   appName: 'VOW',
   webDir: 'dist',
   plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_stat_vow',
+    },
     SplashScreen: {
       launchShowDuration: 1400,
       launchAutoHide: true,

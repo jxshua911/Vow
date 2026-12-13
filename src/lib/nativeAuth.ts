@@ -24,11 +24,11 @@ export async function initNativeAuthListener() {
       const isOAuthCallback =
         urlObj.protocol === 'com.vow.app:' &&
         urlObj.hostname === 'callback' &&
-        urlObj.pathname === '';
+        (urlObj.pathname === '' || urlObj.pathname === '/');
       const isCalendarCallback =
         urlObj.protocol === 'com.vow.app:' &&
         urlObj.hostname === 'calendar-callback' &&
-        urlObj.pathname === '';
+        (urlObj.pathname === '' || urlObj.pathname === '/');
 
       if (!isOAuthCallback && !isCalendarCallback) return;
 

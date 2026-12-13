@@ -34,12 +34,19 @@ export function AuthPage({ suspended: accountSuspended = false, onSuspensionDism
       const detail = (event as CustomEvent<string>).detail;
       handleAuthError(new Error(typeof detail === 'string' ? detail : 'Google sign-in failed. Please try again.'));
     };
+    const onOAuthSuccess = () => {
+      setLoading(false);
+    };
     const params = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const callbackError = params.get('error_description') || params.get('error') || hashParams.get('error_description') || hashParams.get('error');
     if (callbackError) handleAuthError(new Error(callbackError.replace(/\+/g, ' ')));
     window.addEventListener('vow:oauth-error', onOAuthError);
-    return () => window.removeEventListener('vow:oauth-error', onOAuthError);
+    window.addEventListener('vow:oauth-success', onOAuthSuccess);
+    return () => {
+      window.removeEventListener('vow:oauth-error', onOAuthError);
+      window.removeEventListener('vow:oauth-success', onOAuthSuccess);
+    };
   }, [handleAuthError]);
 
   function switchMode(next: AuthMode) { setMode(next); setError(null); setMessage(''); }
@@ -63,7 +70,17 @@ export function AuthPage({ suspended: accountSuspended = false, onSuspensionDism
   async function handleGoogle() { setError(null); setMessage(''); setSuspended(false); setLoading(true); try {
     const redirectTo = Capacitor.isNativePlatform() ? NATIVE_OAUTH_REDIRECT : window.location.origin;
     const { data, error: oauthError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: Capacitor.isNativePlatform() } });
-    if (oauthError) throw oauthError; if (Capacitor.isNativePlatform() && data?.url) { const finished = await Browser.addListener('browserFinished', () => setLoading(false)); await Browser.open({ url: data.url }); window.setTimeout(() => { void finished.remove(); setLoading(false); }, 120000); }
+    if (oauthError) throw oauthError;
+    if (Capacitor.isNativePlatform() && data?.url) {
+      let timeoutId = 0;
+      const finished = await Browser.addListener('browserFinished', () => {
+        window.clearTimeout(timeoutId);
+        void finished.remove();
+        setLoading(false);
+      });
+      timeoutId = window.setTimeout(() => { void finished.remove(); setLoading(false); }, 120000);
+      await Browser.open({ url: data.url });
+    }
   } catch (err) { handleAuthError(err); } }
   return <div className="min-h-screen bg-vow-bg flex flex-col items-center justify-center px-6 py-12"><div className="w-full max-w-sm">
     <div className="text-center mb-10"><BrandLogo className="mx-auto w-28 h-auto mb-6" /><p className="text-vow-muted text-sm tracking-wide">Commit. Schedule. Execute. Review. Adjust.</p></div>

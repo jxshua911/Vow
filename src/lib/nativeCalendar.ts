@@ -20,6 +20,15 @@ function nativeDescription(session: Session): string {
 }
 
 /** Silent permission check. Never opens the OS permission dialog. */
+export function shouldSyncNativeCalendar(userId: string, sessionId?: string): boolean {
+  try {
+    if (localStorage.getItem(`vow:native-calendar-sync:${userId}`) === 'true') return true;
+    return Boolean(sessionId && localStorage.getItem(`${SYNCED_PREFIX}${sessionId}`));
+  } catch {
+    return false;
+  }
+}
+
 export async function hasNativeCalendarAccess(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const { result } = await CapacitorCalendar.checkAllPermissions();
