@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/vow_icon_background" />
-    <item
-        android:drawable="@drawable/vow_splash_logo_source"
-        android:gravity="center" />
+    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/vow_splash_logo_source" />
 </layer-list>

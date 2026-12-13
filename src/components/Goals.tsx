@@ -8,7 +8,7 @@ import { GoalPlanner } from './GoalPlanner';
 import { GoalAI } from './GoalAI';
 import { cancelActionRemindersForSession, cancelReminder, notificationId, syncSessionActionReminders, syncUserUpcomingSessionNotifications } from '@/lib/notifications';
 import { Capacitor } from '@capacitor/core';
-import { addSessionToNativeCalendar, deleteSessionFromNativeCalendar, replaceSessionInNativeCalendar } from '@/lib/nativeCalendar';
+import { addSessionToNativeCalendar, deleteSessionFromNativeCalendar, replaceSessionInNativeCalendar, shouldSyncNativeCalendar } from '@/lib/nativeCalendar';
 import { GoalResources } from './GoalResources';
 import { SessionActions } from './SessionActions';
 import { Check, Circle, CheckCircle2, SkipForward, Move, Pause, ChevronDown, ArrowLeft, Clock, Calendar } from '@/lib/ui-icons';
@@ -254,7 +254,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
     }
     await cancelReminder(notificationId(sess.id));
     await cancelActionRemindersForSession(sess.id);
-    if (Capacitor.isNativePlatform()) {
+    if (Capacitor.isNativePlatform() && shouldSyncNativeCalendar(session.user.id, sess.id)) {
       try {
         await deleteSessionFromNativeCalendar(sess);
       } catch (calendarError) {
@@ -335,7 +335,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
       });
       if (calendarUpdateError) { calendarSyncWarning = true; console.error('[VOW] Sessions merged but Google Calendar target event could not be updated:', calendarUpdateError); }
     }
-    if (Capacitor.isNativePlatform() && canSyncTargetCalendar) {
+    if (Capacitor.isNativePlatform() && canSyncTargetCalendar && shouldSyncNativeCalendar(session.user.id, target.id)) {
       try {
         await replaceSessionInNativeCalendar(target, combinedSession);
       } catch (calendarError) {
@@ -343,7 +343,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
         console.error('[VOW] Sessions merged but phone-calendar target event could not be updated:', calendarError);
       }
     }
-    if (Capacitor.isNativePlatform()) {
+    if (Capacitor.isNativePlatform() && shouldSyncNativeCalendar(session.user.id, source.id)) {
       try {
         await deleteSessionFromNativeCalendar(source);
       } catch (calendarError) {
@@ -434,7 +434,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
       });
       if (googleDeleteError) setActionError('The session is flexible in VOW, but its old Google Calendar event may still exist.');
     }
-    if (Capacitor.isNativePlatform()) {
+    if (Capacitor.isNativePlatform() && shouldSyncNativeCalendar(session.user.id, editingSession.id)) {
       try {
         await deleteSessionFromNativeCalendar(editingSession);
         if (nextIso) await addSessionToNativeCalendar({ ...editingSession, scheduled_at: nextIso, day_of_week: nextDay, duration_minutes: nextDuration } as Session);
@@ -501,7 +501,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
           cleanupFailures.push('Google Calendar');
         }
       }
-      if (Capacitor.isNativePlatform()) {
+      if (Capacitor.isNativePlatform() && shouldSyncNativeCalendar(session.user.id, item.id)) {
         try {
           await deleteSessionFromNativeCalendar(item);
         } catch (error) {

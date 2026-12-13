@@ -220,11 +220,12 @@ async function cooldown(uid: string, k: CooldownKind) {
   }
 }
 async function reservePlanningEntitlement(
-  req: Request,
+  userId: string,
   feature: "planning_action" | "adaptive_replan",
   metadata: Record<string, unknown>
 ) {
-  const { data, error } = await client(req).rpc("vow_reserve_entitlement", {
+  const { data, error } = await db().rpc("vow_reserve_entitlement_internal", {
+    p_user_id: userId,
     p_feature: feature,
     p_metadata: metadata,
   });
@@ -244,30 +245,35 @@ async function reservePlanningEntitlement(
   return data as Record<string, unknown>;
 }
 
-async function finalizePlanningEntitlement(req: Request, reservationId: string | null) {
+async function finalizePlanningEntitlement(userId: string, reservationId: string | null) {
   if (!reservationId) return;
-  const { data, error } = await client(req).rpc("vow_finalize_entitlement_reservation", {
+  const { data, error } = await db().rpc("vow_finalize_entitlement_reservation_internal", {
+    p_user_id: userId,
     p_reservation_id: reservationId,
   });
   if (error || !data || (data as Record<string, unknown>).finalized !== true)
     throw new Error("ENTITLEMENT_FINALIZE_FAILED");
 }
 
-async function releasePlanningEntitlement(req: Request, reservationId: string | null) {
+async function releasePlanningEntitlement(userId: string, reservationId: string | null) {
   if (!reservationId) return;
-  const { error } = await client(req).rpc("vow_release_entitlement_reservation", {
+  const { error } = await db().rpc("vow_release_entitlement_reservation_internal", {
+    p_user_id: userId,
     p_reservation_id: reservationId,
   });
   if (error) console.warn("entitlement reservation release failed", error.message);
 }
 async function record(
-  req: Request,
+  userId: string,
+  requestId: string,
   mode: "goal-clarify" | "goal-plan" | "chat",
   outcome: "success" | "error" | "blocked",
   latencyMs: number,
   errorCode?: string
 ) {
-  const { error } = await client(req).rpc("vow_record_ai_usage", {
+  const { error } = await db().rpc("vow_record_ai_usage_internal", {
+    p_request_id: requestId,
+    p_user_id: userId,
     p_mode: mode,
     p_outcome: outcome,
     p_latency_ms: latencyMs,
@@ -275,9 +281,9 @@ async function record(
   });
   if (error) console.warn("AI usage telemetry failed", error.message);
 }
-async function recordQualityAlert(req: Request, uid: string, goalId: string | null, mode: string, alertType: string, validationCode: string, goalTitle: string, details: Record<string, unknown>) {
-  const { error } = await client(req).rpc("vow_record_ai_quality_alert", {
-    p_user_id: uid,
+async function recordQualityAlert(userId: string, goalId: string | null, mode: string, alertType: string, validationCode: string, goalTitle: string, details: Record<string, unknown>) {
+  const { error } = await db().rpc("vow_record_ai_quality_alert_internal", {
+    p_user_id: userId,
     p_goal_id: goalId,
     p_mode: mode,
     p_alert_type: alertType,
@@ -354,12 +360,17 @@ async function searchKnowledge(query: string) {
     return [];
   }
 }
-async function claimGuardrail(req: Request) {
+async function claimGuardrail(userId: string, parentRequestId: string) {
   const requestId = crypto.randomUUID();
-  const reservation = Number(Deno.env.get("VOW_AI_RESERVATION_USD") || "0.01");
-  const { data, error } = await client(req).rpc("vow_claim_ai_guardrail", {
+  const configuredReservation = Number(Deno.env.get("VOW_AI_RESERVATION_USD") || "0.01");
+  const reservation = Number.isFinite(configuredReservation) && configuredReservation > 0
+    ? configuredReservation
+    : 0.01;
+  const { data, error } = await db().rpc("vow_claim_ai_guardrail_internal", {
     p_request_id: requestId,
-    p_reservation_usd: Number.isFinite(reservation) && reservation > 0 ? reservation : 0.01,
+    p_parent_request_id: parentRequestId,
+    p_user_id: userId,
+    p_reservation_usd: reservation,
   });
   if (error) throw new Error("AI_GUARDRAIL_CHECK_FAILED");
   if (!data || typeof data !== "object" || (data as Record<string, unknown>).allowed !== true) {
@@ -371,9 +382,10 @@ async function claimGuardrail(req: Request) {
   return requestId;
 }
 
-async function releaseGuardrail(req: Request, requestId: string) {
-  const { error } = await client(req).rpc("vow_release_ai_guardrail", {
+async function releaseGuardrail(userId: string, requestId: string) {
+  const { error } = await db().rpc("vow_release_ai_guardrail_internal", {
     p_request_id: requestId,
+    p_user_id: userId,
   });
   if (error) console.warn("AI guardrail release failed", error.message);
 }
@@ -555,81 +567,17 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
   }
 }
 
-async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new Error("OPENAI_API_KEY_MISSING");
+type AiProvider = "groq" | "mistral";
 
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages,
-        max_completion_tokens: MAX[kind],
-        temperature: 0.15,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    const raw = await r.text();
-    if (r.ok) {
-      const payload = JSON.parse(raw);
-      const message = payload?.choices?.[0]?.message;
-      const content = message?.content;
-      if (typeof content !== "string" || !content.trim()) throw new Error("OPENAI_EMPTY_RESPONSE");
-      return parse(content);
-    }
-
-    console.error("OpenAI provider error", { status: r.status });
-    throw new Error(`OPENAI_PROVIDER_ERROR_${r.status}`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-
-type AiProvider = "groq" | "mistral" | "qwen" | "nova";
-
-function providerWeights(): Record<AiProvider, number> {
-  // Stable priority order: try the primary provider first, then walk the
-  // configured fallbacks. A random first choice makes rate-limit incidents
-  // unpredictable and can repeatedly select a provider with no available quota.
-  const defaults: Record<AiProvider, number> = { mistral: 0.6, groq: 0.3, qwen: 0.07, nova: 0.03 };
-  try {
-    const raw = JSON.parse(Deno.env.get("VOW_AI_PROVIDER_WEIGHTS") || "{}");
-    for (const provider of ["groq", "mistral", "qwen", "nova"] as AiProvider[]) {
-      const value = Number(raw?.[provider]);
-      if (Number.isFinite(value) && value >= 0) defaults[provider] = value;
-    }
-  } catch {
-    console.warn("[VOW AI] Invalid VOW_AI_PROVIDER_WEIGHTS; using defaults.");
-  }
-  return defaults;
-}
+// Keep only the two approved providers for a predictable, low-cost provider path.
+const PROVIDER_PRIORITY: readonly AiProvider[] = ["groq", "mistral"];
 
 function providerOrder(): AiProvider[] {
-  const weights = providerWeights();
   const keyPresent: Record<AiProvider, boolean> = {
     groq: Boolean(Deno.env.get("GROQ_API_KEY")),
     mistral: Boolean(Deno.env.get("MISTRAL_API_KEY")),
-    qwen: Boolean(Deno.env.get("DASHSCOPE_API_KEY")),
-    nova: Boolean(Deno.env.get("AWS_BEARER_TOKEN_BEDROCK")),
   };
-  const enabled = (["groq", "mistral", "qwen", "nova"] as AiProvider[])
-    .filter((provider) => keyPresent[provider]);
-  const prioritized = enabled
-    .filter((provider) => weights[provider] > 0)
-    .sort((a, b) => weights[b] - weights[a]);
-  // A zero-weight provider is still a fallback; if all weights are zero,
-  // retain the documented deterministic order instead of disabling AI.
-  return [...prioritized, ...enabled.filter((provider) => !prioritized.includes(provider))];
+  return PROVIDER_PRIORITY.filter((provider) => keyPresent[provider]);
 }
 
 async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX) {
@@ -686,8 +634,23 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
     }
 
     const payload = JSON.parse(raw);
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("MISTRAL_EMPTY_RESPONSE");
+    const choice = payload?.choices?.[0];
+    const rawContent = choice?.message?.content;
+    const content = typeof rawContent === "string"
+      ? rawContent
+      : Array.isArray(rawContent)
+        ? rawContent.filter((part: any) => typeof part?.text === "string").map((part: any) => part.text).join("")
+        : "";
+    if (!content.trim()) throw new Error("MISTRAL_EMPTY_RESPONSE");
+    console.log("[VOW AI] Mistral completion metadata", {
+      requested_model: model,
+      returned_model: str(payload?.model, 100) || model,
+      finish_reason: str(choice?.finish_reason, 40) || "unknown",
+      prompt_tokens: Number(payload?.usage?.prompt_tokens) || 0,
+      completion_tokens: Number(payload?.usage?.completion_tokens) || 0,
+      content_chars: content.length,
+      task: kind,
+    });
     try {
       return parse(content);
     } catch (parseError) {
@@ -711,105 +674,17 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   }
 }
 
-async function callQwen(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("DASHSCOPE_API_KEY");
-  if (!key) throw new Error("QWEN_API_KEY_MISSING");
-  const baseUrl = (Deno.env.get("DASHSCOPE_BASE_URL") || "https://dashscope-us.aliyuncs.com/compatible-mode/v1").replace(/\/$/, "");
-  const model = Deno.env.get("QWEN_MODEL") || "qwen3.7-flash";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
+async function ai(req: Request, userId: string, parentRequestId: string, messages: any[], kind: keyof typeof MAX, researchRequired = false) {
+  const requestId = await claimGuardrail(userId, parentRequestId);
   try {
-    const r = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: MAX[kind],
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Qwen provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "QWEN_429" : `QWEN_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("QWEN_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function callNova(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("AWS_BEARER_TOKEN_BEDROCK");
-  if (!key) throw new Error("NOVA_API_KEY_MISSING");
-  const region = Deno.env.get("AWS_BEDROCK_REGION") || "us-east-1";
-  const model = Deno.env.get("AWS_NOVA_MODEL") || "amazon.nova-micro-v1:0";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const system = messages
-      .filter((m: any) => m?.role === "system")
-      .map((m: any) => ({ text: String(m.content || "") }))
-      .filter((m: any) => m.text);
-    const userMessages = messages
-      .filter((m: any) => m?.role !== "system")
-      .map((m: any) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: [{ text: String(m.content || "") }],
-      }));
-    const r = await fetch(
-      `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(model)}/converse`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-        signal: c.signal,
-        body: JSON.stringify({
-          system,
-          messages: userMessages,
-          inferenceConfig: { maxTokens: MAX[kind], temperature: 0.2 },
-        }),
-      }
-    );
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Nova provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "NOVA_429" : `NOVA_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.output?.message?.content
-      ?.filter((x: any) => typeof x?.text === "string")
-      ?.map((x: any) => x.text)
-      ?.join("");
-    if (!content?.trim()) throw new Error("NOVA_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researchRequired = false, preferFallback = false) {
-  const requestId = await claimGuardrail(req);
-  try {
-    const configuredProviders = providerOrder();
-    const providers = preferFallback && configuredProviders.length > 1
-      ? [...configuredProviders.slice(1), configuredProviders[0]]
-      : configuredProviders;
+    const providers = providerOrder();
     console.log("[VOW AI] Provider routing", {
+      request_id: parentRequestId,
+      requested_primary: "groq",
+      groq_configured: providers.includes("groq"),
       selected: providers[0] || "none",
       fallback_order: providers.slice(1),
-      weights: providerWeights(),
+      task: kind,
     });
 
     let lastError: unknown = null;
@@ -822,9 +697,7 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
                 {
                   role: "system",
                   content:
-                    provider === "groq"
-                      ? "Groq does not support provider-side web research. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available. Do not claim extra research, and return the same valid JSON structure requested by the original prompt."
-                      : "Fallback provider mode: provider-side web research is unavailable on this path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
+                    "No live web-research tool is available inside this model call. Do not claim that you performed additional searches. Use the research results, VOW knowledge and user context already supplied, and return the exact JSON structure requested by the original prompt.",
                 },
               ]
             : messages;
@@ -832,54 +705,27 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
         const result =
           provider === "groq"
             ? await callGroq(req, providerMessages, kind, researchRequired)
-            : provider === "mistral"
-              ? await callMistral(req, providerMessages, kind)
-              : provider === "qwen"
-                ? await callQwen(req, providerMessages, kind)
-                : await callNova(req, providerMessages, kind);
-        console.log("[VOW AI] Provider succeeded", { provider });
+            : await callMistral(req, providerMessages, kind);
+        console.log("[VOW AI] Provider succeeded", {
+          request_id: parentRequestId,
+          provider,
+          task: kind,
+        });
         return result;
       } catch (providerError) {
         lastError = providerError;
         console.warn("[VOW AI] Provider failed; trying next provider", {
+          request_id: parentRequestId,
           provider,
+          task: kind,
           error: providerError instanceof Error ? providerError.message : String(providerError),
         });
       }
     }
 
-    // Paid fallback is deliberately opt-in during VOW launch.
-    // Keep this disabled while we are relying on free provider capacity.
-    if (Deno.env.get("VOW_AI_ENABLE_PAID_FALLBACK") === "true" && Deno.env.get("OPENAI_API_KEY")) {
-      const fallbackMessages = researchRequired
-        ? [
-            ...messages,
-            {
-              role: "system",
-              content:
-                "Emergency fallback mode: live web research is unavailable on this provider path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
-            },
-          ]
-        : messages;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const result = await callOpenAI(req, fallbackMessages, kind);
-          console.log("[VOW AI] OpenAI emergency fallback succeeded", { attempt: attempt + 1 });
-          return result;
-        } catch (openaiError) {
-          lastError = openaiError;
-          console.error("[VOW AI] OpenAI emergency fallback failed", {
-            attempt: attempt + 1,
-            error: openaiError instanceof Error ? openaiError.message : String(openaiError),
-          });
-          if (attempt === 0) await sleep(500);
-        }
-      }
-    }
-
     throw lastError instanceof Error ? lastError : new Error("AI_PROVIDER_UNAVAILABLE");
   } finally {
-    await releaseGuardrail(req, requestId);
+    await releaseGuardrail(userId, requestId);
   }
 }
 async function researchGoalFacts(goalTitle: string, why: string) {
@@ -1231,6 +1077,7 @@ Deno.serve(async (req) => {
   let mode = "chat";
   let uid = "";
   const startedAt = Date.now();
+  const requestId = crypto.randomUUID();
   let entitlementReservationId: string | null = null;
   let entitlementFinalized = false;
   try {
@@ -1321,7 +1168,7 @@ Deno.serve(async (req) => {
     };
     if (feature) {
       try {
-        entitlement = await reservePlanningEntitlement(req, feature, {
+        entitlement = await reservePlanningEntitlement(uid, feature, {
           goal_id: typeof p?.goal_id === "string" ? p.goal_id : null,
           prompt_type: feature,
           request_id: crypto.randomUUID(),
@@ -1386,16 +1233,14 @@ Deno.serve(async (req) => {
       detectAmbiguousTerms(g?.outcome || "") ||
       hasNamedEntity ||
       /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
-    const [goalsResult, journalResult, knowledge, research] = await Promise.all([
+    const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
-      client(req).from("journal_entries").select("body, created_at, linked_goal_id").eq("user_id", uid).order("created_at", { ascending: false }).limit(10),
       searchKnowledge(knowledgeQuery),
       mode === "goal-plan" || researchRequired
         ? researchGoalFacts(str(g?.title || g?.outcome, 300), str(g?.why_it_matters, 500))
         : Promise.resolve([]),
     ]);
     const userGoals = goalsResult.data;
-    const userJournal = journalResult.data;
     const context = {
       goal: {
         title: str(g?.title || g?.outcome, 300),
@@ -1417,11 +1262,6 @@ Deno.serve(async (req) => {
         outcome: str(item?.outcome, 240),
         why_it_matters: str(item?.why_it_matters, 240),
       })),
-      journalEntries: (userJournal || []).slice(0, 5).map((item: any) => ({
-        body: str(item?.body, 600),
-        created_at: item?.created_at,
-        linked_goal_id: item?.linked_goal_id,
-      })),
       knowledge,
       research,
     };
@@ -1431,7 +1271,7 @@ Deno.serve(async (req) => {
     if (!fallbackCategory || fallbackCategory === "Unknown" || fallbackCategory === "General") {
       try {
         console.log("[VOW AI] Calling AI classification...");
-        const classResult = await ai(req, [
+        const classResult = await ai(req, uid, requestId, [
           {
             role: "system",
             content: `Classify the user's goal into exactly one of these supported categories: Sports, Languages, Crafts/Hobbies, Education, Reading, Mindfulness, Technology/Projects, Career/Projects, Personal Development, Life Admin, Communication, Wellbeing, Creative Skills, Travel, Learning, Practical Skills, Finance, Productivity. Based on the goal title and any provided research or context, determine the single best-fitting category. Return ONLY JSON: {"category": "string"}. Do not return 'General'.`
@@ -1468,7 +1308,7 @@ Deno.serve(async (req) => {
       let r: any;
       let usedFallback = false;
       try {
-        r = await ai(req,
+        r = await ai(req, uid, requestId,
           [
             {
               role: "system",
@@ -1482,8 +1322,8 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|QWEN_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|QWEN_429|NOVA_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|QWEN_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
-          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
         if (!providerFailure) throw e;
@@ -1532,12 +1372,12 @@ Deno.serve(async (req) => {
       );
       r.rationale = str(r.rationale, 500);
       if (usedFallback && entitlementReservationId) {
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
       }
-      await record(req, "goal-clarify", "success", Date.now() - startedAt);
+      await record(uid, requestId, "goal-clarify", "success", Date.now() - startedAt);
       if (entitlementReservationId) {
-        await finalizePlanningEntitlement(req, entitlementReservationId);
+        await finalizePlanningEntitlement(uid, entitlementReservationId);
         entitlementFinalized = true;
       }
       return json({ structured: r, text: JSON.stringify(r) });
@@ -1572,7 +1412,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           ];
       let b: any;
       try {
-        b = await ai(req, planMessages, "plan", researchRequired);
+        b = await ai(req, uid, requestId, planMessages, "plan", researchRequired);
       } catch (e) {
         console.warn("plan AI failed", e);
         throw e;
@@ -1588,7 +1428,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "What current skill level, starting point, or constraint should VOW account for?"
           );
         }
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json({
           structured: {
@@ -1617,7 +1457,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           validation_error: validationError,
         });
         try {
-          const retry = await ai(req, [
+          const retry = await ai(req, uid, requestId, [
             {
               role: "system",
               content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the goal, duration, selected days, required fields, and supported references. Repair the stated validation error directly. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
@@ -1634,7 +1474,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
                 draft_plan: b,
               }),
             },
-          ], "planRetry", false, true);
+          ], "planRetry", false);
           if (retry?.clarification_needed !== true) {
             b = retry;
             validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
@@ -1646,7 +1486,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           }
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError);
-          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429", "QWEN_429", "NOVA_429"].includes(retryErrorMessage);
+          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429"].includes(retryErrorMessage);
           console.warn("[VOW AI] Plan quality retry failed", {
             validation_error: validationError,
             error_code: validationRetryRateLimited ? retryErrorMessage : "PLAN_RETRY_FAILED",
@@ -1654,7 +1494,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         }
       }
       if (validationError && validationRetryRateLimited) {
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
           { error: "VOW AI is temporarily busy and could not repair the draft plan. Please try again shortly." },
@@ -1681,7 +1521,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             ? "action_tree_blocked"
             : "plan_quality_blocked";
         await recordQualityAlert(
-          req,
           uid,
           typeof p?.goal_id === "string" ? p.goal_id : null,
           "goal-plan",
@@ -1695,7 +1534,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             knowledge_entries: knowledge.length,
           }
         );
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
           {
@@ -1718,7 +1557,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             .filter((m: any) => m.title)
         : [];
       if (!milestones.length) {
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
           { error: "VOW AI returned a plan without valid milestones. Please try again." },
@@ -1739,14 +1578,14 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           g?.schedule_times_enabled === true
         ),
       };
-      await record(req, "goal-plan", "success", Date.now() - startedAt);
-      await finalizePlanningEntitlement(req, entitlementReservationId);
+      await record(uid, requestId, "goal-plan", "success", Date.now() - startedAt);
+      await finalizePlanningEntitlement(uid, entitlementReservationId);
       entitlementFinalized = true;
       return json({ structured: result, text: JSON.stringify(result) });
     }
     let r: any;
     try {
-      r = await ai(req,
+      r = await ai(req, uid, requestId,
         [
           {
             role: "system",
@@ -1762,8 +1601,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       console.warn("chat AI failed", e);
       throw e;
     }
-    await record(req, "chat", "success", Date.now() - startedAt);
-    await finalizePlanningEntitlement(req, entitlementReservationId);
+    await record(uid, requestId, "chat", "success", Date.now() - startedAt);
+    await finalizePlanningEntitlement(uid, entitlementReservationId);
     entitlementFinalized = true;
     const chatText = typeof r === "string"
       ? str(r, 1600)
@@ -1773,7 +1612,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
     });
   } catch (e) {
     if (entitlementReservationId && !entitlementFinalized) {
-      await releasePlanningEntitlement(req, entitlementReservationId);
+      await releasePlanningEntitlement(uid, entitlementReservationId);
       entitlementReservationId = null;
     }
     const m = e instanceof Error ? e.message : String(e);
@@ -1804,12 +1643,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "ENTITLEMENT_FINALIZE_FAILED",
             "GROQ_API_KEY_MISSING",
             "MISTRAL_API_KEY_MISSING",
-            "QWEN_API_KEY_MISSING",
-            "NOVA_API_KEY_MISSING",
             "MISTRAL_429",
-            "QWEN_429",
-            "NOVA_429",
-            "OPENAI_API_KEY_MISSING",
             "AI_RESEARCH_NOT_PERFORMED",
             "GROQ_EMPTY_RESPONSE",
             "MISTRAL_EMPTY_RESPONSE",
@@ -1819,7 +1653,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           : "AI_REQUEST_FAILED";
     if (uid) {
       await record(
-        req,
+        uid,
+        requestId,
         telemetryMode,
         blocked ? "blocked" : "error",
         Date.now() - startedAt,
@@ -1827,7 +1662,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       );
     }
     console.error("vow-goal-ai", { mode, error_code: telemetryCode });
-    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "QWEN_429" || m === "NOVA_429")
+    if (m === "GROQ_429" || m === "MISTRAL_429")
       return json(
         { error: "VOW AI is temporarily busy. Please try again shortly." },
         429,
@@ -1868,8 +1703,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
     if (
       m === "GROQ_API_KEY_MISSING" ||
       m === "MISTRAL_API_KEY_MISSING" ||
-      m === "QWEN_API_KEY_MISSING" ||
-      m === "NOVA_API_KEY_MISSING" ||
       m === "AI_PROVIDER_UNAVAILABLE"
     )
       return json({ error: "VOW AI is temporarily unavailable." }, 503);

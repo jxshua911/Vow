@@ -162,10 +162,13 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
   async function handleSignOut() {
     setSignOutError('');
     try {
+      // Remove this account's FCM token while its authenticated session still
+      // satisfies the vow_push_devices row-level security policy.
+      await clearCloudPushRegistration(session?.user.id);
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
-      void Promise.all([cancelAllVowNotifications(), clearCloudPushRegistration()])
-        .catch((error) => console.warn('[VOW] Post-sign-out reminder cleanup failed:', error));
+      void cancelAllVowNotifications()
+        .catch((error) => console.warn('[VOW] Post-sign-out local reminder cleanup failed:', error));
     } catch (error) {
       console.error('[VOW] Sign out failed:', error);
       setSignOutError('Could not sign out. Please try again.');
@@ -177,12 +180,19 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
     setDeleting(true);
     setDeleteError('');
     try {
+      await clearCloudPushRegistration(session?.user.id);
       const { data, error } = await supabase.functions.invoke('vow-account-delete', { body: { confirm: true } });
       if (error) throw error;
       if (!data?.deleted) throw new Error(data?.error || 'Account deletion was not completed.');
-      await supabase.auth.signOut({ scope: 'local' });
-      void Promise.all([cancelAllVowNotifications(), clearCloudPushRegistration()])
-        .catch((cleanupError) => console.warn('[VOW] Post-deletion reminder cleanup failed:', cleanupError));
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+      if (signOutError) {
+        console.error('[VOW] Account was marked for deletion but sign-out failed:', signOutError);
+        setDeleteError('Your account is marked for deletion, but VOW could not finish signing you out. Please close and reopen the app.');
+        setDeleting(false);
+        return;
+      }
+      void cancelAllVowNotifications()
+        .catch((cleanupError) => console.warn('[VOW] Post-deletion local reminder cleanup failed:', cleanupError));
     } catch (error) {
       console.error('[VOW] Account deletion failed:', error);
       setDeleteError(userFacingError(error, 'Could not complete account deletion. Please try again.'));
