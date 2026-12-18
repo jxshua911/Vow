@@ -31,6 +31,7 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPlanner, setShowPlanner] = useState(false);
+  const [firstGoalCreated, setFirstGoalCreated] = useState(false);
 
   const stepLabels = ['Welcome', 'Your name', 'Your interests', 'Your goal', 'Your rhythm'];
 
@@ -63,7 +64,7 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
         preferred_language: language,
         notification_frequency: notificationFreq,
         coaching_tone: 'honest_encouraging',
-        onboarding_complete: true,
+        onboarding_complete: false,
       };
       const { error: settingsError } = await supabase.from('user_settings').upsert(settings);
       if (settingsError) throw settingsError;
@@ -86,6 +87,21 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function finishAfterFirstGoal() {
+    setFirstGoalCreated(true);
+    const { error: completionError } = await supabase
+      .from('user_settings')
+      .update({ onboarding_complete: true })
+      .eq('user_id', userId);
+    if (completionError) {
+      setShowPlanner(false);
+      setStep(4);
+      setError('Your first goal was created, but VOW could not finish setting up your account. Select “Finish setup” to retry.');
+      return;
+    }
+    onComplete();
   }
 
   const direction = language === 'ar' ? 'rtl' : 'ltr';
@@ -146,13 +162,19 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
           <div className="mb-6"><p className="vow-label mb-2">How often should VOW check in?</p><div className="flex gap-2">{[{ val: 'daily', label: 'Daily' }, { val: 'weekly', label: 'Weekly' }, { val: 'biweekly', label: 'Every 2 weeks' }].map((option) => <button key={option.val} type="button" aria-pressed={notificationFreq === option.val} onClick={() => setNotificationFreq(option.val)} className={`flex-1 py-2.5 text-sm border transition-colors ${notificationFreq === option.val ? 'border-vow-ink text-vow-ink font-medium' : 'border-vow-border text-vow-muted'}`}>{option.label}</button>)}</div><p className="text-xs text-vow-muted mt-2">Weekly is a good place to start. You can adjust this whenever you need.</p></div>
           <div className="border border-vow-border p-4 mb-7"><label className="flex items-center justify-between gap-4 text-sm text-vow-ink"><span><span className="block font-medium">Quiet hours</span><span className="block text-xs text-vow-muted mt-1">Keep VOW reminders out of the hours you choose.</span></span><input type="checkbox" checked={quietHoursEnabled} onChange={(event) => setQuietHoursEnabled(event.target.checked)} aria-label="Enable quiet hours" /></label>{quietHoursEnabled && <div className="grid grid-cols-2 gap-3 mt-4"><label className="text-xs text-vow-muted">Start<input type="time" value={quietHoursStart} onChange={(event) => setQuietHoursStart(event.target.value)} className="vow-input mt-1" /></label><label className="text-xs text-vow-muted">End<input type="time" value={quietHoursEnd} onChange={(event) => setQuietHoursEnd(event.target.value)} className="vow-input mt-1" /></label></div>}</div>
           {error && <p role="alert" className="text-sm text-vow-ink mb-4 border-l-2 border-vow-ink pl-3">{error}</p>}
-          <div className="flex gap-3"><button type="button" onClick={() => setStep(3)} className="vow-btn-ghost"><ArrowLeft className="w-4 h-4" />Back</button><button type="button" onClick={() => void handleComplete()} disabled={saving} className="vow-btn-primary flex-1">{saving ? 'Saving your details…' : 'Create my first plan'} <ArrowRight className="w-4 h-4" /></button></div>
+          <div className="flex gap-3"><button type="button" onClick={() => setStep(3)} className="vow-btn-ghost"><ArrowLeft className="w-4 h-4" />Back</button><button type="button" onClick={() => firstGoalCreated ? void finishAfterFirstGoal() : void handleComplete()} disabled={saving} className="vow-btn-primary flex-1">{saving ? 'Saving your details…' : firstGoalCreated ? 'Finish setup' : 'Create my first plan'} <ArrowRight className="w-4 h-4" /></button></div>
         </section>}
       </div>
     </div>
     {showPlanner && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Plan your first goal">
       <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto border border-vow-border bg-vow-bg p-4 shadow-xl sm:p-6">
-        <GoalPlanner userId={userId} initialGoal={rawGoal} initialWhy="" onCreated={onComplete} onCancel={onComplete} />
+        <GoalPlanner
+        userId={userId}
+        initialGoal={rawGoal}
+        initialWhy=""
+        onCreated={() => void finishAfterFirstGoal()}
+        onCancel={() => setShowPlanner(false)}
+      />
       </div>
     </div>}
   </>;
