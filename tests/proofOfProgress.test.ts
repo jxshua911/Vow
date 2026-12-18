@@ -19,7 +19,7 @@ test('proof of progress stores private self-reported activity and reflection rec
 });
 
 test('proof of progress migration enforces goal and milestone ownership', async () => {
-  const migration = await readFile(new URL('../supabase/migrations/20261218100000_add_proof_of_progress.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../supabase/migrations/20261218090606_proof_of_progress.sql', import.meta.url), 'utf8');
 
   assert.match(migration, /ADD COLUMN IF NOT EXISTS milestone_id uuid REFERENCES public\.milestones\(id\) ON DELETE SET NULL/i);
   assert.match(migration, /DROP CONSTRAINT IF EXISTS goal_evidence_goal_id_source_evidence_type_observed_at_key/i);

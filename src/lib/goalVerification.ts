@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { GoalEvidence } from '@/types/database';
 
 export type VerificationSource =
   | 'self_report'
@@ -8,23 +9,6 @@ export type VerificationSource =
   | 'focus_session'
   | 'journal';
 
-export interface GoalEvidence {
-  id: string;
-  user_id: string;
-  goal_id: string;
-  milestone_id: string | null;
-  source: VerificationSource;
-  evidence_type: string;
-  evidence: Record<string, unknown>;
-  confidence: number;
-  observed_at: string;
-  created_at: string;
-}
-
-export interface SelfReportedProgress {
-  title: string;
-  details: string;
-}
 
 function requireProgressText(value: string, field: string, max: number) {
   const trimmed = value.trim();

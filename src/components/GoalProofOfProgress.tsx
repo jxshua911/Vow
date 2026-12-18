@@ -42,11 +42,15 @@ export function GoalProofOfProgress({ goalId, milestones, readOnly = false }: { 
   }, [goalId]);
 
   useEffect(() => {
+    if (readOnly) {
+      setLoading(false);
+      return;
+    }
     void load();
     const refresh = () => { void load(); };
     window.addEventListener('vow:refresh', refresh);
     return () => window.removeEventListener('vow:refresh', refresh);
-  }, [load]);
+  }, [load, readOnly]);
 
   function startNewEntry() {
     setEditingId(null);
@@ -154,7 +158,7 @@ export function GoalProofOfProgress({ goalId, milestones, readOnly = false }: { 
       <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving || readOnly} className="vow-btn-primary">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save progress'}</button><button type="button" onClick={closeForm} disabled={saving} className="vow-btn-ghost">Cancel</button></div>
     </form>}
 
-    {loading ? <p className="text-sm text-vow-muted">Loading progress history…</p> : entries.length === 0 ? <div className="border border-vow-border p-6 text-center"><p className="text-sm text-vow-ink mb-1">Nothing recorded yet.</p><p className="text-xs text-vow-muted">Your progress is more than a percentage. Start recording the work behind it.</p></div> : <div className="border-t border-vow-border">{entries.map(entry => {
+    {loading ? <p className="text-sm text-vow-muted">Loading progress history…</p> : entries.length === 0 ? <div className="border border-vow-border p-6 text-center"><p className="text-sm text-vow-ink mb-1">{readOnly ? 'Reconnect to view your saved progress.' : 'Nothing recorded yet.'}</p><p className="text-xs text-vow-muted">{readOnly ? 'Your progress history is available when you are back online.' : 'Your progress is more than a percentage. Start recording the work behind it.'}</p></div> : <div className="border-t border-vow-border">{entries.map(entry => {
       const milestone = milestones.find(item => item.id === entry.milestone_id);
       const kind = entry.evidence_type === 'reflection' ? 'Reflection' : 'Activity';
       return <article key={entry.id} className="border-b border-vow-border py-5">
