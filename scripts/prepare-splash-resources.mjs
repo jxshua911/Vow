@@ -37,7 +37,7 @@ export function androidBrandResources() {
     resources.set(`${directory}/ic_vow_splash.xml`, bitmap());
     resources.set(`${directory}/splash.xml`, `${header}<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/vow_icon_background" />
-    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/vow_splash_logo_source" />
+    <item android:drawable="@drawable/vow_splash_logo_source" />
 </layer-list>
 `);
   }
