@@ -416,6 +416,12 @@ function AppContent() {
     setSettingsLoading(false);
   }
 
+  const appLanguage = settings?.preferred_language || localStorage.getItem('vow:language') || 'en';
+  useEffect(() => {
+    document.documentElement.lang = appLanguage;
+    document.documentElement.dir = appLanguage === 'ar' ? 'rtl' : 'ltr';
+  }, [appLanguage]);
+
   const contentReady = !loading && !settingsLoading && !termsLoading;
   useEffect(() => { if (splashMounted && splashMinElapsed && contentReady && !splashFadingOut) { setSplashFadingOut(true); const timer = window.setTimeout(() => setSplashMounted(false), SPLASH_FADE_OUT_MS); return () => window.clearTimeout(timer); } }, [splashMounted, splashMinElapsed, contentReady, splashFadingOut]);
 

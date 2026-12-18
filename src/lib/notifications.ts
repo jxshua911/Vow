@@ -4,14 +4,15 @@ import { PushNotifications } from '@capacitor/push-notifications';
 import { VOW_BUILD_TIER } from '@/lib/buildTier';
 import { supabase } from '@/lib/supabase';
 import type { Session, SessionAction } from '@/types/database';
+import { deferDuringQuietHours } from '@/lib/quietHours';
 
 export type NotificationPermission = PermissionStatus['display'];
-export type NotificationPreferences = { enabled: boolean; sound: boolean; vibration: boolean };
+export type NotificationPreferences = { enabled: boolean; sound: boolean; vibration: boolean; quietHoursEnabled: boolean; quietHoursStart: string; quietHoursEnd: string };
 
 const CHANNEL_PREFIX = 'vow-reminders';
 const PREF_KEY_PREFIX = 'vow:notification-preferences:';
 const LEGACY_PREF_KEY = 'vow:notification-preferences';
-const DEFAULT_PREFERENCES: NotificationPreferences = { enabled: false, sound: true, vibration: true };
+const DEFAULT_PREFERENCES: NotificationPreferences = { enabled: false, sound: true, vibration: true, quietHoursEnabled: false, quietHoursStart: '22:00', quietHoursEnd: '07:00' };
 const PUSH_TOKEN_KEY = 'vow:fcm-token';
 let pushListenersReady = false;
 let pushRegistrationWaiter: { resolve: () => void; reject: (error: Error) => void; timeoutId: number } | null = null;
@@ -65,6 +66,9 @@ export function getNotificationPreferences(): NotificationPreferences {
         enabled: parsed.enabled === true,
         sound: parsed.sound !== false,
         vibration: parsed.vibration !== false,
+        quietHoursEnabled: parsed.quietHoursEnabled === true,
+        quietHoursStart: typeof parsed.quietHoursStart === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.quietHoursStart) ? parsed.quietHoursStart : '22:00',
+        quietHoursEnd: typeof parsed.quietHoursEnd === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.quietHoursEnd) ? parsed.quietHoursEnd : '07:00',
       };
     }
   } catch {
@@ -181,6 +185,8 @@ export async function scheduleReminder(id: number, title: string, body: string, 
 
   const preferences = getNotificationPreferences();
   if (!preferences.enabled || await getNotificationPermission() !== 'granted') return;
+  const scheduledAt = deferDuringQuietHours(at, { enabled: preferences.quietHoursEnabled, start: preferences.quietHoursStart, end: preferences.quietHoursEnd });
+  if (scheduledAt.getTime() <= Date.now()) return;
 
   await setupNotifications(preferences);
 
@@ -209,7 +215,7 @@ export async function scheduleReminder(id: number, title: string, body: string, 
       sound: preferences.sound ? 'default' : undefined,
       extra: { vow: true, kind, ...(sessionId ? { sessionId } : {}) },
       ...(exactAlarmGranted === undefined ? {} : { isExactNotification: exactAlarmGranted }),
-      schedule: { at, allowWhileIdle: true },
+      schedule: { at: scheduledAt, allowWhileIdle: true },
     }],
   });
   if (result.warning) {

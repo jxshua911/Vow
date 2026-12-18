@@ -35,7 +35,7 @@ test('native splash uses the full artwork without stretching or night-mode inver
   // A fixed inner width stays 288dp even when Android bounds are smaller;
   // that clips the mark. The system controls modern splash dimensions.
   assert.doesNotMatch(splash, /android:width|android:height/);
-  assert.match(resources.get('drawable/splash.xml'), /width="288dp" android:height="288dp"/);
+  // The full padded source bitmap must inherit Android drawable bounds; a fixed inner size can clip on smaller splash surfaces.\n  assert.doesNotMatch(resources.get('drawable/splash.xml'), /android:width|android:height/);
   assert.equal(resources.get('drawable-night/vow_splash_logo_source.xml'), splash);
   assert.match(splash, /vow_splash_artwork/);
 });

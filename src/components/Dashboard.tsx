@@ -7,6 +7,7 @@ import { formatTime, formatRelative, dayName } from '@/lib/dates';
 import { isFlexibleUpcomingSession, isSessionInCurrentPlanWeek } from '@/lib/dashboardSessions';
 import { PageHeader } from './AppShell';
 import type { View } from './AppShell';
+import { ProductTour } from './ProductTour';
 
 interface DashboardProps { onNavigate: (view: View) => void; }
 
@@ -72,6 +73,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   if (loading) return <div><PageHeader title={`Welcome back, ${displayName}`} /><div className="text-vow-muted text-sm">Loading...</div></div>;
 
   return <div className={`min-w-0 max-w-full overflow-x-clip ${activeGoals.length || upcoming.length ? 'vow-dashboard-populated' : 'vow-dashboard-empty'}`}>
+    {session && <ProductTour userId={session.user.id} />}
     <PageHeader title={`Welcome back, ${displayName}`} subtitle={`${dayName(new Date().toISOString())} — ${new Date().toLocaleDateString([], { month: 'long', day: 'numeric' })}`} />
     <div className="grid min-w-0 grid-cols-2 md:grid-cols-4 gap-px bg-vow-border mb-4 md:mb-5 border border-vow-border [&>*]:min-w-0"><StatCell label="Active goals" value={activeGoals.length} /><StatCell label="Sessions this week" value={`${completedThisWeek.length}/${thisWeekSessions.length}`} subtitle={`${completionPct}% completed`} /><StatCell label="Sessions completed" value={completedSessions} subtitle="All time" /><StatCell label="Upcoming sessions" value={allUpcoming.length} subtitle="Scheduled" /></div>
     {entitlement?.plan !== 'premium' && <div className="grid grid-cols-2 gap-2.5 mb-4"><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Planning actions</p><p className="text-lg font-medium text-vow-ink">{entitlement?.planning_used ?? 0}/{planningLimit ?? FREE_PLANNING_ACTION_LIMIT}</p><div className="h-1 bg-vow-surface mt-2 overflow-hidden"><div className="h-full bg-vow-ink" style={{ width: `${Math.min(100, Math.round(((entitlement?.planning_used ?? 0) / (planningLimit ?? FREE_PLANNING_ACTION_LIMIT)) * 100))}%` }} /></div></div><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Weekly review</p><p className="text-lg font-medium text-vow-ink">{entitlement?.advanced_reviews_used ?? 0}/{entitlement?.advanced_reviews_limit ?? 1}</p></div></div>}

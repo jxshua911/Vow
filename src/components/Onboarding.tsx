@@ -8,6 +8,7 @@ import { BrandLogo } from './BrandLogo';
 import { userFacingError } from '@/lib/userFacingError';
 import { useAuth } from '@/lib/auth';
 import { VOW_LANGUAGES } from '@/lib/i18n';
+import { setNotificationPreferences } from '@/lib/notifications';
 
 interface OnboardingProps { userId: string; onComplete: () => void; }
 
@@ -24,6 +25,9 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
   const [rawGoal, setRawGoal] = useState('');
   const [timezone] = useState(getUserTimeZone());
   const [notificationFreq, setNotificationFreq] = useState('weekly');
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(true);
+  const [quietHoursStart, setQuietHoursStart] = useState('22:00');
+  const [quietHoursEnd, setQuietHoursEnd] = useState('07:00');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPlanner, setShowPlanner] = useState(false);
@@ -63,6 +67,7 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
       };
       const { error: settingsError } = await supabase.from('user_settings').upsert(settings);
       if (settingsError) throw settingsError;
+      await setNotificationPreferences({ quietHoursEnabled, quietHoursStart, quietHoursEnd });
 
       // Interests are optional profile context, not authorization data.
       const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -138,7 +143,8 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
           <h1 className="vow-heading text-2xl text-vow-ink mb-3">Build a rhythm that works.</h1>
           <p className="text-sm text-vow-muted leading-relaxed mb-7">VOW uses your device timezone for scheduling. You can change your check-in rhythm later — consistency should support you, not nag you.</p>
           <div className="mb-6"><label className="vow-label block mb-2">Your timezone</label><div className="vow-input flex items-center min-h-11 text-sm">{getTimeZoneLabel(timezone)}</div><p className="text-xs text-vow-muted mt-2">Detected from your device. VOW does not need your location.</p></div>
-          <div className="mb-7"><p className="vow-label mb-2">How often should VOW check in?</p><div className="flex gap-2">{[{ val: 'daily', label: 'Daily' }, { val: 'weekly', label: 'Weekly' }, { val: 'biweekly', label: 'Every 2 weeks' }].map((option) => <button key={option.val} type="button" aria-pressed={notificationFreq === option.val} onClick={() => setNotificationFreq(option.val)} className={`flex-1 py-2.5 text-sm border transition-colors ${notificationFreq === option.val ? 'border-vow-ink text-vow-ink font-medium' : 'border-vow-border text-vow-muted'}`}>{option.label}</button>)}</div><p className="text-xs text-vow-muted mt-2">Weekly is a good place to start. You can adjust this whenever you need.</p></div>
+          <div className="mb-6"><p className="vow-label mb-2">How often should VOW check in?</p><div className="flex gap-2">{[{ val: 'daily', label: 'Daily' }, { val: 'weekly', label: 'Weekly' }, { val: 'biweekly', label: 'Every 2 weeks' }].map((option) => <button key={option.val} type="button" aria-pressed={notificationFreq === option.val} onClick={() => setNotificationFreq(option.val)} className={`flex-1 py-2.5 text-sm border transition-colors ${notificationFreq === option.val ? 'border-vow-ink text-vow-ink font-medium' : 'border-vow-border text-vow-muted'}`}>{option.label}</button>)}</div><p className="text-xs text-vow-muted mt-2">Weekly is a good place to start. You can adjust this whenever you need.</p></div>
+          <div className="border border-vow-border p-4 mb-7"><label className="flex items-center justify-between gap-4 text-sm text-vow-ink"><span><span className="block font-medium">Quiet hours</span><span className="block text-xs text-vow-muted mt-1">Keep VOW reminders out of the hours you choose.</span></span><input type="checkbox" checked={quietHoursEnabled} onChange={(event) => setQuietHoursEnabled(event.target.checked)} aria-label="Enable quiet hours" /></label>{quietHoursEnabled && <div className="grid grid-cols-2 gap-3 mt-4"><label className="text-xs text-vow-muted">Start<input type="time" value={quietHoursStart} onChange={(event) => setQuietHoursStart(event.target.value)} className="vow-input mt-1" /></label><label className="text-xs text-vow-muted">End<input type="time" value={quietHoursEnd} onChange={(event) => setQuietHoursEnd(event.target.value)} className="vow-input mt-1" /></label></div>}</div>
           {error && <p role="alert" className="text-sm text-vow-ink mb-4 border-l-2 border-vow-ink pl-3">{error}</p>}
           <div className="flex gap-3"><button type="button" onClick={() => setStep(3)} className="vow-btn-ghost"><ArrowLeft className="w-4 h-4" />Back</button><button type="button" onClick={() => void handleComplete()} disabled={saving} className="vow-btn-primary flex-1">{saving ? 'Saving your details…' : 'Create my first plan'} <ArrowRight className="w-4 h-4" /></button></div>
         </section>}
