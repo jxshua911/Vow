@@ -1,12 +1,13 @@
 import { readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const testDirectory = new URL('../tests/', import.meta.url);
+const testDirectory = fileURLToPath(new URL('../tests/', import.meta.url));
 const files = readdirSync(testDirectory)
   .filter((file) => file.endsWith('.test.ts'))
   .sort()
-  .map((file) => join(testDirectory.pathname, file));
+  .map((file) => join(testDirectory, file));
 
 if (files.length === 0) {
   console.error('No tests/*.test.ts files were found.');

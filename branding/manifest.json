@@ -1,0 +1,20 @@
+{
+  "source": "branding/vow-logo-approved.png",
+  "sourceSha256": "4819b80b2e7d4f4086b4cfac2e6abef9dda7200af173587a3e5b935e0dc863c0",
+  "approvedBy": "Founder supplied VOW Logo.png in this repair request, 2026-12-06",
+  "logoCrop": [
+    180,
+    504,
+    1147,
+    798
+  ],
+  "nativeCanvas": 1024,
+  "nativeArtworkHeight": 810,
+  "files": {
+    "public/vow-logo.png": "b5251c3221a057ae6ad26a506bf04f587b8c5a929616db4e31bd4bf240ff553e",
+    "public/vow-splash.png": "4819b80b2e7d4f4086b4cfac2e6abef9dda7200af173587a3e5b935e0dc863c0",
+    "public/vow-logo.svg": "2ce440782dffdf9f4161cdca616f3b8df5b50cbc193be4704a103abc3982728e",
+    "android/app/src/main/res/drawable-nodpi/vow_splash_artwork.png": "fb2132d99adfb7ec8b20f92583a1a9c9349b4c4c4ad51e50890d5d5b269294dd",
+    "public/vow-social.png": "15345937ae465ba89e54e23d19ce070c5dac824572d5b2e823cdd625a3fece8c"
+  }
+}

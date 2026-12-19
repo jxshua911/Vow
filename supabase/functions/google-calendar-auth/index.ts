@@ -3,6 +3,20 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const NATIVE_REDIRECT = "com.vow.app://calendar-callback";
 const WEB_REDIRECT = "https://vowglobal.online/calendar/oauth/callback";
+const APP_WEB_REDIRECT = "https://app.vowglobal.online/calendar/oauth/callback";
+function allowedWebRedirects(): string[] {
+  const allowed = [WEB_REDIRECT, APP_WEB_REDIRECT];
+  const configuredWebRedirect = Deno.env.get("GOOGLE_CALENDAR_WEB_REDIRECT_URI")?.trim();
+  if (configuredWebRedirect) {
+    try {
+      const parsed = new URL(configuredWebRedirect);
+      if (parsed.protocol === "https:" && parsed.pathname === "/calendar/oauth/callback") {
+        allowed.push(parsed.origin + parsed.pathname);
+      }
+    } catch { /* ignore invalid optional override */ }
+  }
+  return allowed;
+}
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 // Listing calendars requires its own read-only scope; creating/editing events
@@ -48,7 +62,7 @@ serve(async (req) => {
         });
       }
       if (body.action !== "start") return json({ error: "Unknown action" }, 400);
-      const redirectUri = body.redirectUri; if (redirectUri !== NATIVE_REDIRECT && redirectUri !== WEB_REDIRECT) return json({ error: "Invalid application redirect URI" }, 400);
+      const redirectUri = body.redirectUri; if (redirectUri !== NATIVE_REDIRECT && !allowedWebRedirects().includes(redirectUri)) return json({ error: "Invalid application redirect URI" }, 400);
       const state = crypto.randomUUID(); const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
       const { error: saveError } = await admin.from("google_calendar_connections").upsert({ user_id: user.id, oauth_state: state, oauth_state_expires_at: expiresAt, oauth_redirect_uri: redirectUri, updated_at: new Date().toISOString() }, { onConflict: "user_id" }); if (saveError) throw saveError;
       const authorizationUrl = new URL(GOOGLE_AUTHORIZE_URL); authorizationUrl.search = new URLSearchParams({ client_id: clientId!, redirect_uri: googleRedirectUri!, response_type: "code", access_type: "offline", prompt: "consent", state, scope: CALENDAR_SCOPES.join(" ") }).toString();

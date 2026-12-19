@@ -26,6 +26,11 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
   const [savingName, setSavingName] = useState(false);
   const [nameMessage, setNameMessage] = useState('');
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => getNotificationPreferences().enabled);
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(() => getNotificationPreferences().quietHoursEnabled);
+  const [quietHoursStart, setQuietHoursStart] = useState(() => getNotificationPreferences().quietHoursStart);
+  const [quietHoursEnd, setQuietHoursEnd] = useState(() => getNotificationPreferences().quietHoursEnd);
+  const [savingQuietHours, setSavingQuietHours] = useState(false);
+  const [quietHoursMessage, setQuietHoursMessage] = useState('');
   const [entitlement, setEntitlement] = useState<EntitlementSnapshot | null>(null);
   const [notificationError, setNotificationError] = useState('');
   const [updatingNotifications, setUpdatingNotifications] = useState(false);
@@ -144,6 +149,20 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
     }
   }
 
+  async function handleSaveQuietHours() {
+    setSavingQuietHours(true);
+    setQuietHoursMessage('');
+    try {
+      await setNotificationPreferences({ quietHoursEnabled, quietHoursStart, quietHoursEnd });
+      setQuietHoursMessage('Quiet hours saved.');
+    } catch (error) {
+      console.error('[VOW] Quiet hours could not be saved:', error);
+      setQuietHoursMessage('Could not save quiet hours. Please try again.');
+    } finally {
+      setSavingQuietHours(false);
+    }
+  }
+
   async function handleDisableNotifications() {
     setUpdatingNotifications(true);
     setNotificationError('');
@@ -162,10 +181,13 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
   async function handleSignOut() {
     setSignOutError('');
     try {
+      // Remove this account's FCM token while its authenticated session still
+      // satisfies the vow_push_devices row-level security policy.
+      await clearCloudPushRegistration(session?.user.id);
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
-      void Promise.all([cancelAllVowNotifications(), clearCloudPushRegistration()])
-        .catch((error) => console.warn('[VOW] Post-sign-out reminder cleanup failed:', error));
+      void cancelAllVowNotifications()
+        .catch((error) => console.warn('[VOW] Post-sign-out local reminder cleanup failed:', error));
     } catch (error) {
       console.error('[VOW] Sign out failed:', error);
       setSignOutError('Could not sign out. Please try again.');
@@ -177,12 +199,19 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
     setDeleting(true);
     setDeleteError('');
     try {
+      await clearCloudPushRegistration(session?.user.id);
       const { data, error } = await supabase.functions.invoke('vow-account-delete', { body: { confirm: true } });
       if (error) throw error;
       if (!data?.deleted) throw new Error(data?.error || 'Account deletion was not completed.');
-      await supabase.auth.signOut({ scope: 'local' });
-      void Promise.all([cancelAllVowNotifications(), clearCloudPushRegistration()])
-        .catch((cleanupError) => console.warn('[VOW] Post-deletion reminder cleanup failed:', cleanupError));
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+      if (signOutError) {
+        console.error('[VOW] Account was marked for deletion but sign-out failed:', signOutError);
+        setDeleteError('Your account is marked for deletion, but VOW could not finish signing you out. Please close and reopen the app.');
+        setDeleting(false);
+        return;
+      }
+      void cancelAllVowNotifications()
+        .catch((cleanupError) => console.warn('[VOW] Post-deletion local reminder cleanup failed:', cleanupError));
     } catch (error) {
       console.error('[VOW] Account deletion failed:', error);
       setDeleteError(userFacingError(error, 'Could not complete account deletion. Please try again.'));
@@ -239,6 +268,13 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
               {updatingNotifications && <p className="text-xs text-vow-muted mt-2" role="status">Updating session reminders…</p>}
               {notificationError && <p className="text-xs text-vow-muted mt-2" role="alert">{notificationError}</p>}
             </div>
+
+            <div className="py-5">
+              <label className="flex items-center justify-between gap-4 text-sm text-vow-ink"><span><span className="block">Quiet hours</span><span className="block text-xs text-vow-muted mt-1">Reminders are deferred until quiet hours end.</span></span><input type="checkbox" checked={quietHoursEnabled} onChange={(event) => setQuietHoursEnabled(event.target.checked)} aria-label="Enable quiet hours" /></label>
+              {quietHoursEnabled && <div className="grid grid-cols-2 gap-3 mt-4"><label className="text-xs text-vow-muted">Start<input type="time" value={quietHoursStart} onChange={(event) => setQuietHoursStart(event.target.value)} className="vow-input mt-1" /></label><label className="text-xs text-vow-muted">End<input type="time" value={quietHoursEnd} onChange={(event) => setQuietHoursEnd(event.target.value)} className="vow-input mt-1" /></label></div>}
+              <button type="button" onClick={() => void handleSaveQuietHours()} disabled={savingQuietHours} className="text-xs text-vow-ink underline underline-offset-4 mt-3 disabled:opacity-50">{savingQuietHours ? 'Saving…' : 'Save quiet hours'}</button>
+              {quietHoursMessage && <p role="status" className="text-xs text-vow-muted mt-2">{quietHoursMessage}</p>}
+            </div>
           </div>
         </div>
 
@@ -258,6 +294,7 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
         <div className="py-6">
           <h2 className="vow-label mb-2">My Account</h2>
           {entitlement?.plan === 'premium' && <div className="border border-vow-border rounded-xl p-4 mb-4 flex items-center justify-between gap-3"><div><p className="text-sm text-vow-ink">✦ Premium · Active</p><p className="text-xs text-vow-muted mt-1">Your Premium benefits are active.</p></div><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:navigate', { detail: 'upgrade' }))} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">Manage</button></div>}
+          <div className="py-5 border-y border-vow-border mb-5"><p className="text-sm text-vow-ink mb-1">Need a refresher?</p><p className="text-xs text-vow-muted mb-3">Take the short tour of your dashboard, goals, progress and reviews.</p><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:replay-tour'))} className="text-sm text-vow-ink underline underline-offset-4">Replay the VOW guide</button></div>
           <h2 className="vow-label mb-2">Account settings</h2>
           <div className="divide-y divide-vow-border">
             <div className="py-5">

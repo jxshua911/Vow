@@ -1,0 +1,14 @@
+{
+  "android/app/src/main/res/drawable/vow_logo_foreground.xml": "48f86a03f273501b7b3ceaf656ea7ebf74db5ad4ec7bd384b6a2996a6ee5845f",
+  "android/app/src/main/res/drawable/ic_stat_vow.xml": "197fdc0798f59d0775c202cf52c0ac3818b8322dc476fb4b18476b0347a2123a",
+  "android/app/src/main/res/mipmap-anydpi/ic_launcher.xml": "0fa68940c9b1ecf977fcccbf14c2540278be5a6bb83216dd93359b5f86ae5693",
+  "android/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml": "0fa68940c9b1ecf977fcccbf14c2540278be5a6bb83216dd93359b5f86ae5693",
+  "public/vow-app-icon.svg": "8c228ada836afe7d1e02466886e7ebef0d5345cd45bf38ac74596b90774d6d61",
+  "public/favicon.svg": "8bb0af5f0e6450ff770d3913378df15353cdf35f613316a774633ec81731e6ea",
+  "public/vow-icon-circle.svg": "b3d79a9a04e31e9eb9a9604955d29ab35ab55df952fe938f70a97cc316fe2c3d",
+  "public/vow-icon-circle-dark.svg": "5683a588d088ae16dd6c6e59997f6402c943bb348d94532cd6c99fc57df46931",
+  "public/vow-icon-square.svg": "cda30b503568e888f5c5ba6bd4c74ef1921c2abb1e236a2563bf1685fbab5814",
+  "public/vow-icon-square-dark.svg": "0ab8a368cab0b33080c5e0fd28a4e0a06251b95b444357f1e1b5794d4af4a1ba",
+  "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "3094933360c89d8fda785d3cb68536384ef5c254bdccb56d738f79a05792278c",
+  "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": "3094933360c89d8fda785d3cb68536384ef5c254bdccb56d738f79a05792278c"
+}
