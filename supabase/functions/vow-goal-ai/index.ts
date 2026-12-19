@@ -484,6 +484,9 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
   let rateRetries = 0;
   let repairRetries = 0;
   let jsonMode = true;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let returnedModel = "openai/gpt-oss-20b";
 
   for (;;) {
     const controller = new AbortController();
@@ -518,10 +521,13 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
     if (response.ok) {
       const payload = JSON.parse(raw);
       const message = payload?.choices?.[0]?.message;
+      returnedModel = str(payload?.model, 120) || returnedModel;
+      totalInputTokens += Number(payload?.usage?.prompt_tokens) || 0;
+      totalOutputTokens += Number(payload?.usage?.completion_tokens) || 0;
       const content = message?.content;
       if (typeof content !== "string" || !content.trim()) throw new Error("GROQ_EMPTY_RESPONSE");
       try {
-        return parse(content);
+        return { result: parse(content), usage: { model: returnedModel, input_tokens: totalInputTokens, output_tokens: totalOutputTokens } };
       } catch (parseError) {
         if (repairRetries === 0) {
           repairRetries = 1;
@@ -591,6 +597,9 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   const conversation = [...messages];
   let rateRetries = 0;
   let repairRetries = 0;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let returnedModel = model;
 
   for (;;) {
     const controller = new AbortController();
@@ -634,6 +643,9 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
     }
 
     const payload = JSON.parse(raw);
+    returnedModel = str(payload?.model, 120) || returnedModel;
+    totalInputTokens += Number(payload?.usage?.prompt_tokens) || 0;
+    totalOutputTokens += Number(payload?.usage?.completion_tokens) || 0;
     const choice = payload?.choices?.[0];
     const rawContent = choice?.message?.content;
     const content = typeof rawContent === "string"
@@ -652,7 +664,7 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
       task: kind,
     });
     try {
-      return parse(content);
+      return { result: parse(content), usage: { model: returnedModel, input_tokens: totalInputTokens, output_tokens: totalOutputTokens } };
     } catch (parseError) {
       if (repairRetries === 0) {
         repairRetries = 1;
@@ -674,7 +686,7 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   }
 }
 
-async function ai(req: Request, userId: string, parentRequestId: string, messages: any[], kind: keyof typeof MAX, researchRequired = false) {
+async function ai(req: Request, userId: string, parentRequestId: string, messages: any[], kind: keyof typeof MAX, researchRequired = false, usageLedger: any[] = []) {
   const requestId = await claimGuardrail(userId, parentRequestId);
   try {
     const providers = providerOrder();
@@ -702,18 +714,20 @@ async function ai(req: Request, userId: string, parentRequestId: string, message
               ]
             : messages;
 
-        const result =
+        const completion =
           provider === "groq"
             ? await callGroq(req, providerMessages, kind, researchRequired)
             : await callMistral(req, providerMessages, kind);
-        console.log("[VOW AI] Provider succeeded", {
-          request_id: parentRequestId,
-          provider,
-          task: kind,
-        });
-        return result;
+        const inputRate = provider === "groq" ? 0.17 : 0.15;
+        const outputRate = provider === "groq" ? 0.36 : 0.60;
+        const inputTokens = Number(completion.usage?.input_tokens) || 0;
+        const outputTokens = Number(completion.usage?.output_tokens) || 0;
+        usageLedger.push({ provider, model: completion.usage?.model || (provider === "groq" ? "openai/gpt-oss-20b" : Deno.env.get("MISTRAL_MODEL") || "mistral-small-latest"), input_tokens: inputTokens, output_tokens: outputTokens, cost_usd: (inputTokens * inputRate + outputTokens * outputRate) / 1000000, input_rate_usd_per_million: inputRate, output_rate_usd_per_million: outputRate, rate_basis: provider === "groq" ? "published-list-price" : "estimate-until-alias-confirmed", task: kind, status: "success" });
+        console.log("[VOW AI] Provider succeeded", { request_id: parentRequestId, provider, task: kind });
+        return completion.result;
       } catch (providerError) {
         lastError = providerError;
+        usageLedger.push({ provider, model: provider === "groq" ? "openai/gpt-oss-20b" : Deno.env.get("MISTRAL_MODEL") || "mistral-small-latest", input_tokens: 0, output_tokens: 0, cost_usd: 0, task: kind, status: "failed", error_code: providerError instanceof Error ? providerError.message : "PROVIDER_FAILED" });
         console.warn("[VOW AI] Provider failed; trying next provider", {
           request_id: parentRequestId,
           provider,
@@ -1078,6 +1092,7 @@ Deno.serve(async (req) => {
   let uid = "";
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
+  const usageLedger: any[] = [];
   let entitlementReservationId: string | null = null;
   let entitlementFinalized = false;
   try {
@@ -1277,7 +1292,7 @@ Deno.serve(async (req) => {
             content: `Classify the user's goal into exactly one of these supported categories: Sports, Languages, Crafts/Hobbies, Education, Reading, Mindfulness, Technology/Projects, Career/Projects, Personal Development, Life Admin, Communication, Wellbeing, Creative Skills, Travel, Learning, Practical Skills, Finance, Productivity. Based on the goal title and any provided research or context, determine the single best-fitting category. Return ONLY JSON: {"category": "string"}. Do not return 'General'.`
           },
           { role: "user", content: `Goal: ${str(g?.title || g?.outcome, 300)}. Context: ${str(g?.why_it_matters, 500)}` }
-        ], "clarify", researchRequired);
+        ], "clarify", researchRequired, usageLedger);
         console.log("[VOW AI] Classification result:", classResult);
         
         const validCategories = ["Sports", "Languages", "Crafts/Hobbies", "Education", "Reading", "Mindfulness", "Technology/Projects", "Career/Projects", "Personal Development", "Life Admin", "Communication", "Wellbeing", "Creative Skills", "Travel", "Learning", "Practical Skills", "Finance", "Productivity"];
@@ -1317,7 +1332,8 @@ Deno.serve(async (req) => {
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ],
           "clarify",
-          researchRequired
+          researchRequired,
+          usageLedger
         );
       } catch (e) {
         console.warn("clarify AI error", e);
@@ -1380,7 +1396,7 @@ Deno.serve(async (req) => {
         await finalizePlanningEntitlement(uid, entitlementReservationId);
         entitlementFinalized = true;
       }
-      return json({ structured: r, text: JSON.stringify(r) });
+      return json({ structured: r, text: JSON.stringify(r), _vow_usage: usageLedger, _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt } });
     }
     if (mode === "goal-plan") {
       const planMessages = [
@@ -1412,7 +1428,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           ];
       let b: any;
       try {
-        b = await ai(req, uid, requestId, planMessages, "plan", researchRequired);
+        b = await ai(req, uid, requestId, planMessages, "plan", researchRequired, usageLedger);
       } catch (e) {
         console.warn("plan AI failed", e);
         throw e;
@@ -1431,6 +1447,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json({
+          _vow_usage: usageLedger,
+          _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
           structured: {
             clarification_needed: true,
             questions: followupQuestions,
@@ -1474,7 +1492,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
                 draft_plan: b,
               }),
             },
-          ], "planRetry", false);
+          ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
             validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
@@ -1581,7 +1599,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       await record(uid, requestId, "goal-plan", "success", Date.now() - startedAt);
       await finalizePlanningEntitlement(uid, entitlementReservationId);
       entitlementFinalized = true;
-      return json({ structured: result, text: JSON.stringify(result) });
+      return json({ structured: result, text: JSON.stringify(result), _vow_usage: usageLedger, _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt } });
     }
     let r: any;
     try {
@@ -1595,7 +1613,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           { role: "user", content: JSON.stringify({ message, ...context }) },
         ],
         "chat",
-        researchRequired
+        researchRequired,
+        usageLedger
       );
     } catch (e) {
       console.warn("chat AI failed", e);
@@ -1609,6 +1628,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       : str(r?.text ?? r?.output_text ?? r?.response ?? r?.answer, 1600);
     return json({
       text: chatText || "I couldn't generate a response right now.",
+      _vow_usage: usageLedger,
+      _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
     });
   } catch (e) {
     if (entitlementReservationId && !entitlementFinalized) {
