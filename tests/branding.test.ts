@@ -24,7 +24,7 @@ test('all shipped branding resources match the supplied artwork manifest', async
   assert.ok(Math.hypot(width, height) < manifest.nativeCanvas * 2 / 3);
 });
 
-test('native splash uses the full artwork without stretching or night-mode inversion', async () => {
+test('native splash uses the matching light or dark artwork without stretching', async () => {
   const resources = androidBrandResources();
   for (const [path, expected] of resources) {
     const actual = await readFile(new URL(`android/app/src/main/res/${path}`, root), 'utf8');
@@ -38,6 +38,13 @@ test('native splash uses the full artwork without stretching or night-mode inver
   // The full padded source bitmap must inherit Android drawable bounds; a fixed inner size can clip on smaller splash surfaces.\n  assert.doesNotMatch(resources.get('drawable/splash.xml'), /android:width|android:height/);
   assert.equal(resources.get('drawable-night/vow_splash_logo_source.xml'), splash);
   assert.match(splash, /vow_splash_artwork/);
+  assert.match(resources.get('values/vow_splash_colors.xml'), /vow_splash_background.*#FFFFFF/s);
+  assert.match(resources.get('values-night/vow_splash_colors.xml'), /vow_splash_background.*#101010/s);
+  const lightArtwork = await readFile(new URL('android/app/src/main/res/drawable-nodpi/vow_splash_artwork.png', root));
+  const darkArtwork = await readFile(new URL('android/app/src/main/res/drawable-night-nodpi/vow_splash_artwork.png', root));
+  assert.equal(lightArtwork.readUInt32BE(16), darkArtwork.readUInt32BE(16));
+  assert.equal(lightArtwork.readUInt32BE(20), darkArtwork.readUInt32BE(20));
+  assert.notEqual(createHash('sha256').update(lightArtwork).digest('hex'), createHash('sha256').update(darkArtwork).digest('hex'));
 });
 
 test('all app icon resources remain exactly as before the splash repair', async () => {
@@ -63,10 +70,16 @@ test('build refuses artwork drift instead of silently shipping a replacement', a
 });
 
 
-test('dark mode never inverts the splash wordmark against its white background', async () => {
+test('light and dark splash assets are selected explicitly and native launch has one splash', async () => {
   const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
-  assert.match(
-    css,
-    /\[data-theme='dark'\] \.vow-brand-logo:not\(\.vow-splash-logo\) \{ filter: invert\(1\); \}/,
-  );
+  const theme = await readFile(new URL('../src/lib/theme.tsx', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const capacitor = await readFile(new URL('../capacitor.config.ts', import.meta.url), 'utf8');
+  assert.match(css, /\.vow-splash-overlay\[data-theme='dark'\] \{ background: #101010; \}/);
+  assert.match(css, /\.vow-theme-splash\[data-theme='dark'\] \{ background: #101010; \}/);
+  assert.match(theme, /theme === 'dark' \? '\/vow-splash-dark\.png' : '\/vow-splash\.png'/);
+  assert.match(app, /SplashScreen\.hide\(\)/);
+  assert.match(app, /useState\(\(\) => !Capacitor\.isNativePlatform\(\)\)/);
+  assert.match(capacitor, /launchAutoHide: false/);
+  assert.doesNotMatch(app, /SplashOverlay.*Capacitor\.isNativePlatform/);
 });
