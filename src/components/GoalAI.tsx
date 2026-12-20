@@ -195,7 +195,7 @@ export function GoalAI({ goal, onApplied }: { goal?: Goal | null; onApplied?: ()
         <p className="text-xs text-vow-muted mt-2">Your goal, your calendar and relevant evidence — turned into the next concrete move. If your circumstances change, VOW can rethink the plan with you.</p>
       </div>
       {upgrade && <div className="mb-4"><UpgradePrompt result={upgrade} title="You’ve reached the free planning limit" /></div>}
-      {goal && <div className="mb-4 border border-vow-border p-3">
+      {goal && (goal.status === 'active' || goal.status === 'locked') && <div className="mb-4 border border-vow-border p-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><p className="text-sm text-vow-ink">Replan the remaining work</p><p className="mt-1 text-xs text-vow-muted">VOW can revise upcoming session steps while keeping completed and skipped work intact.</p></div>
           <button type="button" onClick={() => setReplanConfirmation(true)} disabled={loading} className="vow-btn-soft shrink-0">Replan remaining sessions</button>

@@ -21,7 +21,7 @@ import {
 
 export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChange }: { onLegal?: () => void; preferredLanguage?: string; onLanguageChange: (language: string) => Promise<void> }) {
   const { session, displayName, updateDisplayName } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { themePreference, setThemePreference } = useTheme();
   const [name, setName] = useState(displayName);
   const [language, setLanguage] = useState('en');
   const [savingLanguage, setSavingLanguage] = useState(false);
@@ -289,8 +289,12 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
             </div>
 
             <div className="py-5 flex items-center justify-between gap-4">
-              <div><p className="text-sm text-vow-ink">Appearance</p><p className="text-xs text-vow-muted mt-1">Choose light or dark mode.</p></div>
-              <button type="button" onClick={toggleTheme} className="vow-btn-soft shrink-0" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>{theme === 'light' ? 'Dark mode' : 'Light mode'}</button>
+              <div><p className="text-sm text-vow-ink">Appearance</p><p className="text-xs text-vow-muted mt-1">Follow your device or choose a mode.</p></div>
+              <select aria-label="Appearance preference" value={themePreference} onChange={(event) => setThemePreference(event.target.value as 'system' | 'light' | 'dark')} className="vow-input w-auto min-w-32 shrink-0">
+                <option value="system">System default</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
             </div>
 
             <div className="py-5">

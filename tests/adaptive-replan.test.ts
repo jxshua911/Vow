@@ -27,6 +27,7 @@ test('adaptive replan is an explicit, confirmed operation with immutable progres
   assert.doesNotMatch(migration, /update public\.sessions s\s+set title = u\.title,\s+notes = u\.notes,\s+plan_version = v_next_version/);
 
   assert.match(goalAi, /Replan remaining sessions/);
+  assert.match(goalAi, /goal.status === 'active' \|\| goal.status === 'locked'/);
   assert.match(goalAi, /role="dialog"/);
   assert.match(goalAi, /Confirm and replan/);
   assert.match(goalAi, /mode: 'goal-replan'/);
