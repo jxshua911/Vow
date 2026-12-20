@@ -1,0 +1,25 @@
+R_DEF: Internal format may change without notice
+local
+color vow_icon_background
+color vow_icon_black_bg
+color vow_icon_foreground
+color vow_icon_white_bg
+drawable ic_stat_vow
+drawable ic_vow_splash
+drawable splash
+drawable vow_empty_splash
+drawable vow_logo_foreground
+drawable vow_splash_logo
+drawable vow_splash_logo_source
+layout activity_main
+mipmap ic_launcher
+mipmap ic_launcher_round
+string app_name
+string custom_url_scheme
+string package_name
+string title_activity_main
+style AppTheme
+style AppTheme.NoActionBar
+style AppTheme.NoActionBarLaunch
+xml config
+xml file_paths
