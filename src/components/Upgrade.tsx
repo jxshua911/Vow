@@ -156,14 +156,10 @@ export function UpgradePage() {
     return <div>
       <PageHeader title="VOW Premium" subtitle="Your full planning experience is ready." />
       <section className="border border-vow-border bg-vow-bg rounded-2xl p-6 md:p-8 mb-6 animate-in fade-in duration-500">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 shrink-0 rounded-full border border-vow-border flex items-center justify-center text-2xl" aria-hidden="true">✓</div>
-          <div>
-            <p className="vow-label mb-2">Congratulations!</p>
-            <h2 className="vow-heading text-2xl md:text-3xl text-vow-ink mb-3">Welcome to VOW Premium.</h2>
-            <p className="text-sm text-vow-muted leading-relaxed">Your Premium access is active. You’re all set to plan bigger, adapt as life changes, and keep making progress without the free-plan limits.</p>
-            <p className="inline-flex items-center gap-2 mt-4 border border-vow-border rounded-full px-3 py-1.5 text-xs text-vow-ink"><span aria-hidden="true">✦</span> Premium · Active</p>
-          </div>
+        <div>
+          <p className="vow-label mb-2">Congratulations, welcome to VOW Premium.</p>
+          <h2 className="vow-heading text-2xl md:text-3xl text-vow-ink mb-3">Your premium access is active.</h2>
+          <p className="text-sm text-vow-muted leading-relaxed">You're all set to plan bigger, adapt to changes, and keep making progress without the free plan limits.</p>
         </div>
       </section>
       <section className="border border-vow-border bg-vow-bg rounded-2xl p-5 md:p-6 mb-6">

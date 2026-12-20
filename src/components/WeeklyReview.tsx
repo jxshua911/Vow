@@ -334,7 +334,7 @@ export function ReviewPage() {
     }
   }
 
-  if (loading) return <div><PageHeader title="Weekly Review" /><div className="text-vow-muted text-sm">Loading...</div></div>;
+  if (loading) return <div data-vow-tour="weekly-review"><PageHeader title="Weekly Review" /><div className="text-vow-muted text-sm">Loading...</div></div>;
   if (review && review.status === 'confirmed') return <ConfirmedReviewView review={review} pastReviews={pastReviews} onRegenerate={generateReview} generating={generating} actionError={actionError} />;
 
   if (!review && !existingReview) {
@@ -392,7 +392,7 @@ function ReviewContent({ review }: { review: Review }) {
 }
 
 function ConfirmedReviewView({ review, pastReviews, onRegenerate, generating, actionError }: { review: Review; pastReviews: Review[]; onRegenerate: () => void; generating: boolean; actionError: string | null }) {
-  return <div><PageHeader title="Weekly Review" subtitle={`${formatDate(review.week_start)} — ${formatDate(review.week_end)}`} /><div className="border-l-2 border-vow-success pl-4 mb-10"><p className="text-sm text-vow-ink font-medium">Next week is planned</p><p className="text-xs text-vow-muted mt-0.5">Your intended sessions were saved and scheduled. You can still adjust your plan if circumstances change.</p></div><ReviewContent review={review} /><div className="border-t border-vow-border pt-6 mt-8"><p className="text-xs text-vow-muted mb-4">Want another look before changing anything else?</p>{actionError && <p className="text-sm text-vow-ink leading-relaxed border-l-2 border-vow-ink pl-3 mb-4" role="alert">{actionError}</p>}<button onClick={onRegenerate} disabled={generating} className="vow-btn-ghost">{generating ? 'Analyzing your week...' : 'Regenerate review'}</button></div>{pastReviews.length > 1 && <PastReviewsList reviews={pastReviews.slice(1)} />}</div>;
+  return <div data-vow-tour="weekly-review"><PageHeader title="Weekly Review" subtitle={`${formatDate(review.week_start)} — ${formatDate(review.week_end)}`} /><div className="border-l-2 border-vow-success pl-4 mb-10"><p className="text-sm text-vow-ink font-medium">Next week is planned</p><p className="text-xs text-vow-muted mt-0.5">Your intended sessions were saved and scheduled. You can still adjust your plan if circumstances change.</p></div><ReviewContent review={review} /><div className="border-t border-vow-border pt-6 mt-8"><p className="text-xs text-vow-muted mb-4">Want another look before changing anything else?</p>{actionError && <p className="text-sm text-vow-ink leading-relaxed border-l-2 border-vow-ink pl-3 mb-4" role="alert">{actionError}</p>}<button onClick={onRegenerate} disabled={generating} className="vow-btn-ghost">{generating ? 'Analyzing your week...' : 'Regenerate review'}</button></div>{pastReviews.length > 1 && <PastReviewsList reviews={pastReviews.slice(1)} />}</div>;
 }
 
 function PastReviewsList({ reviews }: { reviews: Review[] }) {

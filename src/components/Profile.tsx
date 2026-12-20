@@ -150,11 +150,22 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
   }
 
   async function handleSaveQuietHours() {
+    if (quietHoursEnabled) {
+      const validTime = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+      if (!validTime(quietHoursStart) || !validTime(quietHoursEnd)) {
+        setQuietHoursMessage('Choose a valid start and end time.');
+        return;
+      }
+      if (quietHoursStart === quietHoursEnd) {
+        setQuietHoursMessage('Choose different start and end times.');
+        return;
+      }
+    }
     setSavingQuietHours(true);
     setQuietHoursMessage('');
     try {
       await setNotificationPreferences({ quietHoursEnabled, quietHoursStart, quietHoursEnd });
-      setQuietHoursMessage('Quiet hours saved.');
+      setQuietHoursMessage(quietHoursEnabled ? 'Quiet hours are on. Your settings have been saved.' : 'Quiet hours are off. Reminders may arrive at any time.');
     } catch (error) {
       console.error('[VOW] Quiet hours could not be saved:', error);
       setQuietHoursMessage('Could not save quiet hours. Please try again.');
@@ -271,8 +282,10 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
 
             <div className="py-5">
               <label className="flex items-center justify-between gap-4 text-sm text-vow-ink"><span><span className="block">Quiet hours</span><span className="block text-xs text-vow-muted mt-1">Reminders are deferred until quiet hours end.</span></span><input type="checkbox" checked={quietHoursEnabled} onChange={(event) => setQuietHoursEnabled(event.target.checked)} aria-label="Enable quiet hours" /></label>
-              {quietHoursEnabled && <div className="grid grid-cols-2 gap-3 mt-4"><label className="text-xs text-vow-muted">Start<input type="time" value={quietHoursStart} onChange={(event) => setQuietHoursStart(event.target.value)} className="vow-input mt-1" /></label><label className="text-xs text-vow-muted">End<input type="time" value={quietHoursEnd} onChange={(event) => setQuietHoursEnd(event.target.value)} className="vow-input mt-1" /></label></div>}
-              <button type="button" onClick={() => void handleSaveQuietHours()} disabled={savingQuietHours} className="text-xs text-vow-ink underline underline-offset-4 mt-3 disabled:opacity-50">{savingQuietHours ? 'Saving…' : 'Save quiet hours'}</button>
+              {quietHoursEnabled
+                ? <div className="grid grid-cols-2 gap-3 mt-4"><label className="text-xs text-vow-muted">Start<input type="time" value={quietHoursStart} onChange={(event) => setQuietHoursStart(event.target.value)} className="vow-input mt-1" /></label><label className="text-xs text-vow-muted">End<input type="time" value={quietHoursEnd} onChange={(event) => setQuietHoursEnd(event.target.value)} className="vow-input mt-1" /></label></div>
+                : <p className="text-xs text-vow-muted mt-3">Quiet hours are off. Session reminders can arrive at any time.</p>}
+              <button type="button" onClick={() => void handleSaveQuietHours()} disabled={savingQuietHours} className="text-xs text-vow-ink underline underline-offset-4 mt-3 disabled:opacity-50">{savingQuietHours ? 'Saving…' : 'Save settings'}</button>
               {quietHoursMessage && <p role="status" className="text-xs text-vow-muted mt-2">{quietHoursMessage}</p>}
             </div>
           </div>
@@ -293,7 +306,7 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
 
         <div className="py-6">
           <h2 className="vow-label mb-2">My Account</h2>
-          {entitlement?.plan === 'premium' && <div className="border border-vow-border rounded-xl p-4 mb-4 flex items-center justify-between gap-3"><div><p className="text-sm text-vow-ink">✦ Premium · Active</p><p className="text-xs text-vow-muted mt-1">Your Premium benefits are active.</p></div><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:navigate', { detail: 'upgrade' }))} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">Manage</button></div>}
+          {entitlement?.plan === 'premium' && <div className="border border-vow-border rounded-xl p-4 mb-4 flex items-center justify-between gap-3"><div><p className="text-sm text-vow-ink">Premium active</p></div><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:navigate', { detail: 'upgrade' }))} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">Manage</button></div>}
           <div className="py-5 border-y border-vow-border mb-5"><p className="text-sm text-vow-ink mb-1">Need a refresher?</p><p className="text-xs text-vow-muted mb-3">Take the short tour of your dashboard, goals, progress and reviews.</p><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:replay-tour'))} className="text-sm text-vow-ink underline underline-offset-4">Replay the VOW guide</button></div>
           <h2 className="vow-label mb-2">Account settings</h2>
           <div className="divide-y divide-vow-border">
