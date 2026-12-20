@@ -18,7 +18,7 @@ test('only successful goal-plan generation and explicit AI replanning reserve th
 
 test('the client commits a generated plan and its action in one database transaction', async () => {
   const planner = await read('../src/components/GoalPlanner.tsx');
-  const migration = await read('../supabase/migrations/20261220200149_formalize_planning_action_entitlements.sql');
+  const migration = await read('../supabase/migrations/20261220200741_formalize_planning_action_entitlements.sql');
   assert.match(planner, /entitlement_reservation_id/);
   assert.match(planner, /lock_goal_plan_and_commit/);
   assert.match(planner, /p_reservation_id: planningReservationRef\.current/);
@@ -32,7 +32,7 @@ test('the client commits a generated plan and its action in one database transac
 
 test('manual goal management is free and paused goals retain the active slot', async () => {
   const planner = await read('../src/components/GoalPlanner.tsx');
-  const migration = await read('../supabase/migrations/20261220200149_formalize_planning_action_entitlements.sql');
+  const migration = await read('../supabase/migrations/20261220200741_formalize_planning_action_entitlements.sql');
   const goals = await read('../src/components/Goals.tsx');
   assert.match(planner, /async function checkCreateEntitlement/);
   assert.match(planner, /consumeEntitlement\('create_goal'/);
@@ -43,7 +43,7 @@ test('manual goal management is free and paused goals retain the active slot', a
 });
 
 test('Momentum Reward grants at most one extra action per cycle for a goal completed by the halfway point', async () => {
-  const migration = await read('../supabase/migrations/20261220200149_formalize_planning_action_entitlements.sql');
+  const migration = await read('../supabase/migrations/20261220200741_formalize_planning_action_entitlements.sql');
   const entitlements = await read('../src/lib/entitlements.ts');
   const dashboard = await read('../src/components/Dashboard.tsx');
   assert.match(migration, /UNIQUE \(user_id, period_start\)/);

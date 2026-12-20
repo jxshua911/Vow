@@ -4,7 +4,7 @@ import test from 'node:test';
 
 test('adaptive replan is explicit, confirmed, preserves completed work, and shares planning actions', async () => {
   const edge = await readFile(new URL('../supabase/functions/vow-goal-ai/index.ts', import.meta.url), 'utf8');
-  const migration = await readFile(new URL('../supabase/migrations/20261220200149_formalize_planning_action_entitlements.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../supabase/migrations/20261220200741_formalize_planning_action_entitlements.sql', import.meta.url), 'utf8');
   const goalAi = await readFile(new URL('../src/components/GoalAI.tsx', import.meta.url), 'utf8');
 
   assert.match(edge, /"goal-replan"/);
