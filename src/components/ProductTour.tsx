@@ -17,27 +17,28 @@ const tourSteps = [
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="goal-plan"]',
+    target: '[data-vow-tour="personalised-plan"], [data-vow-tour="goal-plan"]',
     title: 'Your personalised plan',
     body: 'Open a goal to see its practical steps, milestones and schedule, built around your goal and the time you can commit.',
-  },
-  {
-    view: 'calendar',
-    target: '[data-vow-tour="calendar"]',
-    title: 'Make room for the work',
-    body: 'See your VOW sessions alongside the rest of your calendar. Fixed times and flexible days help the plan fit real life.',
+    openFirstGoal: true,
   },
   {
     view: 'goals',
     target: '[data-vow-tour="sessions-progress"], [data-vow-tour="goal-plan"]',
-    title: 'Adjust as life changes',
-    body: 'Open a goal to complete sessions, reschedule upcoming work or ask the Planning Assistant to adapt what remains. Completed work stays recorded.',
+    title: 'Sessions and progress',
+    body: 'Work through sessions, record completed commitments and see how your progress is developing.',
+  },
+  {
+    view: 'goals',
+    target: '[data-vow-tour="adapt-plan"], [data-vow-tour="goal-plan"]',
+    title: 'Adapt when life changes',
+    body: 'Reschedule a session or ask the Planning Assistant to adjust the remaining plan. Completed work stays recorded; VOW should adapt around it.',
   },
   {
     view: 'review',
     target: '[data-vow-tour="weekly-review"]',
     title: 'Learn from each week',
-    body: 'Reflect on what worked, what got in the way and what should change next. A review helps you improve the plan instead of simply starting over.',
+    body: 'Reflect on what worked, what got in the way and what should change next. Weekly reviews use goal and session activity, not private journal entries.',
   },
 ] as const;
 
@@ -71,9 +72,20 @@ export function ProductTour({ userId }: { userId: string }) {
     window.dispatchEvent(new CustomEvent('vow:navigate', { detail: step.view }));
     let disposed = false;
     let timer = 0;
+    let attempts = 0;
+    let requestedFirstGoal = false;
     const locateTarget = () => {
       if (disposed) return;
+      if ('openFirstGoal' in step && step.openFirstGoal && !requestedFirstGoal) {
+        requestedFirstGoal = true;
+        window.dispatchEvent(new CustomEvent('vow:tour-open-first-goal'));
+      }
       const target = document.querySelector<HTMLElement>(step.target);
+      if (!target && attempts < 12) {
+        attempts += 1;
+        timer = window.setTimeout(locateTarget, 180);
+        return;
+      }
       if (!target) {
         setSpotlight(null);
         return;

@@ -82,6 +82,7 @@ type Plan = {
   goal_type: string;
   outcome: string;
   success_metric: string;
+  scope_adjustment?: string;
   baseline: string;
   assumptions: string[];
   milestones: Array<{ title: string; description: string; week: number; day_of_week?: string | null }>;
@@ -347,6 +348,7 @@ function normalizePlan(
     references,
     outcome: String(raw.outcome || '').trim().slice(0, 300),
     success_metric: readablePlanValue(raw.success_metric, 'Track progress against the goal outcome.' ).slice(0, 300),
+    scope_adjustment: typeof raw.scope_adjustment === 'string' ? raw.scope_adjustment.trim().slice(0, 600) : '',
     baseline: readablePlanValue(raw.baseline, 'Baseline not provided yet.'),
     summary: String(raw.summary || '').trim().slice(0, 1200),
     progression: String(raw.progression || '').trim().slice(0, 600),
@@ -1237,8 +1239,12 @@ export function GoalPlanner({
         </button>
         <PageHeader title="Your VOW plan" subtitle={`${selectedDurationLabel} · ${availableDays.length} sessions/week`} />
         <div className="max-w-3xl space-y-6">
+          {plan.scope_adjustment && <section className="border-l-2 border-vow-ink bg-vow-gray/10 p-4">
+            <p className="vow-label mb-2">A realistic first phase</p>
+            <p className="text-sm leading-relaxed text-vow-ink">{plan.scope_adjustment}</p>
+          </section>}
           <section className="border border-vow-border p-5">
-            <p className="vow-label mb-2">Outcome</p>
+            <p className="vow-label mb-2">Outcome for this timeframe</p>
             <p className="text-lg font-medium text-vow-ink">{plan.outcome}</p>
             <p className="text-sm text-vow-muted mt-3">{plan.summary}</p>
           </section>

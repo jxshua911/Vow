@@ -11,6 +11,8 @@ test('calendar sync and Google OAuth state are account-scoped and handle callbac
 
   assert.doesNotMatch(calendar, /localStorage\.getItem\('vow:native-calendar-sync'\)/);
   assert.match(calendar, /localStorage\.getItem\(`vow:native-calendar-sync:\$\{userId\}`\)/);
+  assert.match(calendar, /!googleConnected && <div className="border border-vow-border p-5 mb-8">/);
+  assert.doesNotMatch(calendar, /!googleConnected && !\(Capacitor\.isNativePlatform\(\) && phoneCalendarSyncEnabled\)/);
   assert.doesNotMatch(connect, /localStorage\.getItem\('vow:connections'\)/);
   assert.match(connect, /CONNECTIONS_KEY_PREFIX \+ userId/);
   assert.match(connect, /vow:google-calendar-connected/);

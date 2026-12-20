@@ -93,6 +93,15 @@ export function GoalsPage() {
   useEffect(() => { void loadGoals(); }, [loadGoals]);
 
   useEffect(() => {
+    const openFirstGoal = () => {
+      const firstActive = goals.find((goal) => goal.status === 'active' || goal.status === 'locked');
+      if (firstActive) setSelectedGoalId(firstActive.id);
+    };
+    window.addEventListener('vow:tour-open-first-goal', openFirstGoal);
+    return () => window.removeEventListener('vow:tour-open-first-goal', openFirstGoal);
+  }, [goals]);
+
+  useEffect(() => {
     if (!selectedGoalId) return;
     const handleHardwareBack = (event: Event) => {
       event.preventDefault();
@@ -127,7 +136,7 @@ export function GoalsPage() {
 
 function GoalSection({ title, goals, onSelect }: { title: string; goals: Goal[]; onSelect: (id: string) => void }) {
   const statusColors: Record<GoalStatus, string> = { draft: 'text-vow-muted', locked: 'text-vow-ink', active: 'text-vow-ink', completed: 'text-vow-success', abandoned: 'text-vow-muted line-through' };
-  return <div data-vow-tour="goal-plan"><h2 className="vow-label mb-4">{title}</h2><div className="border-t border-vow-border">{goals.map((g) => <button key={g.id} onClick={() => onSelect(g.id)} className="w-full text-left border-b border-vow-border py-3.5 md:py-4 group flex items-start justify-between gap-4 hover:bg-vow-surface/30 transition-colors"><div className="flex-1 min-w-0"><div className={`text-base font-medium mb-1 ${statusColors[g.status]}`}>{g.outcome}</div>{g.why_it_matters && <div className="text-xs text-vow-muted italic mb-2">"{g.why_it_matters}"</div>}<div className="flex items-center gap-4 text-xs text-vow-muted"><span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{g.deadline ? formatRelative(g.deadline) : 'No deadline'}</span><span className="flex items-center gap-1"><Clock className="w-3 h-3" />{g.weekly_commitment_target}x/week</span></div></div><ArrowLeft className="w-4 h-4 text-vow-border rotate-180 mt-1 group-hover:text-vow-ink transition-colors" /></button>)}</div></div>;
+  return <div data-vow-tour="goal-plan"><h2 className="vow-label mb-4">{title}</h2><div className="border-t border-vow-border">{goals.map((g) => <button key={g.id} onClick={() => onSelect(g.id)} className="w-full text-left border-b border-vow-border py-3.5 md:py-4 group flex items-start justify-between gap-4 hover:bg-vow-surface/30 transition-colors"><div className="flex-1 min-w-0"><div className={`text-base font-medium mb-1 ${statusColors[g.status]}`}>{g.title || g.outcome}</div>{g.title && g.outcome && g.title !== g.outcome && <div className="text-xs text-vow-muted mb-1">Current plan: {g.outcome}</div>}{g.why_it_matters && <div className="text-xs text-vow-muted italic mb-2">"{g.why_it_matters}"</div>}<div className="flex items-center gap-4 text-xs text-vow-muted"><span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{g.deadline ? formatRelative(g.deadline) : 'No deadline'}</span><span className="flex items-center gap-1"><Clock className="w-3 h-3" />{g.weekly_commitment_target}x/week</span></div></div><ArrowLeft className="w-4 h-4 text-vow-border rotate-180 mt-1 group-hover:text-vow-ink transition-colors" /></button>)}</div></div>;
 }
 
 function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: string; onBack: () => void; onContinueDraft: () => void; readOnly: boolean }) {
@@ -553,7 +562,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
   const statusIcons: Record<string, typeof CheckCircle2> = { completed: CheckCircle2, scheduled: Circle, skipped: SkipForward, moved: Move };
   return <div data-vow-tour="goal-detail">
     <button onClick={onBack} className="text-sm text-vow-muted hover:text-vow-ink mb-6 flex items-center gap-1 transition-colors"><ArrowLeft className="w-4 h-4" />Back to goals</button>
-    <div className="border-t border-vow-border pt-8 mb-8"><div className="flex items-start justify-between gap-4 mb-4"><h1 className="vow-heading text-2xl text-vow-ink">{goal.outcome}</h1><span className="text-xs uppercase tracking-wide text-vow-muted">{goal.status === 'draft' ? 'Draft' : goal.status}</span></div>{goal.why_it_matters && <p className="text-sm text-vow-muted italic mb-6">"{goal.why_it_matters}"</p>}{goal.status !== 'draft' && <div className="grid grid-cols-3 gap-4 border-t border-vow-border pt-4"><div><p className="vow-label">Progress</p><p className="text-lg text-vow-ink mt-1">{pct}%</p></div><div><p className="vow-label">Sessions</p><p className="text-lg text-vow-ink mt-1">{completedSessions}/{totalSessions}</p></div><div><p className="vow-label">Moved</p><p className="text-lg text-vow-ink mt-1">{movedCount}</p></div></div>}</div>
+    <div className="border-t border-vow-border pt-8 mb-8"><div className="flex items-start justify-between gap-4 mb-4"><h1 className="vow-heading text-2xl text-vow-ink">{goal.title || goal.outcome}</h1><span className="text-xs uppercase tracking-wide text-vow-muted">{goal.status === 'draft' ? 'Draft' : goal.status}</span></div>{goal.title && goal.outcome && goal.title !== goal.outcome && <p className="text-sm text-vow-muted mt-2">Current plan outcome: {goal.outcome}</p>}{goal.why_it_matters && <p className="text-sm text-vow-muted italic mb-6">"{goal.why_it_matters}"</p>}{goal.status !== 'draft' && <div className="grid grid-cols-3 gap-4 border-t border-vow-border pt-4"><div><p className="vow-label">Progress</p><p className="text-lg text-vow-ink mt-1">{pct}%</p></div><div><p className="vow-label">Sessions</p><p className="text-lg text-vow-ink mt-1">{completedSessions}/{totalSessions}</p></div><div><p className="vow-label">Moved</p><p className="text-lg text-vow-ink mt-1">{movedCount}</p></div></div>}</div>
     {goal.status === 'draft' && <section className="border border-vow-border bg-vow-gray/10 p-5 mb-10">
       <p className="vow-label mb-2">Incomplete goal</p>
       <p className="text-sm text-vow-ink mb-2">This goal is incomplete. VOW still needs a few answers before it can build your plan.</p>
@@ -566,7 +575,7 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
       {readOnly ? <p className="text-xs text-vow-muted">Reconnect to continue answering and build this plan.</p> : <button type="button" onClick={onContinueDraft} className="vow-btn-primary">Continue answering</button>}
     </section>}
     {goal.status !== 'draft' && <GoalResources goalId={goalId} />}
-    {goal.status !== 'draft' && <section className="border border-vow-border p-4 sm:p-5 my-8 min-w-0">
+    {goal.status !== 'draft' && <section data-vow-tour="adapt-plan" className="border border-vow-border p-4 sm:p-5 my-8 min-w-0">
       <p className="vow-label mb-2">Planning assistant</p>
       <p className="text-sm leading-relaxed text-vow-muted mb-3">Your planning consultant, right here with this goal. Ask about your saved plan, your next action, missed sessions, or adapting your schedule.</p>
       {readOnly ? <p className="text-xs text-vow-muted">Reconnect to consult VOW AI. Your saved goal and plan remain available offline.</p> : <GoalAI goal={goal} />}
