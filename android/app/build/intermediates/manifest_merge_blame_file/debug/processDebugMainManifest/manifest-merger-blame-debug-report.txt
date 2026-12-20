@@ -1,790 +1,505 @@
 1<?xml version="1.0" encoding="utf-8"?>
 2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
 3    package="com.vow.app"
-4    android:versionCode="13"
-5    android:versionName="1.3" >
+4    android:versionCode="28"
+5    android:versionName="2.0.0" >
 6
 7    <uses-sdk
 8        android:minSdkVersion="24"
 9        android:targetSdkVersion="36" />
 10
 11    <uses-permission android:name="android.permission.INTERNET" />
-11-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:29:5-67
-11-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:29:22-64
+11-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:50:5-67
+11-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:50:22-64
 12    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-12-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:30:5-77
-12-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:30:22-74
-13    <uses-permission android:name="android.permission.READ_CALENDAR" />
-13-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:31:5-72
-13-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:31:22-69
-14    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
-14-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:32:5-73
-14-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:32:22-70
-15
-16    <queries>
-16-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-11:15
-17        <intent>
-17-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:9-10:18
-18            <action android:name="android.support.customtabs.action.CustomTabsService" />
-18-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:13-90
-18-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:21-87
-19        </intent>
-20    </queries>
-21
-22    <uses-permission android:name="android.permission.VIBRATE" />
-22-->[:capacitor-haptics] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+haptics@8.0.2_@capacitor+core@8.5.2\node_modules\@capacitor\haptics\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-66
-22-->[:capacitor-haptics] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+haptics@8.0.2_@capacitor+core@8.5.2\node_modules\@capacitor\haptics\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:22-63
-23    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-23-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-81
-23-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:22-78
-24    <uses-permission android:name="android.permission.WAKE_LOCK" />
-24-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:5-68
-24-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:22-65
-25    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-25-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:10:5-79
-25-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:10:22-76
-26
-27    <permission
-27-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:22:5-24:47
-28        android:name="com.vow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-28-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:23:9-81
-29        android:protectionLevel="signature" />
-29-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:24:9-44
-30
-31    <uses-permission android:name="com.vow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
-31-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:26:5-97
-31-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:26:22-94
-32
-33    <application
-33-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:5-28:19
-34        android:allowBackup="true"
-34-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:18-44
-35        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
-35-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:28:18-86
-36        android:debuggable="true"
-37        android:extractNativeLibs="false"
-38        android:icon="@mipmap/ic_vow_launcher"
-38-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:45-83
-39        android:label="@string/app_name"
-39-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:84-116
-40        android:roundIcon="@mipmap/ic_vow_launcher_round"
-40-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:117-166
-41        android:supportsRtl="true"
-41-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:167-193
-42        android:theme="@style/AppTheme" >
-42-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:3:194-225
-43        <activity
-43-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:9-6:20
-44            android:name="com.vow.app.MainActivity"
-44-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:155-183
-45            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
-45-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:19-154
-46            android:exported="true"
-46-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:310-333
-47            android:label="@string/title_activity_main"
-47-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:184-227
-48            android:launchMode="singleTask"
-48-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:278-309
-49            android:theme="@style/AppTheme.NoActionBarLaunch" >
-49-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:4:228-277
-50            <intent-filter>
-50-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:13-253
-51                <action android:name="android.intent.action.VIEW" />
-51-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:28-80
-51-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:36-77
-52
-53                <category android:name="android.intent.category.DEFAULT" />
-53-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:80-139
-53-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:90-136
-54                <category android:name="android.intent.category.BROWSABLE" />
-54-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:139-200
-54-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:149-197
-55
-56                <data android:scheme="com.vow.app" />
-56-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:200-237
-56-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:5:206-234
-57            </intent-filter>
-58        </activity>
-59
-60        <activity-alias
-60-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:9-431
-61            android:name="com.vow.app.greentealIconAlias"
-61-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:25-59
-62            android:enabled="false"
-62-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:60-83
-63            android:exported="true"
-63-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:84-107
-64            android:icon="@mipmap/vow_icon_green_teal"
-64-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:108-150
-65            android:label="@string/app_name"
-65-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:238-270
-66            android:roundIcon="@mipmap/vow_icon_green_teal"
-66-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:151-198
-67            android:targetActivity="com.vow.app.MainActivity" >
-67-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:26:199-237
-68            <intent-filter>
-68-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-69                <action android:name="android.intent.action.MAIN" />
-69-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-69-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
+12-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:51:5-77
+12-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:51:22-74
+13    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+13-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:52:5-79
+13-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:52:22-76
+14    <uses-permission android:name="android.permission.READ_CALENDAR" />
+14-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:53:5-72
+14-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:53:22-69
+15    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+15-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:54:5-73
+15-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:54:22-70
+16
+17    <queries>
+17-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-11:15
+18        <intent>
+18-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:9-10:18
+19            <action android:name="android.support.customtabs.action.CustomTabsService" />
+19-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:13-90
+19-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:21-87
+20        </intent>
+21        <intent>
+21-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:13:9-15:18
+22            <action android:name="com.android.vending.billing.InAppBillingService.BIND" />
+22-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:14:13-91
+22-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:14:21-88
+23        </intent>
+24        <intent>
+24-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:16:9-18:18
+25            <action android:name="com.google.android.apps.play.billingtestcompanion.BillingOverrideService.BIND" />
+25-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:17:13-116
+25-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:17:21-113
+26        </intent>
+27    </queries>
+28
+29    <uses-permission android:name="android.permission.VIBRATE" />
+29-->[:capacitor-haptics] C:\Users\joshu\Vow\node_modules\@capacitor\haptics\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-66
+29-->[:capacitor-haptics] C:\Users\joshu\Vow\node_modules\@capacitor\haptics\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:22-63
+30    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+30-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:5-81
+30-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:7:22-78
+31    <uses-permission android:name="android.permission.WAKE_LOCK" />
+31-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:5-68
+31-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:22-65
+32    <uses-permission android:name="com.android.vending.BILLING" />
+32-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:10:5-67
+32-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:10:22-64
+33    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /> <!-- Required by older versions of Google Play services to create IID tokens -->
+33-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:22:5-79
+33-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:22:22-76
+34    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+34-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:26:5-82
+34-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:26:22-79
+35
+36    <permission
+36-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:22:5-24:47
+37        android:name="com.vow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+37-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:23:9-81
+38        android:protectionLevel="signature" />
+38-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:24:9-44
+39
+40    <uses-permission android:name="com.vow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+40-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:26:5-97
+40-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:26:22-94
+41
+42    <application
+42-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:3:5-49:19
+43        android:allowBackup="false"
+43-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:4:9-36
+44        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+44-->[androidx.core:core:1.17.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\11094a199bb7945826b161d8a9c17beb\transformed\core-1.17.0\AndroidManifest.xml:28:18-86
+45        android:debuggable="true"
+46        android:extractNativeLibs="false"
+47        android:icon="@mipmap/ic_launcher"
+47-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:5:9-43
+48        android:label="@string/app_name"
+48-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:6:9-41
+49        android:roundIcon="@mipmap/ic_launcher_round"
+49-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:7:9-54
+50        android:supportsRtl="true"
+50-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:8:9-35
+51        android:testOnly="true"
+52        android:theme="@style/AppTheme" >
+52-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:9:9-40
+53        <activity
+53-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:10:9-33:20
+54            android:name="com.vow.app.MainActivity"
+54-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:12:13-41
+55            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+55-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:11:13-148
+56            android:exported="true"
+56-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:16:13-36
+57            android:label="@string/title_activity_main"
+57-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:13:13-56
+58            android:launchMode="singleTask"
+58-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:15:13-44
+59            android:theme="@style/AppTheme.NoActionBarLaunch" >
+59-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:14:13-62
+60            <intent-filter>
+60-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:17:13-20:29
+61                <action android:name="android.intent.action.MAIN" />
+61-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:18:17-69
+61-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:18:25-66
+62
+63                <category android:name="android.intent.category.LAUNCHER" />
+63-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:19:17-77
+63-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:19:27-74
+64            </intent-filter>
+65            <intent-filter>
+65-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:21:13-26:29
+66                <action android:name="android.intent.action.VIEW" />
+66-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:22:17-69
+66-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:22:25-66
+67
+68                <category android:name="android.intent.category.DEFAULT" />
+68-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:23:17-76
+68-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:23:27-73
+69                <category android:name="android.intent.category.BROWSABLE" />
+69-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:24:17-78
+69-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:24:27-75
 70
-71                <category android:name="android.intent.category.LAUNCHER" />
-71-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-71-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-72            </intent-filter>
-73        </activity-alias>
-74        <activity-alias
-74-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:9-434
-75            android:name="com.vow.app.goldpurpleIconAlias"
-75-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:25-60
-76            android:enabled="false"
-76-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:61-84
-77            android:exported="true"
-77-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:85-108
-78            android:icon="@mipmap/vow_icon_gold_purple"
-78-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:109-152
-79            android:label="@string/app_name"
-79-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:241-273
-80            android:roundIcon="@mipmap/vow_icon_gold_purple"
-80-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:153-201
-81            android:targetActivity="com.vow.app.MainActivity" >
-81-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:25:202-240
-82            <intent-filter>
-82-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-83                <action android:name="android.intent.action.MAIN" />
-83-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-83-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-84
-85                <category android:name="android.intent.category.LAUNCHER" />
-85-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-85-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-86            </intent-filter>
-87        </activity-alias>
-88        <activity-alias
-88-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:9-429
-89            android:name="com.vow.app.whiteblackIconAlias"
-89-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:25-60
-90            android:enabled="true"
-90-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:61-83
-91            android:exported="true"
-91-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:84-107
-92            android:icon="@mipmap/ic_vow_launcher"
-92-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:108-146
-93            android:label="@string/app_name"
-93-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:236-268
-94            android:roundIcon="@mipmap/ic_vow_launcher_round"
-94-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:147-196
-95            android:targetActivity="com.vow.app.MainActivity" >
-95-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:24:197-235
-96            <intent-filter>
-96-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-97                <action android:name="android.intent.action.MAIN" />
-97-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-97-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-98
-99                <category android:name="android.intent.category.LAUNCHER" />
-99-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-99-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-100            </intent-filter>
-101        </activity-alias>
-102        <activity-alias
-102-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:9-425
-103            android:name="com.vow.app.blueredIconAlias"
-103-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:25-57
-104            android:enabled="false"
-104-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:58-81
-105            android:exported="true"
-105-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:82-105
-106            android:icon="@mipmap/vow_icon_blue_red"
-106-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:106-146
-107            android:label="@string/app_name"
-107-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:232-264
-108            android:roundIcon="@mipmap/vow_icon_blue_red"
-108-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:147-192
-109            android:targetActivity="com.vow.app.MainActivity" >
-109-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:23:193-231
-110            <intent-filter>
-110-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-111                <action android:name="android.intent.action.MAIN" />
-111-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-111-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-112
-113                <category android:name="android.intent.category.LAUNCHER" />
-113-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-113-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-114            </intent-filter>
-115        </activity-alias>
-116        <activity-alias
-116-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:9-434
-117            android:name="com.vow.app.tealorangeIconAlias"
-117-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:25-60
-118            android:enabled="false"
-118-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:61-84
-119            android:exported="true"
-119-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:85-108
-120            android:icon="@mipmap/vow_icon_teal_orange"
-120-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:109-152
-121            android:label="@string/app_name"
-121-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:241-273
-122            android:roundIcon="@mipmap/vow_icon_teal_orange"
-122-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:153-201
-123            android:targetActivity="com.vow.app.MainActivity" >
-123-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:22:202-240
-124            <intent-filter>
-124-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-125                <action android:name="android.intent.action.MAIN" />
-125-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-125-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-126
-127                <category android:name="android.intent.category.LAUNCHER" />
-127-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-127-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-128            </intent-filter>
-129        </activity-alias>
-130        <activity-alias
-130-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:9-431
-131            android:name="com.vow.app.blackblueIconAlias"
-131-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:25-59
-132            android:enabled="false"
-132-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:60-83
-133            android:exported="true"
-133-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:84-107
-134            android:icon="@mipmap/vow_icon_black_blue"
-134-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:108-150
-135            android:label="@string/app_name"
-135-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:238-270
-136            android:roundIcon="@mipmap/vow_icon_black_blue"
-136-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:151-198
-137            android:targetActivity="com.vow.app.MainActivity" >
-137-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:21:199-237
-138            <intent-filter>
-138-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-139                <action android:name="android.intent.action.MAIN" />
-139-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-139-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
+71                <data
+71-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:25:17-78
+72                    android:host="callback"
+72-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:25:52-75
+73                    android:scheme="com.vow.app" />
+73-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:25:23-51
+74            </intent-filter>
+75            <intent-filter>
+75-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:27:13-32:29
+76                <action android:name="android.intent.action.VIEW" />
+76-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:22:17-69
+76-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:22:25-66
+77
+78                <category android:name="android.intent.category.DEFAULT" />
+78-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:23:17-76
+78-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:23:27-73
+79                <category android:name="android.intent.category.BROWSABLE" />
+79-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:24:17-78
+79-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:24:27-75
+80
+81                <data
+81-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:25:17-78
+82                    android:host="calendar-callback"
+82-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:25:52-75
+83                    android:scheme="com.vow.app" />
+83-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:25:23-51
+84            </intent-filter>
+85        </activity>
+86
+87        <meta-data
+87-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:35:9-37:62
+88            android:name="com.google.firebase.messaging.default_notification_icon"
+88-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:36:13-83
+89            android:resource="@drawable/ic_vow_monochrome" />
+89-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:37:13-59
+90        <meta-data
+90-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:38:9-40:62
+91            android:name="com.google.firebase.messaging.default_notification_channel_id"
+91-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:39:13-89
+92            android:value="vow-reminders-sound-vibrate-v1" />
+92-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:40:13-59
+93
+94        <provider
+95            android:name="androidx.core.content.FileProvider"
+95-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:43:13-62
+96            android:authorities="com.vow.app.fileprovider"
+96-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:44:13-64
+97            android:exported="false"
+97-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:45:13-37
+98            android:grantUriPermissions="true" >
+98-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:46:13-47
+99            <meta-data
+99-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:47:13-112
+100                android:name="android.support.FILE_PROVIDER_PATHS"
+100-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:47:24-74
+101                android:resource="@xml/file_paths" />
+101-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:47:75-109
+102        </provider>
+103
+104        <activity
+104-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:9-18:75
+105            android:name="com.capacitorjs.plugins.browser.BrowserControllerActivity"
+105-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:13-85
+106            android:exported="false"
+106-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:16:13-37
+107            android:launchMode="singleTask"
+107-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:17:13-44
+108            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+108-->[:capacitor-browser] C:\Users\joshu\Vow\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:18:13-72
+109
+110        <receiver android:name="com.capacitorjs.plugins.localnotifications.TimedNotificationPublisher" />
+110-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:13:9-106
+110-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:13:19-103
+111        <receiver android:name="com.capacitorjs.plugins.localnotifications.NotificationDismissReceiver" />
+111-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:9-107
+111-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:19-104
+112        <receiver
+112-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:9-24:20
+113            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationRestoreReceiver"
+113-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:16:13-103
+114            android:directBootAware="true"
+114-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:17:13-43
+115            android:exported="false" >
+115-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:18:13-37
+116            <intent-filter>
+116-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:19:13-23:29
+117                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+117-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:20:17-86
+117-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:20:25-83
+118                <action android:name="android.intent.action.BOOT_COMPLETED" />
+118-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:21:17-79
+118-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:21:25-76
+119                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+119-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:22:17-82
+119-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:22:25-79
+120            </intent-filter>
+121        </receiver>
+122
+123        <provider
+123-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:26:9-34:20
+124            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationsAssetProvider"
+124-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:27:13-102
+125            android:authorities="com.vow.app.localnotifications.fileprovider"
+125-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:28:13-83
+126            android:exported="false"
+126-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:29:13-37
+127            android:grantUriPermissions="true" >
+127-->[:capacitor-local-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:30:13-47
+128            <meta-data
+128-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:47:13-112
+129                android:name="android.support.FILE_PROVIDER_PATHS"
+129-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:47:24-74
+130                android:resource="@xml/localnotifications_provider_paths" />
+130-->C:\Users\joshu\Vow\android\app\src\main\AndroidManifest.xml:47:75-109
+131        </provider>
+132
+133        <service
+133-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:8:9-14:19
+134            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+134-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:9:13-86
+135            android:exported="false" >
+135-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:10:13-37
+136            <intent-filter>
+136-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:11:13-13:29
+137                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+137-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:12:17-78
+137-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:12:25-75
+138            </intent-filter>
+139        </service>
 140
-141                <category android:name="android.intent.category.LAUNCHER" />
-141-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-141-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-142            </intent-filter>
-143        </activity-alias>
-144        <activity-alias
-144-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:9-428
-145            android:name="com.vow.app.pinktealIconAlias"
-145-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:25-58
-146            android:enabled="false"
-146-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:59-82
-147            android:exported="true"
-147-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:83-106
-148            android:icon="@mipmap/vow_icon_pink_teal"
-148-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:107-148
-149            android:label="@string/app_name"
-149-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:235-267
-150            android:roundIcon="@mipmap/vow_icon_pink_teal"
-150-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:149-195
-151            android:targetActivity="com.vow.app.MainActivity" >
-151-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:20:196-234
-152            <intent-filter>
-152-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-153                <action android:name="android.intent.action.MAIN" />
-153-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-153-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-154
-155                <category android:name="android.intent.category.LAUNCHER" />
-155-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-155-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-156            </intent-filter>
-157        </activity-alias>
-158        <activity-alias
-158-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:9-437
-159            android:name="com.vow.app.orangewhiteIconAlias"
-159-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:25-61
-160            android:enabled="false"
-160-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:62-85
-161            android:exported="true"
-161-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:86-109
-162            android:icon="@mipmap/vow_icon_orange_white"
-162-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:110-154
-163            android:label="@string/app_name"
-163-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:244-276
-164            android:roundIcon="@mipmap/vow_icon_orange_white"
-164-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:155-204
-165            android:targetActivity="com.vow.app.MainActivity" >
-165-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:19:205-243
-166            <intent-filter>
-166-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-167                <action android:name="android.intent.action.MAIN" />
-167-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-167-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-168
-169                <category android:name="android.intent.category.LAUNCHER" />
-169-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-169-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-170            </intent-filter>
-171        </activity-alias>
-172        <activity-alias
-172-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:9-434
-173            android:name="com.vow.app.purplegoldIconAlias"
-173-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:25-60
-174            android:enabled="false"
-174-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:61-84
-175            android:exported="true"
-175-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:85-108
-176            android:icon="@mipmap/vow_icon_purple_gold"
-176-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:109-152
-177            android:label="@string/app_name"
-177-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:241-273
-178            android:roundIcon="@mipmap/vow_icon_purple_gold"
-178-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:153-201
-179            android:targetActivity="com.vow.app.MainActivity" >
-179-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:18:202-240
-180            <intent-filter>
-180-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-181                <action android:name="android.intent.action.MAIN" />
-181-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-181-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-182
-183                <category android:name="android.intent.category.LAUNCHER" />
-183-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-183-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-184            </intent-filter>
-185        </activity-alias>
-186        <activity-alias
-186-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:9-428
-187            android:name="com.vow.app.blackredIconAlias"
-187-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:25-58
-188            android:enabled="false"
-188-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:59-82
-189            android:exported="true"
-189-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:83-106
-190            android:icon="@mipmap/vow_icon_black_red"
-190-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:107-148
-191            android:label="@string/app_name"
-191-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:235-267
-192            android:roundIcon="@mipmap/vow_icon_black_red"
-192-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:149-195
-193            android:targetActivity="com.vow.app.MainActivity" >
-193-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:17:196-234
-194            <intent-filter>
-194-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-195                <action android:name="android.intent.action.MAIN" />
-195-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-195-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-196
-197                <category android:name="android.intent.category.LAUNCHER" />
-197-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-197-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-198            </intent-filter>
-199        </activity-alias>
-200        <activity-alias
-200-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:9-437
-201            android:name="com.vow.app.greenpurpleIconAlias"
-201-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:25-61
-202            android:enabled="false"
-202-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:62-85
-203            android:exported="true"
-203-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:86-109
-204            android:icon="@mipmap/vow_icon_green_purple"
-204-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:110-154
-205            android:label="@string/app_name"
-205-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:244-276
-206            android:roundIcon="@mipmap/vow_icon_green_purple"
-206-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:155-204
-207            android:targetActivity="com.vow.app.MainActivity" >
-207-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:16:205-243
-208            <intent-filter>
-208-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-209                <action android:name="android.intent.action.MAIN" />
-209-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-209-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-210
-211                <category android:name="android.intent.category.LAUNCHER" />
-211-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-211-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-212            </intent-filter>
-213        </activity-alias>
-214        <activity-alias
-214-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:9-431
-215            android:name="com.vow.app.bluewhiteIconAlias"
-215-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:25-59
-216            android:enabled="false"
-216-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:60-83
-217            android:exported="true"
-217-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:84-107
-218            android:icon="@mipmap/vow_icon_blue_white"
-218-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:108-150
-219            android:label="@string/app_name"
-219-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:238-270
-220            android:roundIcon="@mipmap/vow_icon_blue_white"
-220-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:151-198
-221            android:targetActivity="com.vow.app.MainActivity" >
-221-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:15:199-237
-222            <intent-filter>
-222-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-223                <action android:name="android.intent.action.MAIN" />
-223-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-223-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-224
-225                <category android:name="android.intent.category.LAUNCHER" />
-225-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-225-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-226            </intent-filter>
-227        </activity-alias>
-228        <activity-alias
-228-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:9-434
-229            android:name="com.vow.app.pinkorangeIconAlias"
-229-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:25-60
-230            android:enabled="false"
-230-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:61-84
-231            android:exported="true"
-231-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:85-108
-232            android:icon="@mipmap/vow_icon_pink_orange"
-232-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:109-152
-233            android:label="@string/app_name"
-233-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:241-273
-234            android:roundIcon="@mipmap/vow_icon_pink_orange"
-234-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:153-201
-235            android:targetActivity="com.vow.app.MainActivity" >
-235-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:14:202-240
-236            <intent-filter>
-236-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-237                <action android:name="android.intent.action.MAIN" />
-237-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-237-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-238
-239                <category android:name="android.intent.category.LAUNCHER" />
-239-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-239-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-240            </intent-filter>
-241        </activity-alias>
-242        <activity-alias
-242-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:9-434
-243            android:name="com.vow.app.whitegreenIconAlias"
-243-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:25-60
-244            android:enabled="false"
-244-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:61-84
-245            android:exported="true"
-245-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:85-108
-246            android:icon="@mipmap/vow_icon_white_green"
-246-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:109-152
-247            android:label="@string/app_name"
-247-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:241-273
-248            android:roundIcon="@mipmap/vow_icon_white_green"
-248-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:153-201
-249            android:targetActivity="com.vow.app.MainActivity" >
-249-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:13:202-240
-250            <intent-filter>
-250-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-251                <action android:name="android.intent.action.MAIN" />
-251-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-251-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-252
-253                <category android:name="android.intent.category.LAUNCHER" />
-253-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-253-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-254            </intent-filter>
-255        </activity-alias>
-256        <activity-alias
-256-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:9-428
-257            android:name="com.vow.app.goldblueIconAlias"
-257-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:25-58
-258            android:enabled="false"
-258-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:59-82
-259            android:exported="true"
-259-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:83-106
-260            android:icon="@mipmap/vow_icon_gold_blue"
-260-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:107-148
-261            android:label="@string/app_name"
-261-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:235-267
-262            android:roundIcon="@mipmap/vow_icon_gold_blue"
-262-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:149-195
-263            android:targetActivity="com.vow.app.MainActivity" >
-263-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:12:196-234
-264            <intent-filter>
-264-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-265                <action android:name="android.intent.action.MAIN" />
-265-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-265-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
+141        <meta-data
+141-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:22:9-24:37
+142            android:name="com.google.android.play.billingclient.version"
+142-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:23:13-73
+143            android:value="9.1.0" />
+143-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:24:13-34
+144
+145        <activity
+145-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:26:9-30:75
+146            android:name="com.android.billingclient.api.ProxyBillingActivity"
+146-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:27:13-78
+147            android:configChanges="keyboard|keyboardHidden|screenLayout|screenSize|orientation"
+147-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:28:13-96
+148            android:exported="false"
+148-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:29:13-37
+149            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+149-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:30:13-72
+150        <activity
+150-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:31:9-35:75
+151            android:name="com.android.billingclient.api.ProxyBillingActivityV2"
+151-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:32:13-80
+152            android:configChanges="keyboard|keyboardHidden|screenLayout|screenSize|orientation"
+152-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:33:13-96
+153            android:exported="false"
+153-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:34:13-37
+154            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+154-->[com.android.billingclient:billing:9.1.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\7f068814b36ceb1503938b49217b4798\transformed\billing-9.1.0\AndroidManifest.xml:35:13-72
+155
+156        <receiver
+156-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:29:9-40:20
+157            android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver"
+157-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:30:13-78
+158            android:exported="true"
+158-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:31:13-36
+159            android:permission="com.google.android.c2dm.permission.SEND" >
+159-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:32:13-73
+160            <intent-filter>
+160-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:33:13-35:29
+161                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+161-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:34:17-81
+161-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:34:25-78
+162            </intent-filter>
+163
+164            <meta-data
+164-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:37:13-39:40
+165                android:name="com.google.android.gms.cloudmessaging.FINISHED_AFTER_HANDLED"
+165-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:38:17-92
+166                android:value="true" />
+166-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:39:17-37
+167        </receiver>
+168        <!--
+169             FirebaseMessagingService performs security checks at runtime,
+170             but set to not exported to explicitly avoid allowing another app to call it.
+171        -->
+172        <service
+172-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:46:9-53:19
+173            android:name="com.google.firebase.messaging.FirebaseMessagingService"
+173-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:47:13-82
+174            android:directBootAware="true"
+174-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:48:13-43
+175            android:exported="false" >
+175-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:49:13-37
+176            <intent-filter android:priority="-500" >
+176-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:11:13-13:29
+177                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+177-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:12:17-78
+177-->[:capacitor-push-notifications] C:\Users\joshu\Vow\node_modules\@capacitor\push-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:12:25-75
+178            </intent-filter>
+179        </service>
+180        <service
+180-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:54:9-63:19
+181            android:name="com.google.firebase.components.ComponentDiscoveryService"
+181-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:55:13-84
+182            android:directBootAware="true"
+182-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:32:13-43
+183            android:exported="false" >
+183-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:56:13-37
+184            <meta-data
+184-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:57:13-59:85
+185                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingKtxRegistrar"
+185-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:58:17-122
+186                android:value="com.google.firebase.components.ComponentRegistrar" />
+186-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:59:17-82
+187            <meta-data
+187-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:60:13-62:85
+188                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingRegistrar"
+188-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:61:17-119
+189                android:value="com.google.firebase.components.ComponentRegistrar" />
+189-->[com.google.firebase:firebase-messaging:25.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\fee7827030cf30b9c64fc7d59fae02bb\transformed\firebase-messaging-25.0.1\AndroidManifest.xml:62:17-82
+190            <meta-data
+190-->[com.google.firebase:firebase-installations:18.0.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\df907beae055c1d2434697ac5cd0594d\transformed\firebase-installations-18.0.0\AndroidManifest.xml:15:13-17:85
+191                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsKtxRegistrar"
+191-->[com.google.firebase:firebase-installations:18.0.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\df907beae055c1d2434697ac5cd0594d\transformed\firebase-installations-18.0.0\AndroidManifest.xml:16:17-130
+192                android:value="com.google.firebase.components.ComponentRegistrar" />
+192-->[com.google.firebase:firebase-installations:18.0.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\df907beae055c1d2434697ac5cd0594d\transformed\firebase-installations-18.0.0\AndroidManifest.xml:17:17-82
+193            <meta-data
+193-->[com.google.firebase:firebase-installations:18.0.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\df907beae055c1d2434697ac5cd0594d\transformed\firebase-installations-18.0.0\AndroidManifest.xml:18:13-20:85
+194                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsRegistrar"
+194-->[com.google.firebase:firebase-installations:18.0.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\df907beae055c1d2434697ac5cd0594d\transformed\firebase-installations-18.0.0\AndroidManifest.xml:19:17-127
+195                android:value="com.google.firebase.components.ComponentRegistrar" />
+195-->[com.google.firebase:firebase-installations:18.0.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\df907beae055c1d2434697ac5cd0594d\transformed\firebase-installations-18.0.0\AndroidManifest.xml:20:17-82
+196            <meta-data
+196-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:35:13-37:85
+197                android:name="com.google.firebase.components:com.google.firebase.FirebaseCommonKtxRegistrar"
+197-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:36:17-109
+198                android:value="com.google.firebase.components.ComponentRegistrar" />
+198-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:37:17-82
+199            <meta-data
+199-->[com.google.firebase:firebase-datatransport:18.2.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\37804962654ec3e9f031e2012e83e63f\transformed\firebase-datatransport-18.2.0\AndroidManifest.xml:25:13-27:85
+200                android:name="com.google.firebase.components:com.google.firebase.datatransport.TransportRegistrar"
+200-->[com.google.firebase:firebase-datatransport:18.2.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\37804962654ec3e9f031e2012e83e63f\transformed\firebase-datatransport-18.2.0\AndroidManifest.xml:26:17-115
+201                android:value="com.google.firebase.components.ComponentRegistrar" />
+201-->[com.google.firebase:firebase-datatransport:18.2.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\37804962654ec3e9f031e2012e83e63f\transformed\firebase-datatransport-18.2.0\AndroidManifest.xml:27:17-82
+202        </service>
+203
+204        <activity
+204-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\c1b0052ae712299163f2612d6db27779\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:9-173
+205            android:name="com.google.android.gms.common.api.GoogleApiActivity"
+205-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\c1b0052ae712299163f2612d6db27779\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:19-85
+206            android:exported="false"
+206-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\c1b0052ae712299163f2612d6db27779\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:146-170
+207            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+207-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\c1b0052ae712299163f2612d6db27779\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:86-145
+208
+209        <provider
+209-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:23:9-28:39
+210            android:name="com.google.firebase.provider.FirebaseInitProvider"
+210-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:24:13-77
+211            android:authorities="com.vow.app.firebaseinitprovider"
+211-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:25:13-72
+212            android:directBootAware="true"
+212-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:26:13-43
+213            android:exported="false"
+213-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:27:13-37
+214            android:initOrder="100" />
+214-->[com.google.firebase:firebase-common:22.0.1] C:\Users\joshu\.gradle\caches\8.14.3\transforms\cb546919c09df4bb1e2d2127157bcaa2\transformed\firebase-common-22.0.1\AndroidManifest.xml:28:13-36
+215        <provider
+215-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+216            android:name="androidx.startup.InitializationProvider"
+216-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+217            android:authorities="com.vow.app.androidx-startup"
+217-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+218            android:exported="false" >
+218-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+219            <meta-data
+219-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+220                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+220-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+221                android:value="androidx.startup" />
+221-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+222            <meta-data
+222-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\joshu\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:29:13-31:52
+223                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+223-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\joshu\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:30:17-78
+224                android:value="androidx.startup" />
+224-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\joshu\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:31:17-49
+225            <meta-data
+225-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
+226                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+226-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
+227                android:value="androidx.startup" />
+227-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
+228        </provider>
+229
+230        <meta-data
+230-->[com.google.android.gms:play-services-basement:18.9.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\2d58e25df94a3d638cead9f8942fb04d\transformed\play-services-basement-18.9.0\AndroidManifest.xml:21:9-23:69
+231            android:name="com.google.android.gms.version"
+231-->[com.google.android.gms:play-services-basement:18.9.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\2d58e25df94a3d638cead9f8942fb04d\transformed\play-services-basement-18.9.0\AndroidManifest.xml:22:13-58
+232            android:value="@integer/google_play_services_version" />
+232-->[com.google.android.gms:play-services-basement:18.9.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\2d58e25df94a3d638cead9f8942fb04d\transformed\play-services-basement-18.9.0\AndroidManifest.xml:23:13-66
+233
+234        <receiver
+234-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
+235            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+235-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
+236            android:directBootAware="false"
+236-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
+237            android:enabled="true"
+237-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
+238            android:exported="true"
+238-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
+239            android:permission="android.permission.DUMP" >
+239-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
+240            <intent-filter>
+240-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
+241                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+241-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
+241-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
+242            </intent-filter>
+243            <intent-filter>
+243-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
+244                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+244-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
+244-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
+245            </intent-filter>
+246            <intent-filter>
+246-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
+247                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+247-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
+247-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
+248            </intent-filter>
+249            <intent-filter>
+249-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
+250                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+250-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
+250-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
+251            </intent-filter>
+252        </receiver>
+253
+254        <service
+254-->[com.google.android.datatransport:transport-backend-cct:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\ea620a6b5afc7c5e432bbec109041d91\transformed\transport-backend-cct-3.1.9\AndroidManifest.xml:28:9-34:19
+255            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+255-->[com.google.android.datatransport:transport-backend-cct:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\ea620a6b5afc7c5e432bbec109041d91\transformed\transport-backend-cct-3.1.9\AndroidManifest.xml:29:13-103
+256            android:exported="false" >
+256-->[com.google.android.datatransport:transport-backend-cct:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\ea620a6b5afc7c5e432bbec109041d91\transformed\transport-backend-cct-3.1.9\AndroidManifest.xml:30:13-37
+257            <meta-data
+257-->[com.google.android.datatransport:transport-backend-cct:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\ea620a6b5afc7c5e432bbec109041d91\transformed\transport-backend-cct-3.1.9\AndroidManifest.xml:31:13-33:39
+258                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+258-->[com.google.android.datatransport:transport-backend-cct:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\ea620a6b5afc7c5e432bbec109041d91\transformed\transport-backend-cct-3.1.9\AndroidManifest.xml:32:17-94
+259                android:value="cct" />
+259-->[com.google.android.datatransport:transport-backend-cct:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\ea620a6b5afc7c5e432bbec109041d91\transformed\transport-backend-cct-3.1.9\AndroidManifest.xml:33:17-36
+260        </service>
+261        <service
+261-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:26:9-30:19
+262            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+262-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:27:13-117
+263            android:exported="false"
+263-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:28:13-37
+264            android:permission="android.permission.BIND_JOB_SERVICE" >
+264-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:29:13-69
+265        </service>
 266
-267                <category android:name="android.intent.category.LAUNCHER" />
-267-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-267-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-268            </intent-filter>
-269        </activity-alias>
-270        <activity-alias
-270-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:9-425
-271            android:name="com.vow.app.redblueIconAlias"
-271-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:25-57
-272            android:enabled="false"
-272-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:58-81
-273            android:exported="true"
-273-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:82-105
-274            android:icon="@mipmap/vow_icon_red_blue"
-274-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:106-146
-275            android:label="@string/app_name"
-275-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:232-264
-276            android:roundIcon="@mipmap/vow_icon_red_blue"
-276-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:147-192
-277            android:targetActivity="com.vow.app.MainActivity" >
-277-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:11:193-231
-278            <intent-filter>
-278-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-279                <action android:name="android.intent.action.MAIN" />
-279-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-279-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-280
-281                <category android:name="android.intent.category.LAUNCHER" />
-281-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-281-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-282            </intent-filter>
-283        </activity-alias>
-284        <activity-alias
-284-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:9-431
-285            android:name="com.vow.app.tealwhiteIconAlias"
-285-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:25-59
-286            android:enabled="false"
-286-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:60-83
-287            android:exported="true"
-287-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:84-107
-288            android:icon="@mipmap/vow_icon_teal_white"
-288-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:108-150
-289            android:label="@string/app_name"
-289-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:238-270
-290            android:roundIcon="@mipmap/vow_icon_teal_white"
-290-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:151-198
-291            android:targetActivity="com.vow.app.MainActivity" >
-291-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:10:199-237
-292            <intent-filter>
-292-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-293                <action android:name="android.intent.action.MAIN" />
-293-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-293-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-294
-295                <category android:name="android.intent.category.LAUNCHER" />
-295-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-295-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-296            </intent-filter>
-297        </activity-alias>
-298        <activity-alias
-298-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:9-431
-299            android:name="com.vow.app.blackpinkIconAlias"
-299-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:25-59
-300            android:enabled="false"
-300-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:60-83
-301            android:exported="true"
-301-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:84-107
-302            android:icon="@mipmap/vow_icon_black_pink"
-302-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:108-150
-303            android:label="@string/app_name"
-303-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:238-270
-304            android:roundIcon="@mipmap/vow_icon_black_pink"
-304-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:151-198
-305            android:targetActivity="com.vow.app.MainActivity" >
-305-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:9:199-237
-306            <intent-filter>
-306-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-307                <action android:name="android.intent.action.MAIN" />
-307-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-307-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-308
-309                <category android:name="android.intent.category.LAUNCHER" />
-309-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-309-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-310            </intent-filter>
-311        </activity-alias>
-312        <activity-alias
-312-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:9-434
-313            android:name="com.vow.app.orangeblueIconAlias"
-313-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:25-60
-314            android:enabled="false"
-314-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:61-84
-315            android:exported="true"
-315-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:85-108
-316            android:icon="@mipmap/vow_icon_orange_blue"
-316-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:109-152
-317            android:label="@string/app_name"
-317-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:241-273
-318            android:roundIcon="@mipmap/vow_icon_orange_blue"
-318-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:153-201
-319            android:targetActivity="com.vow.app.MainActivity" >
-319-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:8:202-240
-320            <intent-filter>
-320-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-321                <action android:name="android.intent.action.MAIN" />
-321-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-321-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-322
-323                <category android:name="android.intent.category.LAUNCHER" />
-323-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-323-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-324            </intent-filter>
-325        </activity-alias>
-326        <activity-alias
-326-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:9-437
-327            android:name="com.vow.app.purplegreenIconAlias"
-327-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:25-61
-328            android:enabled="false"
-328-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:62-85
-329            android:exported="true"
-329-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:86-109
-330            android:icon="@mipmap/vow_icon_purple_green"
-330-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:110-154
-331            android:label="@string/app_name"
-331-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:244-276
-332            android:roundIcon="@mipmap/vow_icon_purple_green"
-332-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:155-204
-333            android:targetActivity="com.vow.app.MainActivity" >
-333-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:205-243
-334            <intent-filter>
-334-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:277-420
-335                <action android:name="android.intent.action.MAIN" />
-335-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:292-344
-335-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:300-341
-336
-337                <category android:name="android.intent.category.LAUNCHER" />
-337-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:344-404
-337-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:7:354-401
-338            </intent-filter>
-339        </activity-alias>
-340
-341        <provider
-342            android:name="androidx.core.content.FileProvider"
-342-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:19-68
-343            android:authorities="com.vow.app.fileprovider"
-343-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:69-120
-344            android:exported="false"
-344-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:121-145
-345            android:grantUriPermissions="true" >
-345-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:146-180
-346            <meta-data
-346-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:181-280
-347                android:name="android.support.FILE_PROVIDER_PATHS"
-347-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:192-242
-348                android:resource="@xml/file_paths" />
-348-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:243-277
-349        </provider>
-350
-351        <activity
-351-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:9-18:75
-352            android:name="com.capacitorjs.plugins.browser.BrowserControllerActivity"
-352-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:13-85
-353            android:exported="false"
-353-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:16:13-37
-354            android:launchMode="singleTask"
-354-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:17:13-44
-355            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-355-->[:capacitor-browser] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+browser@8.0.4_@capacitor+core@8.5.2\node_modules\@capacitor\browser\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:18:13-72
-356
-357        <receiver android:name="com.capacitorjs.plugins.localnotifications.TimedNotificationPublisher" />
-357-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:13:9-106
-357-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:13:19-103
-358        <receiver android:name="com.capacitorjs.plugins.localnotifications.NotificationDismissReceiver" />
-358-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:9-107
-358-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:14:19-104
-359        <receiver
-359-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:15:9-24:20
-360            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationRestoreReceiver"
-360-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:16:13-103
-361            android:directBootAware="true"
-361-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:17:13-43
-362            android:exported="false" >
-362-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:18:13-37
-363            <intent-filter>
-363-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:19:13-23:29
-364                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-364-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:20:17-86
-364-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:20:25-83
-365                <action android:name="android.intent.action.BOOT_COMPLETED" />
-365-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:21:17-79
-365-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:21:25-76
-366                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-366-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:22:17-82
-366-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:22:25-79
-367            </intent-filter>
-368        </receiver>
-369
-370        <provider
-370-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:26:9-34:20
-371            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationsAssetProvider"
-371-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:27:13-102
-372            android:authorities="com.vow.app.localnotifications.fileprovider"
-372-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:28:13-83
-373            android:exported="false"
-373-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:29:13-37
-374            android:grantUriPermissions="true" >
-374-->[:capacitor-local-notifications] C:\Users\joshu\OneDrive\Documents\GitHub\Vow\node_modules\.pnpm\@capacitor+local-notifications@8.3.1_@capacitor+core@8.5.2\node_modules\@capacitor\local-notifications\android\build\intermediates\merged_manifest\debug\processDebugManifest\AndroidManifest.xml:30:13-47
-375            <meta-data
-375-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:181-280
-376                android:name="android.support.FILE_PROVIDER_PATHS"
-376-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:192-242
-377                android:resource="@xml/localnotifications_provider_paths" />
-377-->C:\Users\joshu\OneDrive\Documents\GitHub\Vow\android\app\src\main\AndroidManifest.xml:27:243-277
-378        </provider>
-379        <provider
-379-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
-380            android:name="androidx.startup.InitializationProvider"
-380-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
-381            android:authorities="com.vow.app.androidx-startup"
-381-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
-382            android:exported="false" >
-382-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
-383            <meta-data
-383-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
-384                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-384-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
-385                android:value="androidx.startup" />
-385-->[androidx.emoji2:emoji2:1.3.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\353d69426d62513a7e19e841051a3a44\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
-386            <meta-data
-386-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\joshu\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:29:13-31:52
-387                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-387-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\joshu\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:30:17-78
-388                android:value="androidx.startup" />
-388-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\joshu\.gradle\caches\8.14.3\transforms\14a3b51da1167f75215e7e32d2231e74\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:31:17-49
-389            <meta-data
-389-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
-390                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-390-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
-391                android:value="androidx.startup" />
-391-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
-392        </provider>
-393
-394        <receiver
-394-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
-395            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-395-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
-396            android:directBootAware="false"
-396-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
-397            android:enabled="true"
-397-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
-398            android:exported="true"
-398-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
-399            android:permission="android.permission.DUMP" >
-399-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
-400            <intent-filter>
-400-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
-401                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-401-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
-401-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
-402            </intent-filter>
-403            <intent-filter>
-403-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
-404                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-404-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
-404-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
-405            </intent-filter>
-406            <intent-filter>
-406-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
-407                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-407-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
-407-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
-408            </intent-filter>
-409            <intent-filter>
-409-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
-410                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-410-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
-410-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\joshu\.gradle\caches\8.14.3\transforms\f95ab50c54d3211c648684c462933e30\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
-411            </intent-filter>
-412        </receiver>
-413    </application>
-414
-415</manifest>
+267        <receiver
+267-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:32:9-34:40
+268            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+268-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:33:13-132
+269            android:exported="false" />
+269-->[com.google.android.datatransport:transport-runtime:3.1.9] C:\Users\joshu\.gradle\caches\8.14.3\transforms\1491c73c5d15eb22051217da9a2fb39c\transformed\transport-runtime-3.1.9\AndroidManifest.xml:34:13-37
+270    </application>
+271
+272</manifest>

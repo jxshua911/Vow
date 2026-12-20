@@ -3,12 +3,15 @@
 	"appName": "VOW",
 	"webDir": "dist",
 	"plugins": {
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_vow"
+		},
 		"SplashScreen": {
-			"launchShowDuration": 0,
+			"launchShowDuration": 1400,
 			"launchAutoHide": true,
-			"backgroundColor": "#F7F7F5",
 			"androidScaleType": "CENTER_INSIDE",
 			"showSpinner": false,
+			"launchFadeOutDuration": 180,
 			"splashFullScreen": true,
 			"splashImmersive": true
 		},
