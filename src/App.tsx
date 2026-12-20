@@ -31,11 +31,13 @@ import { LanguageContext } from '@/lib/i18n';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { ProductTour } from '@/components/ProductTour';
 import { VOW_BUILD_TIER } from '@/lib/buildTier';
+import { SplashScreen } from '@capacitor/splash-screen';
 
-const SPLASH_MIN_MS = 1400;
+const SPLASH_MIN_MS = 900;
+const SPLASH_FAILSAFE_MS = 8000;
 const SPLASH_FADE_OUT_MS = 420;
 
-function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><BrandLogo className="vow-splash-logo" /></div>; }
+function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><img className="vow-splash-logo" src={theme === 'dark' ? '/vow-splash-dark.png' : '/vow-splash.png'} alt="VOW" /></div>; }
 
 function AppContent() {
   const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
@@ -51,9 +53,11 @@ function AppContent() {
   const accountStateReady = useRef(false);
   const [viewHistory, setViewHistory] = useState<View[]>(['dashboard']);
   const viewHistoryRef = useRef<View[]>(['dashboard']);
-  const [splashMounted, setSplashMounted] = useState(true);
+  const [splashMounted, setSplashMounted] = useState(() => !Capacitor.isNativePlatform());
   const [splashFadingOut, setSplashFadingOut] = useState(false);
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
+  const [splashFailsafeElapsed, setSplashFailsafeElapsed] = useState(false);
+  const nativeSplashHidden = useRef(false);
   const view = viewHistory[viewHistory.length - 1];
 
   const navigate = useCallback((next: View) => {
@@ -90,10 +94,10 @@ function AppContent() {
     return () => { listener.then((handle) => handle.remove()); };
   }, [goBack]);
   useEffect(() => {
-    if (!splashMounted) return;
-    const timer = window.setTimeout(() => setSplashMinElapsed(true), SPLASH_MIN_MS);
-    return () => { window.clearTimeout(timer); };
-  }, [splashMounted]);
+    const minimumTimer = window.setTimeout(() => setSplashMinElapsed(true), SPLASH_MIN_MS);
+    const failsafeTimer = window.setTimeout(() => setSplashFailsafeElapsed(true), SPLASH_FAILSAFE_MS);
+    return () => { window.clearTimeout(minimumTimer); window.clearTimeout(failsafeTimer); };
+  }, []);
   useEffect(() => {
     const listener = (event: Event) => {
       const next = (event as CustomEvent<View>).detail;
@@ -402,6 +406,21 @@ function AppContent() {
     return () => { listener.then((handle) => handle.remove()); };
   }, [session, termsAccepted]);
 
+  async function handleLanguageChange(nextLanguage: string) {
+    if (!session) throw new Error('Sign in to change your language preference.');
+    // Only English is advertised until all app surfaces have complete translations.
+    if (nextLanguage !== 'en') throw new Error('That language is not fully supported yet.');
+    const language = 'en';
+    const { error } = await supabase.from('user_settings').upsert({
+      user_id: session.user.id,
+      preferred_language: language,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+    if (error) throw error;
+    try { localStorage.setItem('vow:language', language); } catch { /* best-effort preference cache */ }
+    setSettings((current) => current ? { ...current, preferred_language: language } : current);
+  }
+
   async function handleOnboardingComplete() {
     if (!session) return;
     setSettingsLoading(true);
@@ -417,14 +436,29 @@ function AppContent() {
     setSettingsLoading(false);
   }
 
-  const appLanguage = settings?.preferred_language || localStorage.getItem('vow:language') || 'en';
+  const appLanguage = 'en';
   useEffect(() => {
     document.documentElement.lang = appLanguage;
-    document.documentElement.dir = appLanguage === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.dir = 'ltr';
   }, [appLanguage]);
 
   const contentReady = !loading && !settingsLoading && !termsLoading;
-  useEffect(() => { if (splashMounted && splashMinElapsed && contentReady && !splashFadingOut) { setSplashFadingOut(true); const timer = window.setTimeout(() => setSplashMounted(false), SPLASH_FADE_OUT_MS); return () => window.clearTimeout(timer); } }, [splashMounted, splashMinElapsed, contentReady, splashFadingOut]);
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      if (!splashMinElapsed || (!contentReady && !splashFailsafeElapsed) || nativeSplashHidden.current) return;
+      nativeSplashHidden.current = true;
+      void SplashScreen.hide().catch((error) => {
+        nativeSplashHidden.current = false;
+        console.warn('[VOW] Native splash could not be dismissed:', error);
+      });
+      return;
+    }
+    if (splashMounted && splashMinElapsed && contentReady && !splashFadingOut) {
+      setSplashFadingOut(true);
+      const timer = window.setTimeout(() => setSplashMounted(false), SPLASH_FADE_OUT_MS);
+      return () => window.clearTimeout(timer);
+    }
+  }, [splashMounted, splashMinElapsed, splashFailsafeElapsed, contentReady, splashFadingOut]);
 
   let content: React.ReactNode;
   if (loading) content = <AppLoading />;
@@ -479,7 +513,7 @@ function AppContent() {
           {view === 'calendar' && <><NativeCalendarSync /><CalendarPage /></>}
           {view === 'goals' && <GoalsJournalWorkspace><GoalHistoryActions /></GoalsJournalWorkspace>}
           {view === 'review' && <><ReviewEntitlementBanner /><ReviewPage /></>}
-          {view === 'profile' && <ProfilePage onLegal={() => void openLegalWebsite()} />}
+          {view === 'profile' && <ProfilePage onLegal={() => void openLegalWebsite()} preferredLanguage={settings?.preferred_language || 'en'} onLanguageChange={handleLanguageChange} />}
           {view === 'upgrade' && <UpgradePage />}
         </AppShell>
       )}

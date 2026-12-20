@@ -31,16 +31,24 @@ const bitmap = (tint = '') => `${header}<layer-list xmlns:android="http://schema
 export function androidBrandResources() {
   const resources = new Map();
   // Android controls the drawable bounds; fixed inner sizes cause clipping.
-  // Both modes use black on the existing white native background.
+  // The same resource name resolves to light artwork by day and the inverted artwork in drawable-night-nodpi.
   for (const directory of ['drawable', 'drawable-night']) {
     resources.set(`${directory}/vow_splash_logo_source.xml`, bitmap());
     resources.set(`${directory}/ic_vow_splash.xml`, bitmap());
     resources.set(`${directory}/splash.xml`, `${header}<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/vow_icon_background" />
+    <item android:drawable="@color/vow_splash_background" />
     <item android:drawable="@drawable/vow_splash_logo_source" />
 </layer-list>
 `);
   }
+  resources.set('values/vow_splash_colors.xml', `${header}<resources>
+    <color name="vow_splash_background">#FFFFFF</color>
+</resources>
+`);
+  resources.set('values-night/vow_splash_colors.xml', `${header}<resources>
+    <color name="vow_splash_background">#101010</color>
+</resources>
+`);
   resources.set('drawable/vow_splash_logo.xml', bitmap());
   return resources;
 }

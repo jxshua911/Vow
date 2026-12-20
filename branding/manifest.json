@@ -15,6 +15,8 @@
     "public/vow-splash.png": "4819b80b2e7d4f4086b4cfac2e6abef9dda7200af173587a3e5b935e0dc863c0",
     "public/vow-logo.svg": "2ce440782dffdf9f4161cdca616f3b8df5b50cbc193be4704a103abc3982728e",
     "android/app/src/main/res/drawable-nodpi/vow_splash_artwork.png": "fb2132d99adfb7ec8b20f92583a1a9c9349b4c4c4ad51e50890d5d5b269294dd",
-    "public/vow-social.png": "15345937ae465ba89e54e23d19ce070c5dac824572d5b2e823cdd625a3fece8c"
+    "public/vow-social.png": "15345937ae465ba89e54e23d19ce070c5dac824572d5b2e823cdd625a3fece8c",
+    "public/vow-splash-dark.png": "80f79f5145a81ced6ebc12ffc84ff797b3eb1738fef5bfbc2199165d167133c8",
+    "android/app/src/main/res/drawable-night-nodpi/vow_splash_artwork.png": "b0575e58e5f967ae65fe685baee2f86c444216bf2907c9ddeeef8f97ea5fa44e"
   }
 }

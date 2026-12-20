@@ -7,6 +7,7 @@ import { useTheme } from '@/lib/theme';
 import { userFacingError } from '@/lib/userFacingError';
 import { getEntitlementSnapshot, type EntitlementSnapshot } from '@/lib/entitlements';
 import { PageHeader } from './AppShell';
+import { VOW_LANGUAGES } from '@/lib/i18n';
 import {
   cancelAllVowNotifications,
   clearCloudPushRegistration,
@@ -18,10 +19,13 @@ import {
   setNotificationPreferences,
 } from '@/lib/notifications';
 
-export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
+export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChange }: { onLegal?: () => void; preferredLanguage?: string; onLanguageChange: (language: string) => Promise<void> }) {
   const { session, displayName, updateDisplayName } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [name, setName] = useState(displayName);
+  const [language, setLanguage] = useState('en');
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const [languageMessage, setLanguageMessage] = useState('');
   const [editingName, setEditingName] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [nameMessage, setNameMessage] = useState('');
@@ -40,6 +44,20 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
   const [signOutError, setSignOutError] = useState('');
 
   useEffect(() => { setName(displayName); }, [displayName]);
+
+  async function handleSaveLanguage() {
+    setSavingLanguage(true);
+    setLanguageMessage('');
+    try {
+      await onLanguageChange(language);
+      setLanguageMessage('Language preference saved.');
+    } catch (error) {
+      console.error('[VOW] Language preference could not be saved:', error);
+      setLanguageMessage('Could not save your language preference. Please try again.');
+    } finally {
+      setSavingLanguage(false);
+    }
+  }
 
   const refreshNotificationState = useCallback(async () => {
     const preferences = getNotificationPreferences();
@@ -237,6 +255,21 @@ export function ProfilePage({ onLegal }: { onLegal?: () => void }) {
         <div className="py-6">
           <h2 className="vow-label mb-2">Personalization</h2>
           <div className="divide-y divide-vow-border">
+            <div className="py-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-vow-ink">Language</p>
+                  <p className="text-xs text-vow-muted mt-1">English is the only fully supported app language right now. More languages will appear when every part of VOW is translated.</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <select aria-label="App language" value={language} onChange={(event) => setLanguage(event.target.value)} className="vow-input min-w-28 max-w-36">
+                    {VOW_LANGUAGES.filter((item) => item.code === 'en').map((item) => <option key={item.code} value={item.code}>{item.nativeName}</option>)}
+                  </select>
+                  <button type="button" onClick={() => void handleSaveLanguage()} disabled={savingLanguage || (preferredLanguage === language && languageMessage === 'Language preference saved.')} className="text-xs text-vow-ink underline underline-offset-4 disabled:opacity-50">{savingLanguage ? 'Saving…' : 'Save'}</button>
+                </div>
+              </div>
+              {languageMessage && <p role="status" className="mt-2 text-xs text-vow-muted">{languageMessage}</p>}
+            </div>
             <div className="py-5">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">

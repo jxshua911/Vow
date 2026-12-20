@@ -1128,16 +1128,9 @@ Deno.serve(async (req) => {
         : "chat";
     const g = p?.goal || {};
     const domain = g?.domain && typeof g.domain === "object" ? g.domain : {};
-    const { data: userSettings } = await client(req)
-      .from("user_settings")
-      .select("preferred_language")
-      .eq("user_id", uid)
-      .maybeSingle();
-    const preferredLanguage =
-      typeof userSettings?.preferred_language === "string" &&
-      userSettings.preferred_language.trim()
-        ? userSettings.preferred_language.trim().slice(0, 16)
-        : "en";
+    // Only English is fully translated across the app at this release stage.
+    // Do not generate a non-English plan while the surrounding UI remains English.
+    const preferredLanguage = "en";
     const rawTitle = typeof g?.title === "string" ? g.title.trim() : typeof g?.outcome === "string" ? g.outcome.trim() : "";
     const rawWhy = typeof g?.why_it_matters === "string" ? g.why_it_matters.trim() : "";
     const rawMessage = typeof p?.message === "string" ? p.message : "";
