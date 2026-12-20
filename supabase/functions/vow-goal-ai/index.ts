@@ -1117,11 +1117,11 @@ Deno.serve(async (req) => {
     if (!p || typeof p !== "object")
       return json({ error: "Invalid request body." }, 400);
     const requestedMode = p?.mode;
-    mode = ["goal-clarify", "goal-plan", "chat"].includes(requestedMode)
+    mode = ["goal-clarify", "goal-plan", "goal-replan", "chat"].includes(requestedMode)
       ? requestedMode
       : "chat";
     const kind =
-      mode === "goal-plan"
+      mode === "goal-plan" || mode === "goal-replan"
         ? "plan"
         : mode === "goal-clarify"
         ? "clarify"
@@ -1142,6 +1142,8 @@ Deno.serve(async (req) => {
         { error: "A goal description is required for planning." },
         400
       );
+    if (mode === "goal-replan" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str(p?.goal_id, 64)))
+      return json({ error: "Choose a valid goal before replanning." }, 400);
     if (!message0 && !str(g?.title || g?.outcome, 300))
       return json(
         { error: "Please include what you would like help with." },
@@ -1163,7 +1165,9 @@ Deno.serve(async (req) => {
         429,
         { "Retry-After": String(wait) }
       );
-    const adaptive = mode === "chat" && /missed|rebuild|changed|realistic|adapt|schedule/i.test(message0);
+    // Only an explicit, confirmed goal-replan request consumes the adaptive
+    // replan entitlement. Ordinary coaching questions remain planning actions.
+    const adaptive = mode === "goal-replan";
     const feature = mode === "goal-clarify"
       ? null
       : adaptive
@@ -1199,6 +1203,127 @@ Deno.serve(async (req) => {
       );
     entitlementReservationId =
       typeof entitlement.reservation_id === "string" ? entitlement.reservation_id : null;
+
+    if (mode === "goal-replan") {
+      const goalId = str(p?.goal_id, 64);
+      const { data: currentGoal, error: goalError } = await db()
+        .from("goals")
+        .select("id,user_id,title,outcome,why_it_matters,status,plan_json,plan_version,start_date,deadline,weekly_commitment_target")
+        .eq("id", goalId)
+        .eq("user_id", uid)
+        .maybeSingle();
+      if (goalError || !currentGoal || !["active", "locked"].includes(currentGoal.status)) {
+        throw new Error("GOAL_NOT_FOUND_OR_NOT_ACTIVE");
+      }
+
+      const { data: currentSessions, error: sessionsError } = await db()
+        .from("sessions")
+        .select("id,title,notes,status,scheduled_at,day_of_week,duration_minutes")
+        .eq("goal_id", goalId)
+        .eq("user_id", uid)
+        .order("scheduled_at", { ascending: true });
+      if (sessionsError) throw new Error("REPLAN_SESSIONS_UNAVAILABLE");
+      const sessionRows = Array.isArray(currentSessions) ? currentSessions : [];
+      const remainingSessions = sessionRows.filter((item: any) => item.status === "scheduled" || item.status === "moved");
+      const completedSessions = sessionRows.filter((item: any) => item.status === "completed");
+      const skippedSessions = sessionRows.filter((item: any) => item.status === "skipped");
+      if (!remainingSessions.length) throw new Error("NO_REMAINING_SESSIONS");
+      if (remainingSessions.length > 100) throw new Error("TOO_MANY_REMAINING_SESSIONS");
+
+      const savedPlan = currentGoal.plan_json && typeof currentGoal.plan_json === "object"
+        ? currentGoal.plan_json
+        : {};
+      const replanResult = await ai(req, uid, requestId, [
+        {
+          role: "system",
+          content: `You are VOW's adaptive re-planning engine. Rebuild the strategy for the remaining sessions of an existing goal using the user's actual progress. Return ONLY JSON with exactly two top-level fields: summary (a concise, useful explanation) and session_updates (an array). Each session_updates item must contain session_id, title, and notes. Return exactly one update for every remaining session supplied, using the exact existing session_id. Do not add, omit, duplicate, or invent session IDs. Do not include completed or skipped sessions in session_updates. Completed and skipped sessions are immutable history and must remain untouched. Keep each remaining session's existing scheduled date, weekday, and duration unchanged; the user can reschedule timing separately. Rewrite only the remaining session content so it follows logically from completed work and accounts for skipped or missed work. Preserve the original goal ambition while making the next steps achievable. Avoid repeating completed work unless a short refresher is genuinely necessary. Each title must be 1-180 characters. Each notes field must be 1-5000 characters and use this readable line format: Task: [specific task]
+Purpose: [why it matters]
+Target: [observable finish condition]
+Step 1: [concrete action]
+Step 2: [concrete action], with further numbered steps when useful. Be domain-specific and measurable, not generic motivational coaching. Do not access or use private journal entries. Do not claim the plan has been applied; this response is the proposed content for the atomic save operation.`,
+        },
+        {
+          role: "user",
+          content: JSON.stringify({
+            request: message0 || "Rebuild the remaining sessions around my current progress.",
+            goal: {
+              title: str(currentGoal.title, 300),
+              outcome: str(currentGoal.outcome, 500),
+              why_it_matters: str(currentGoal.why_it_matters, 500),
+              start_date: str(currentGoal.start_date, 30),
+              deadline: str(currentGoal.deadline, 30),
+              weekly_commitment_target: currentGoal.weekly_commitment_target,
+              saved_plan: savedPlan,
+            },
+            completed_sessions: completedSessions.slice(-30).map((item: any) => ({
+              title: str(item.title, 180),
+              notes: str(item.notes, 1600),
+              scheduled_at: item.scheduled_at,
+              duration_minutes: item.duration_minutes,
+            })),
+            skipped_sessions: skippedSessions.slice(-20).map((item: any) => ({
+              title: str(item.title, 180),
+              notes: str(item.notes, 1000),
+              scheduled_at: item.scheduled_at,
+            })),
+            remaining_sessions: remainingSessions.map((item: any) => ({
+              session_id: item.id,
+              title: str(item.title, 180),
+              notes: str(item.notes, 1800),
+              scheduled_at: item.scheduled_at,
+              day_of_week: item.day_of_week,
+              duration_minutes: item.duration_minutes,
+              status: item.status,
+            })),
+          }),
+        },
+      ], "plan", false, usageLedger);
+
+      const summary = str(replanResult?.summary, 1200);
+      const rawUpdates = Array.isArray(replanResult?.session_updates) ? replanResult.session_updates : [];
+      const allowedIds = new Set(remainingSessions.map((item: any) => item.id));
+      const seenIds = new Set<string>();
+      const sessionUpdates = rawUpdates.map((item: any) => {
+        const sessionId = str(item?.session_id, 64);
+        const title = str(item?.title, 180);
+        const notes = str(item?.notes, 5000);
+        if (!allowedIds.has(sessionId) || seenIds.has(sessionId) || !title || !notes.startsWith("Task:")) {
+          throw new Error("INVALID_REPLAN_OUTPUT");
+        }
+        seenIds.add(sessionId);
+        return { session_id: sessionId, title, notes };
+      });
+      if (!summary || sessionUpdates.length !== remainingSessions.length || seenIds.size !== remainingSessions.length) {
+        throw new Error("INVALID_REPLAN_OUTPUT");
+      }
+
+      const { data: applyResult, error: applyError } = await db().rpc("vow_apply_goal_replan_internal", {
+        p_user_id: uid,
+        p_goal_id: goalId,
+        p_expected_plan_version: Number(currentGoal.plan_version || 0),
+        p_summary: summary,
+        p_session_updates: sessionUpdates,
+        p_reservation_id: entitlementReservationId,
+      });
+      if (applyError || !applyResult || typeof applyResult !== "object") {
+        console.error("[VOW AI] Atomic replan application failed:", applyError?.message || "Invalid RPC response");
+        throw new Error(applyError?.message === "PLAN_VERSION_CONFLICT" ? "PLAN_VERSION_CONFLICT" : "REPLAN_APPLY_FAILED");
+      }
+      entitlementFinalized = true;
+      entitlementReservationId = null;
+      await record(uid, requestId, "goal-plan", "success", Date.now() - startedAt);
+      return json({
+        replanned: true,
+        summary,
+        updated_sessions: Number(applyResult.updated_sessions || sessionUpdates.length),
+        plan_version: Number(applyResult.plan_version || Number(currentGoal.plan_version || 0) + 1),
+        completed_sessions_preserved: true,
+        skipped_sessions_preserved: true,
+        _vow_usage: usageLedger,
+        _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
+      });
+    }
+
     const w = weeks(g),
       ds = days(p?.available_days, g?.weekly_commitment_target || 3),
       answers = Array.isArray(p?.answers)
@@ -1630,10 +1755,11 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       entitlementReservationId = null;
     }
     const m = e instanceof Error ? e.message : String(e);
-    const telemetryMode =
-      mode === "goal-clarify" || mode === "goal-plan" || mode === "chat"
-        ? mode
-        : "chat";
+    const telemetryMode = mode === "goal-replan"
+      ? "goal-plan"
+      : mode === "goal-clarify" || mode === "goal-plan" || mode === "chat"
+      ? mode
+      : "chat";
     const blocked =
       m === "AI_CONCURRENCY_LIMIT" ||
       m === "AI_USER_DAILY_LIMIT" ||
@@ -1713,6 +1839,13 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         { error: "VOW AI could not build a plan right now. Please try again." },
         503
       );
+    }
+    if (mode === "goal-replan") {
+      if (m === "NO_REMAINING_SESSIONS") return json({ error: "There are no remaining sessions to replan." }, 409);
+      if (m === "GOAL_NOT_FOUND_OR_NOT_ACTIVE") return json({ error: "This goal is no longer active. Refresh your goals and try again." }, 404);
+      if (m === "PLAN_VERSION_CONFLICT") return json({ error: "This goal changed while VOW was replanning it. Refresh the goal and try again." }, 409);
+      if (m === "INVALID_REPLAN_OUTPUT") return json({ error: "VOW could not produce a complete, safe revision. Your existing plan was left unchanged. Please try again." }, 503);
+      return json({ error: "VOW could not safely apply the revised remaining plan. Your existing sessions were left unchanged. Please try again." }, 503);
     }
     if (
       m === "GROQ_API_KEY_MISSING" ||
