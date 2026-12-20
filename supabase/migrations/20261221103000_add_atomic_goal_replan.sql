@@ -1,8 +1,6 @@
 -- Apply a VOW adaptive replan atomically. Only remaining scheduled/moved
 -- sessions are editable; completed and skipped history is immutable.
 
-begin;
-
 create or replace function public.vow_apply_goal_replan_internal(
   p_user_id uuid,
   p_goal_id uuid,
@@ -14,7 +12,7 @@ create or replace function public.vow_apply_goal_replan_internal(
 returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $function$
 declare
   v_current_version integer;
@@ -28,7 +26,7 @@ begin
   if p_user_id is null or p_goal_id is null then
     raise exception 'USER_ID_AND_GOAL_REQUIRED' using errcode = '22023';
   end if;
-  if p_summary is null or length(pg_catalog.btrim(p_summary)) = 0 or length(p_summary) > 1200 then
+  if p_summary is null or pg_catalog.length(pg_catalog.btrim(p_summary)) = 0 or pg_catalog.length(p_summary) > 1200 then
     raise exception 'INVALID_REPLAN_SUMMARY' using errcode = '22023';
   end if;
   if p_session_updates is null or pg_catalog.jsonb_typeof(p_session_updates) <> 'array' then
@@ -89,9 +87,9 @@ begin
       as u(session_id uuid, title text, notes text)
     where u.session_id is null
        or u.title is null
-       or length(pg_catalog.btrim(u.title)) not between 1 and 180
+       or pg_catalog.length(pg_catalog.btrim(u.title)) not between 1 and 180
        or u.notes is null
-       or length(pg_catalog.btrim(u.notes)) not between 1 and 5000
+       or pg_catalog.length(pg_catalog.btrim(u.notes)) not between 1 and 5000
   ) then
     raise exception 'INVALID_REPLAN_SESSION_CONTENT' using errcode = '22023';
   end if;
@@ -121,6 +119,30 @@ begin
 
   v_next_version := v_current_version + 1;
 
+  -- Update the plan-item projection first, while the old session title still
+  -- provides a safe mapping for dated sessions to their plan-item projection.
+  update public.goal_plan_items item
+  set task = u.title,
+      purpose = coalesce((pg_catalog.regexp_match(u.notes, E'(?m)^Purpose: (.*)$'))[1], item.purpose),
+      target_metric = coalesce((pg_catalog.regexp_match(u.notes, E'(?m)^Target: (.*)$'))[1], item.target_metric),
+      plan_version = v_next_version,
+      updated_at = pg_catalog.now()
+  from public.sessions s
+  join pg_catalog.jsonb_to_recordset(p_session_updates)
+    as u(session_id uuid, title text, notes text)
+    on u.session_id = s.id
+  where s.goal_id = p_goal_id
+    and s.user_id = p_user_id
+    and s.status in ('scheduled', 'moved')
+    and s.scheduled_at is not null
+    and item.goal_id = p_goal_id
+    and item.user_id = p_user_id
+    and item.plan_version = greatest(v_current_version, 1)
+    and item.status in ('scheduled', 'moved')
+    and item.scheduled_at = s.scheduled_at
+    and item.day_of_week is not distinct from s.day_of_week
+    and item.task = s.title;
+
   update public.sessions s
   set title = u.title,
       notes = u.notes,
@@ -137,25 +159,6 @@ begin
     raise exception 'REPLAN_SESSION_UPDATE_INCOMPLETE' using errcode = '40001';
   end if;
 
-  -- Keep the queryable plan-item view aligned where a dated item maps to a
-  -- remaining session. Unscheduled sessions remain represented by sessions.
-  update public.goal_plan_items item
-  set task = s.title,
-      purpose = coalesce((pg_catalog.regexp_match(s.notes, E'(?m)^Purpose: (.*)$'))[1], item.purpose),
-      target_metric = coalesce((pg_catalog.regexp_match(s.notes, E'(?m)^Target: (.*)$'))[1], item.target_metric),
-      plan_version = v_next_version,
-      updated_at = pg_catalog.now()
-  from public.sessions s
-  where s.goal_id = p_goal_id
-    and s.user_id = p_user_id
-    and s.status in ('scheduled', 'moved')
-    and s.scheduled_at is not null
-    and item.goal_id = p_goal_id
-    and item.user_id = p_user_id
-    and item.plan_version = v_current_version
-    and item.status in ('scheduled', 'moved')
-    and item.scheduled_at = s.scheduled_at;
-
   insert into public.plan_adjustments (user_id, goal_id, reason, proposed_change, status, applied_at)
   values (p_user_id, p_goal_id, 'adaptive_replan', pg_catalog.btrim(p_summary), 'applied', pg_catalog.now());
 
@@ -167,7 +170,8 @@ begin
           'summary', pg_catalog.btrim(p_summary),
           'applied_at', pg_catalog.now(),
           'plan_version', v_next_version,
-          'updated_session_count', v_updated_count
+          'updated_session_count', v_updated_count,
+          'session_updates', p_session_updates
         )
       ),
       updated_at = pg_catalog.now()
@@ -187,7 +191,5 @@ revoke all on function public.vow_apply_goal_replan_internal(uuid, uuid, integer
   from public, anon, authenticated;
 grant execute on function public.vow_apply_goal_replan_internal(uuid, uuid, integer, text, jsonb, uuid)
   to service_role;
-
-commit;
 
 notify pgrst, 'reload schema';

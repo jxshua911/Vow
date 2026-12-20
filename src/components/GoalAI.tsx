@@ -133,7 +133,51 @@ export function GoalAI({ goal, onApplied }: { goal?: Goal | null; onApplied?: ()
         throw new Error('VOW did not confirm that the revised plan was saved. Your existing plan has been kept.');
       }
       const result = data as { summary?: string; updated_sessions?: number };
-      setAnswer(`${result.summary || 'Your remaining sessions have been revised.'}\n\nUpdated ${Number(result.updated_sessions || 0)} remaining sessions. Completed and skipped sessions were preserved.`);
+      let calendarWarning = '';
+      const { data: linkedSessions, error: linkedSessionsError } = await supabase
+        .from('sessions')
+        .select('id,title,notes,scheduled_at,duration_minutes,external_event_id,status')
+        .eq('goal_id', goal.id)
+        .eq('user_id', session.user.id)
+        .in('status', ['scheduled', 'moved'])
+        .not('external_event_id', 'is', null)
+        .order('scheduled_at', { ascending: true });
+      if (linkedSessionsError) {
+        calendarWarning = ' Your VOW plan was saved, but linked calendar events could not be checked. Refresh your calendar to verify them.';
+      } else {
+        for (const item of linkedSessions || []) {
+          if (!item.external_event_id || !item.scheduled_at) continue;
+          const lines = String(item.notes || '').split('\n');
+          const task = lines.find((line) => line.startsWith('Task: '))?.slice(6) || item.title;
+          const purpose = lines.find((line) => line.startsWith('Purpose: '))?.slice(9);
+          const target = lines.find((line) => line.startsWith('Target: '))?.slice(8);
+          const steps = lines.filter((line) => /^Step \d+: /.test(line)).map((line) => line.replace(/^Step \d+: /, ''));
+          const start = new Date(item.scheduled_at);
+          const end = new Date(start.getTime() + Math.max(5, item.duration_minutes || 60) * 60_000);
+          const description = [
+            `Goal: ${goal.title}`,
+            `Session: ${task}`,
+            purpose ? `Purpose: ${purpose}` : null,
+            target ? `Finish condition: ${target}` : null,
+            steps.length ? `\nWhat to do:\n${steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}` : null,
+          ].filter(Boolean).join('\n');
+          const { error: calendarError } = await supabase.functions.invoke('google-calendar-events', {
+            body: {
+              action: 'update',
+              eventId: item.external_event_id,
+              event: {
+                summary: `VOW · ${item.title}`,
+                description,
+                start: { dateTime: start.toISOString() },
+                end: { dateTime: end.toISOString() },
+              },
+            },
+          });
+          if (calendarError) calendarWarning = ' Your VOW plan was saved, but at least one Google Calendar event could not be refreshed. Reconnect or sync Google Calendar again.';
+        }
+      }
+      window.dispatchEvent(new Event('vow:refresh'));
+      setAnswer(`${result.summary || 'Your remaining sessions have been revised.'}\n\nUpdated ${Number(result.updated_sessions || 0)} remaining sessions. Completed and skipped sessions were preserved.${calendarWarning}`);
       setReplanConfirmation(false);
       onApplied?.();
     } catch (err) {
