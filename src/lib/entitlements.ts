@@ -37,6 +37,7 @@ export type EntitlementSnapshot = {
   active_goals: number;
   active_goal_limit: number | null;
   planning_used: number;
+  planning_reserved: number;
   planning_limit: number | null;
   momentum_reward_granted: boolean;
   momentum_reward_expires_at: string | null;

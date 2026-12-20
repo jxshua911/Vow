@@ -372,6 +372,11 @@ async function invokeGoalAI(body: Record<string, unknown>) {
       if (Number.isFinite(retryAfter) && retryAfter > 0) {
         throw new Error(`VOW AI is cooling down. Try again in ${Math.ceil(retryAfter)} seconds.`);
       }
+      if (payload?.entitlement && typeof payload.entitlement === 'object') {
+        const entitlementError = new Error(String(payload.error || 'VOW planning actions are unavailable.')) as Error & { entitlement?: EntitlementResult };
+        entitlementError.entitlement = payload.entitlement as EntitlementResult;
+        throw entitlementError;
+      }
       if (payload?.error) throw new Error(String(payload.error));
     }
   } catch (contextError) {
@@ -442,20 +447,28 @@ export function GoalPlanner({
   const [upgrade, setUpgrade] = useState<EntitlementResult | null>(null);
   const planningReservationRef = useRef<string | null>(null);
 
-  async function releasePlanningReservation(reservationId = planningReservationRef.current) {
-    if (!reservationId) return;
+  async function releasePlanningReservation(reservationId = planningReservationRef.current): Promise<boolean> {
+    if (!reservationId) return true;
     try {
-      await supabase.rpc('vow_release_goal_plan_reservation', { p_reservation_id: reservationId });
+      const { error: releaseError } = await supabase.rpc('vow_release_goal_plan_reservation', { p_reservation_id: reservationId });
+      if (releaseError) {
+        console.warn('[VOW] Unused planning reservation could not be released; it will expire automatically:', releaseError.message);
+        return false;
+      }
+      await refreshEntitlementSnapshot();
     } catch (releaseError) {
       console.warn('[VOW] Unused planning reservation could not be released; it will expire automatically:', releaseError);
+      return false;
     }
     if (planningReservationRef.current === reservationId) planningReservationRef.current = null;
+    return true;
   }
 
   useEffect(() => () => {
     const reservationId = planningReservationRef.current;
     if (reservationId) {
-      void supabase.rpc('vow_release_goal_plan_reservation', { p_reservation_id: reservationId });
+      void supabase.rpc('vow_release_goal_plan_reservation', { p_reservation_id: reservationId })
+        .then(() => refreshEntitlementSnapshot());
       planningReservationRef.current = null;
     }
   }, []);
@@ -728,12 +741,12 @@ export function GoalPlanner({
     const snapshot = await getEntitlementSnapshot();
     if (!snapshot || snapshot.plan === 'premium') return true;
     const limit = snapshot.planning_limit ?? FREE_PLANNING_ACTION_LIMIT;
-    if (snapshot.planning_used >= limit) {
+    if (snapshot.planning_used + (snapshot.planning_reserved ?? 0) >= limit) {
       setUpgrade({
         allowed: false,
         reason: 'usage_limit',
         feature: 'planning_action',
-        used: snapshot.planning_used,
+        used: snapshot.planning_used + (snapshot.planning_reserved ?? 0),
         limit,
       });
       return false;
@@ -863,7 +876,10 @@ export function GoalPlanner({
     setPlanning(true);
     setError('');
     try {
-      await releasePlanningReservation();
+      if (!(await releasePlanningReservation())) {
+        setError('VOW could not release the previous plan reservation. Please reconnect and try again shortly.');
+        return;
+      }
       setUpgrade(null);
       if (rawInput.trim().length > 300) {
         setError('Please keep your goal under 300 characters.');
@@ -981,7 +997,11 @@ export function GoalPlanner({
     } catch (err) {
       recordCooldown(err);
       await releasePlanningReservation();
-      setError(userFacingError(err, 'VOW could not build the plan. Please try again.'));
+      const entitlement = err && typeof err === 'object' && 'entitlement' in err
+        ? (err as { entitlement?: EntitlementResult }).entitlement
+        : null;
+      if (entitlement?.allowed === false) setUpgrade(entitlement);
+      else setError(userFacingError(err, 'VOW could not build the plan. Please try again.'));
     } finally {
       setPlanning(false);
     }

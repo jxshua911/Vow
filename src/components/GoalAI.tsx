@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { checkContentSafety } from '@/lib/contentSafety';
-import type { EntitlementResult } from '@/lib/entitlements';
+import { getEntitlementSnapshot, type EntitlementResult } from '@/lib/entitlements';
 import { UpgradePrompt } from './UpgradePrompt';
 import type { Goal, Session } from '@/types/database';
 
@@ -109,6 +109,11 @@ export function GoalAI({ goal, onApplied }: { goal?: Goal | null; onApplied?: ()
     setError('');
     setUpgrade(null);
     try {
+      const snapshot = await getEntitlementSnapshot();
+      if (snapshot && snapshot.plan !== 'premium' && snapshot.planning_used + (snapshot.planning_reserved ?? 0) >= (snapshot.planning_limit ?? 3)) {
+        setUpgrade({ allowed: false, reason: 'usage_limit', feature: 'planning_action', used: snapshot.planning_used + (snapshot.planning_reserved ?? 0), limit: snapshot.planning_limit ?? 3 });
+        return;
+      }
       const { data, error: invokeError } = await supabase.functions.invoke('vow-goal-ai', {
         body: {
           mode: 'goal-replan',
@@ -127,7 +132,18 @@ export function GoalAI({ goal, onApplied }: { goal?: Goal | null; onApplied?: ()
         setUpgrade(responseEntitlement);
         return;
       }
-      if (invokeError) throw new Error(typeof responseError?.error === 'string' ? responseError.error : 'VOW could not apply the revised plan.');
+      if (invokeError) {
+        const context = (invokeError as { context?: unknown }).context;
+        if (context instanceof Response) {
+          const payload = await context.clone().json().catch(() => null);
+          const entitlement = payload?.entitlement && typeof payload.entitlement === 'object'
+            ? payload.entitlement as EntitlementResult
+            : null;
+          if (entitlement?.allowed === false) { setUpgrade(entitlement); return; }
+          throw new Error(typeof payload?.error === 'string' ? payload.error : 'VOW could not apply the revised plan.');
+        }
+        throw new Error(typeof responseError?.error === 'string' ? responseError.error : 'VOW could not apply the revised plan.');
+      }
       if (responseError && typeof responseError.error === 'string') throw new Error(responseError.error);
       if (!data || typeof data !== 'object' || !('replanned' in data) || data.replanned !== true) {
         throw new Error('VOW did not confirm that the revised plan was saved. Your existing plan has been kept.');
