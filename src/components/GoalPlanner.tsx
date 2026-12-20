@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/supabase';
 import { addDays, toDateString } from '@/lib/dates';
@@ -440,6 +440,25 @@ export function GoalPlanner({
   const [expandedScheduleDay, setExpandedScheduleDay] = useState<string | null>(null);
   const [showAllPlanReferences, setShowAllPlanReferences] = useState(false);
   const [upgrade, setUpgrade] = useState<EntitlementResult | null>(null);
+  const planningReservationRef = useRef<string | null>(null);
+
+  async function releasePlanningReservation(reservationId = planningReservationRef.current) {
+    if (!reservationId) return;
+    try {
+      await supabase.rpc('vow_release_goal_plan_reservation', { p_reservation_id: reservationId });
+    } catch (releaseError) {
+      console.warn('[VOW] Unused planning reservation could not be released; it will expire automatically:', releaseError);
+    }
+    if (planningReservationRef.current === reservationId) planningReservationRef.current = null;
+  }
+
+  useEffect(() => () => {
+    const reservationId = planningReservationRef.current;
+    if (reservationId) {
+      void supabase.rpc('vow_release_goal_plan_reservation', { p_reservation_id: reservationId });
+      planningReservationRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     const handleHardwareBack = (event: Event) => {
@@ -703,15 +722,12 @@ export function GoalPlanner({
     return true;
   }
 
-  // Check the planning allowance before spending time on AI clarification or
-  // generation. The server remains authoritative when the plan is generated.
+  // Preflight the shared allowance before expensive plan generation. The
+  // server reservation and atomic save remain authoritative.
   async function checkPlanningEntitlement(): Promise<boolean> {
     const snapshot = await getEntitlementSnapshot();
     if (!snapshot || snapshot.plan === 'premium') return true;
-    const limit = Math.min(
-      snapshot.planning_limit ?? FREE_PLANNING_ACTION_LIMIT,
-      FREE_PLANNING_ACTION_LIMIT,
-    );
+    const limit = snapshot.planning_limit ?? FREE_PLANNING_ACTION_LIMIT;
     if (snapshot.planning_used >= limit) {
       setUpgrade({
         allowed: false,
@@ -768,7 +784,6 @@ export function GoalPlanner({
     setError('');
     setUpgrade(null);
     try {
-      if (!(await checkPlanningEntitlement())) return;
       const safety = await checkContentSafety(rawInput);
       if (safety.status !== 'safe') {
         setError(safety.message || 'VOW cannot plan that request.');
@@ -848,6 +863,7 @@ export function GoalPlanner({
     setPlanning(true);
     setError('');
     try {
+      await releasePlanningReservation();
       setUpgrade(null);
       if (rawInput.trim().length > 300) {
         setError('Please keep your goal under 300 characters.');
@@ -923,8 +939,13 @@ export function GoalPlanner({
           schedule_mode: scheduleMode,
           references,
         });
+      const receivedReservationId = typeof data?.entitlement_reservation_id === 'string'
+        ? data.entitlement_reservation_id
+        : null;
+      if (receivedReservationId) planningReservationRef.current = receivedReservationId;
       if (!data?.structured) throw new Error(data?.error || 'VOW AI could not build the plan.');
       if (data.structured?.clarification_needed) {
+        await releasePlanningReservation(receivedReservationId);
         const followUp = data.structured as Clarification;
         setClarification(followUp);
         setIsPlanFollowup(true);
@@ -959,6 +980,7 @@ export function GoalPlanner({
       }
     } catch (err) {
       recordCooldown(err);
+      await releasePlanningReservation();
       setError(userFacingError(err, 'VOW could not build the plan. Please try again.'));
     } finally {
       setPlanning(false);
@@ -1110,7 +1132,7 @@ export function GoalPlanner({
         steps: compatibilitySteps,
       };
 
-      const { data: lockedGoalId, error: lockError } = await supabase.rpc('lock_goal_plan', {
+      const { data: lockedGoalId, error: lockError } = await supabase.rpc('lock_goal_plan_and_commit', {
         p_goal_id: draftGoalId,
         p_goal: {
           title: rawInput.trim(),
@@ -1130,8 +1152,10 @@ export function GoalPlanner({
         p_milestones: milestoneRows,
         p_plan_items: planItemRows,
         p_sessions: sessionRows,
+        p_reservation_id: planningReservationRef.current,
       });
       if (lockError || !lockedGoalId) throw lockError || new Error('VOW could not lock the plan safely.');
+      planningReservationRef.current = null;
       await refreshEntitlementSnapshot();
 
       if (plan.references?.length) {

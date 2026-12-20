@@ -38,6 +38,8 @@ export type EntitlementSnapshot = {
   active_goal_limit: number | null;
   planning_used: number;
   planning_limit: number | null;
+  momentum_reward_granted: boolean;
+  momentum_reward_expires_at: string | null;
   adaptive_replans_used: number;
   adaptive_replans_limit: number | null;
   advanced_reviews_used: number;
@@ -110,7 +112,7 @@ export async function consumeEntitlement(feature: EntitlementFeature, metadata: 
 
 export function entitlementMessage(result: EntitlementResult): string {
   if (result.reason === 'active_goal_limit') return 'You already have an active goal. Premium unlocks unlimited active goals.';
-  if (result.feature === 'planning_action' || result.reason === 'usage_limit' && result.feature === 'planning_action') return `You have used your ${FREE_PLANNING_ACTION_LIMIT} free planning actions this month. Premium unlocks unlimited planning.`;
+  if (result.feature === 'planning_action' || result.reason === 'usage_limit' && result.feature === 'planning_action' || result.feature === 'adaptive_replan') return 'You have used all your planning actions for this month. Premium gives you more planning capacity.';
   if (result.feature === 'adaptive_replan' || result.reason === 'usage_limit' && result.feature === 'adaptive_replan') return 'You have used your free adaptive replan this month. Premium keeps VOW adapting your plan when life changes.';
   if (result.feature === 'advanced_review' || result.reason === 'usage_limit' && result.feature === 'advanced_review') return 'You have used your free weekly review this month. Premium unlocks ongoing weekly analysis.';
   if (result.reason === 'premium_required') return 'This is part of VOW.';

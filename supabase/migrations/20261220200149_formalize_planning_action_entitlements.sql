@@ -16,7 +16,7 @@ WHERE plan_generated_at IS NOT NULL
 CREATE TABLE IF NOT EXISTS public.vow_momentum_reward_grants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  goal_id uuid NOT NULL REFERENCES public.goals(id) ON DELETE CASCADE,
+  goal_id uuid REFERENCES public.goals(id) ON DELETE SET NULL,
   period_start date NOT NULL,
   granted_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
@@ -35,19 +35,43 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $function$
 BEGIN
-  IF NEW.status IN ('active', 'locked', 'paused')
-     AND NEW.plan_generated_at IS NOT NULL
-     AND NEW.original_start_date IS NULL THEN
-    NEW.original_start_date := COALESCE(NEW.start_date, NEW.plan_generated_at::date);
-    NEW.original_deadline := NEW.deadline;
-  END IF;
-
   IF TG_OP = 'INSERT' THEN
-    IF NEW.status = 'completed' THEN
-      NEW.completed_at := COALESCE(NEW.completed_at, pg_catalog.now());
+    IF NEW.status IN ('active', 'locked', 'paused') AND NEW.plan_generated_at IS NOT NULL THEN
+      NEW.original_start_date := COALESCE(NEW.start_date, NEW.plan_generated_at::date);
+      NEW.original_deadline := NEW.deadline;
+    ELSE
+      NEW.original_start_date := NULL;
+      NEW.original_deadline := NULL;
     END IF;
-  ELSIF NEW.status = 'completed' AND OLD.status IS DISTINCT FROM 'completed' THEN
-    NEW.completed_at := COALESCE(NEW.completed_at, pg_catalog.now());
+    IF NEW.status = 'completed' THEN
+      NEW.completed_at := pg_catalog.now();
+    END IF;
+  ELSE
+    -- Once a plan is activated, its original timeline is immutable even when
+    -- users later edit the live deadline or other goal dates.
+    IF OLD.original_start_date IS NOT NULL THEN
+      NEW.original_start_date := OLD.original_start_date;
+    ELSIF NEW.status IN ('active', 'locked', 'paused') AND NEW.plan_generated_at IS NOT NULL THEN
+      NEW.original_start_date := COALESCE(NEW.start_date, NEW.plan_generated_at::date);
+    ELSE
+      NEW.original_start_date := NULL;
+    END IF;
+
+    IF OLD.original_deadline IS NOT NULL THEN
+      NEW.original_deadline := OLD.original_deadline;
+    ELSIF NEW.status IN ('active', 'locked', 'paused') AND NEW.plan_generated_at IS NOT NULL THEN
+      NEW.original_deadline := NEW.deadline;
+    ELSE
+      NEW.original_deadline := NULL;
+    END IF;
+
+    IF OLD.completed_at IS NOT NULL THEN
+      NEW.completed_at := OLD.completed_at;
+    ELSIF NEW.status = 'completed' AND OLD.status IS DISTINCT FROM 'completed' THEN
+      NEW.completed_at := pg_catalog.now();
+    ELSE
+      NEW.completed_at := NULL;
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -109,7 +133,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.vow_award_momentum_reward() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS vow_award_momentum_reward ON public.goals;
 CREATE TRIGGER vow_award_momentum_reward
-AFTER INSERT OR UPDATE OF status ON public.goals
+AFTER UPDATE OF status ON public.goals
 FOR EACH ROW EXECUTE FUNCTION public.vow_award_momentum_reward();
 
 CREATE OR REPLACE FUNCTION public.vow_consume_entitlement(
@@ -568,10 +592,14 @@ BEGIN
     WHERE s.id IS NULL
   ) THEN RAISE EXCEPTION 'REPLAN_SESSION_NOT_EDITABLE' USING errcode = '22023'; END IF;
 
-  IF public.vow_is_premium(p_user_id) IS NOT TRUE AND p_reservation_id IS NULL THEN
-    RAISE EXCEPTION 'REPLAN_PLANNING_ACTION_REQUIRED' USING errcode = 'P0001';
-  END IF;
-  IF p_reservation_id IS NOT NULL THEN
+  IF public.vow_is_premium(p_user_id) THEN
+    IF p_reservation_id IS NOT NULL THEN
+      PERFORM public.vow_release_entitlement_reservation_internal(p_user_id, p_reservation_id);
+    END IF;
+  ELSE
+    IF p_reservation_id IS NULL THEN
+      RAISE EXCEPTION 'REPLAN_PLANNING_ACTION_REQUIRED' USING errcode = 'P0001';
+    END IF;
     SELECT feature, metadata->>'goal_id' INTO v_reservation_feature, v_reservation_goal
     FROM public.vow_entitlement_reservations
     WHERE id = p_reservation_id AND user_id = p_user_id;
