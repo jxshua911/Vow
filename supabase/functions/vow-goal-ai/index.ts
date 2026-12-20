@@ -1497,15 +1497,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         Math.max(1, Number(r.recommended_duration_weeks) || w)
       );
       r.rationale = str(r.rationale, 500);
-      if (usedFallback && entitlementReservationId) {
-        await releasePlanningEntitlement(uid, entitlementReservationId);
-        entitlementReservationId = null;
-      }
       await record(uid, requestId, "goal-clarify", "success", Date.now() - startedAt);
-      if (entitlementReservationId) {
-        await finalizePlanningEntitlement(uid, entitlementReservationId);
-        entitlementFinalized = true;
-      }
       return json({ structured: r, text: JSON.stringify(r), _vow_usage: usageLedger, _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt } });
     }
     if (mode === "goal-plan") {

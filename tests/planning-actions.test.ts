@@ -19,6 +19,7 @@ test('only successful goal-plan generation and explicit AI replanning reserve th
 test('the client commits a generated plan and its action in one database transaction', async () => {
   const planner = await read('../src/components/GoalPlanner.tsx');
   const migration = await read('../supabase/migrations/20261220200741_formalize_planning_action_entitlements.sql');
+  const hardening = await read('../supabase/migrations/20261220201058_secure_goal_plan_activation_and_single_use_reservations.sql');
   assert.match(planner, /entitlement_reservation_id/);
   assert.match(planner, /lock_goal_plan_and_commit/);
   assert.match(planner, /p_reservation_id: planningReservationRef\.current/);
@@ -26,6 +27,10 @@ test('the client commits a generated plan and its action in one database transac
   assert.match(migration, /private\.commit_goal_plan_entitlement/);
   assert.match(migration, /PLANNING_ACTION_RESERVATION_REQUIRED/);
   assert.match(migration, /SAVED_GOAL_PLAN_REQUIRED/);
+  assert.match(hardening, /VOW_GOAL_PLAN_SAVE_REQUIRED/);
+  assert.match(hardening, /current_setting\('vow\.goal_plan_save_id'/);
+  assert.match(hardening, /PLANNING_ACTION_RESERVATION_ALREADY_USED/);
+  assert.match(hardening, /REVOKE ALL ON FUNCTION private\.lock_goal_plan_secure[\s\S]*?authenticated/);
   assert.match(migration, /public\.vow_finalize_entitlement_reservation_internal/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.lock_goal_plan\([\s\S]*?lock_goal_plan_and_commit\([\s\S]*?NULL/);
 });
