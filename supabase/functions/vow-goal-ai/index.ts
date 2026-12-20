@@ -1290,8 +1290,9 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         if (!allowedIds.has(sessionId) || seenIds.has(sessionId) || !title || !notes.startsWith("Task:")) {
           throw new Error("INVALID_REPLAN_OUTPUT");
         }
+        const normalizedNotes = notes.replace(/^Task:.*$/m, `Task: ${title}`);
         seenIds.add(sessionId);
-        return { session_id: sessionId, title, notes };
+        return { session_id: sessionId, title, notes: normalizedNotes };
       });
       if (!summary || sessionUpdates.length !== remainingSessions.length || seenIds.size !== remainingSessions.length) {
         throw new Error("INVALID_REPLAN_OUTPUT");

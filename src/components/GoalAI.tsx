@@ -166,7 +166,7 @@ export function GoalAI({ goal, onApplied }: { goal?: Goal | null; onApplied?: ()
               action: 'update',
               eventId: item.external_event_id,
               event: {
-                summary: `VOW · ${item.title}`,
+                summary: `VOW · ${task}`,
                 description,
                 start: { dateTime: start.toISOString() },
                 end: { dateTime: end.toISOString() },
