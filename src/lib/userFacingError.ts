@@ -57,7 +57,7 @@ export function userFacingError(error: unknown, fallback = 'Something went wrong
   if (/invalid login credentials/i.test(raw)) return 'That email or password is incorrect.';
   if (/email.*not confirmed/i.test(raw)) return 'Please confirm your email address before signing in.';
   if (/user already registered/i.test(raw)) return 'An account with this email already exists. Try signing in instead.';
-  if (/not available on your current plan|usage_limit|quota_exceeded/i.test(raw)) return `You have used your ${3} free planning actions this month. Premium unlocks unlimited planning.`;
+  if (/not available on your current plan|usage_limit|quota_exceeded/i.test(raw)) return 'You have used all your free planning actions this month. Premium gives you more planning capacity.';
   if (/planning inputs are too long|goal description is required/i.test(raw)) return raw;
   return fallback;
 }
