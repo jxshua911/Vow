@@ -4,7 +4,7 @@ import test from 'node:test';
 
 test('adaptive replan is an explicit, confirmed operation with immutable progress', async () => {
   const edge = await readFile(new URL('../supabase/functions/vow-goal-ai/index.ts', import.meta.url), 'utf8');
-  const migration = await readFile(new URL('../supabase/migrations/20261221103000_add_atomic_goal_replan.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../supabase/migrations/20261220193423_add_atomic_goal_replan.sql', import.meta.url), 'utf8');
   const goalAi = await readFile(new URL('../src/components/GoalAI.tsx', import.meta.url), 'utf8');
 
   assert.match(edge, /"goal-replan"/);
