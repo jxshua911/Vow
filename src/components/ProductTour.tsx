@@ -17,20 +17,23 @@ const tourSteps = [
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="goal-detail"]',
+    target: '[data-vow-tour="personalised-plan"]',
+    fallbackTarget: '[data-vow-tour="goal-detail"]',
     title: 'Your personalised plan',
     body: 'Open a goal to see its practical steps, milestones and schedule, built around your goal and the time you can commit.',
     openFirstGoal: true,
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="sessions-progress"], [data-vow-tour="goal-detail"]',
+    target: '[data-vow-tour="sessions-progress"]',
+    fallbackTarget: '[data-vow-tour="goal-detail"]',
     title: 'Sessions and progress',
     body: 'Work through sessions, record completed commitments and see how your progress is developing.',
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="adapt-plan"], [data-vow-tour="goal-detail"]',
+    target: '[data-vow-tour="adapt-plan"]',
+    fallbackTarget: '[data-vow-tour="goal-detail"]',
     title: 'Adapt when life changes',
     body: 'Reschedule a session or ask the Planning Assistant to adjust the remaining plan. Completed work stays recorded; VOW should adapt around it.',
   },
@@ -84,7 +87,8 @@ export function ProductTour({ userId }: { userId: string }) {
       if ('openFirstGoal' in step && step.openFirstGoal) {
         window.dispatchEvent(new CustomEvent('vow:tour-open-first-goal'));
       }
-      const target = document.querySelector<HTMLElement>(step.target);
+      const target = document.querySelector<HTMLElement>(step.target)
+        || ('fallbackTarget' in step ? document.querySelector<HTMLElement>(step.fallbackTarget) : null);
       if (!target) {
         setSpotlight(null);
         if (attempts < 50) {
