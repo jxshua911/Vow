@@ -8,10 +8,6 @@ export function GoalsJournalWorkspace({ children }: { children?: ReactNode }) {
       <GoalsPage />
       {children}
       <section className="border-t border-vow-border pt-10">
-        <div className="mb-6">
-          <p className="vow-label mb-1">Journal</p>
-          <p className="text-xs text-vow-muted leading-relaxed">Reflect on the work. Your entries stay private unless you explicitly choose to share something.</p>
-        </div>
         <JournalPage embedded />
       </section>
     </div>
