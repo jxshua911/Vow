@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 1400,
       launchAutoHide: false,
-      androidScaleType: 'CENTER_INSIDE',
+      androidScaleType: 'CENTER_CROP',
       showSpinner: false,
       launchFadeOutDuration: 180,
       splashFullScreen: true,

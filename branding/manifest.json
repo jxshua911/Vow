@@ -1,22 +1,18 @@
 {
   "source": "branding/vow-logo-approved.png",
   "sourceSha256": "4819b80b2e7d4f4086b4cfac2e6abef9dda7200af173587a3e5b935e0dc863c0",
-  "approvedBy": "Founder supplied VOW Logo.png in this repair request, 2026-12-06",
-  "logoCrop": [
-    180,
-    504,
-    1147,
-    798
-  ],
-  "nativeCanvas": 1024,
-  "nativeArtworkHeight": 810,
+  "approvedBy": "Founder supplied separate light and dark full-screen VOW splash references, 2026-12-21",
   "files": {
     "public/vow-logo.png": "b5251c3221a057ae6ad26a506bf04f587b8c5a929616db4e31bd4bf240ff553e",
-    "public/vow-splash.png": "4819b80b2e7d4f4086b4cfac2e6abef9dda7200af173587a3e5b935e0dc863c0",
     "public/vow-logo.svg": "2ce440782dffdf9f4161cdca616f3b8df5b50cbc193be4704a103abc3982728e",
-    "android/app/src/main/res/drawable-nodpi/vow_splash_artwork.png": "fb2132d99adfb7ec8b20f92583a1a9c9349b4c4c4ad51e50890d5d5b269294dd",
+    "android/app/src/main/res/drawable-nodpi/vow_splash_artwork.png": "6490ac0a34ce4073306ff77d694fe4fd22b488d91f482bbe9a7663cf6f2ac149",
     "public/vow-social.png": "15345937ae465ba89e54e23d19ce070c5dac824572d5b2e823cdd625a3fece8c",
-    "public/vow-splash-dark.png": "80f79f5145a81ced6ebc12ffc84ff797b3eb1738fef5bfbc2199165d167133c8",
-    "android/app/src/main/res/drawable-night-nodpi/vow_splash_artwork.png": "b0575e58e5f967ae65fe685baee2f86c444216bf2907c9ddeeef8f97ea5fa44e"
+    "android/app/src/main/res/drawable-night-nodpi/vow_splash_artwork.png": "5e1fef94eddeb6423958f339508ccbd8910c3571f94ae1a67aaf7a36e093a472",
+    "assets/branding/vow-splash-dark-approved.webp": "5a5ec332ce69b8371de6d97bec1aea205e0f4de1a4188a6b96e37a1a2e39d15f",
+    "assets/branding/vow-splash-light-approved.webp": "66e134f018f198ae6b142d4adeab7b23b9e6b4039d628427080555584db80284",
+    "public/vow-splash-dark.webp": "5a5ec332ce69b8371de6d97bec1aea205e0f4de1a4188a6b96e37a1a2e39d15f",
+    "public/vow-splash-light.webp": "66e134f018f198ae6b142d4adeab7b23b9e6b4039d628427080555584db80284",
+    "android/app/src/main/res/drawable-nodpi/vow_splash_fullscreen.webp": "66e134f018f198ae6b142d4adeab7b23b9e6b4039d628427080555584db80284",
+    "android/app/src/main/res/drawable-night-nodpi/vow_splash_fullscreen.webp": "5a5ec332ce69b8371de6d97bec1aea205e0f4de1a4188a6b96e37a1a2e39d15f"
   }
 }

@@ -12,16 +12,15 @@ test('all shipped branding resources match the supplied artwork manifest', async
   const manifest = await verifyBrandAssets();
   assert.equal(manifest.source, 'branding/vow-logo-approved.png');
   assert.equal(manifest.sourceSha256, '4819b80b2e7d4f4086b4cfac2e6abef9dda7200af173587a3e5b935e0dc863c0');
-  assert.deepEqual(manifest.logoCrop, [180, 504, 1147, 798]);
   const logo = await readFile(new URL('public/vow-logo.png', root));
   assert.equal(logo.readUInt32BE(16), 967);
   assert.equal(logo.readUInt32BE(20), 294);
-  const splash = await readFile(new URL('public/vow-splash.png', root));
-  assert.equal(createHash('sha256').update(splash).digest('hex'), manifest.sourceSha256);
-  // The complete wordmark fits inside the Android system splash safe circle.
-  const width = 967 * manifest.nativeArtworkHeight / 1300;
-  const height = 294 * manifest.nativeArtworkHeight / 1300;
-  assert.ok(Math.hypot(width, height) < manifest.nativeCanvas * 2 / 3);
+  for (const mode of ['light', 'dark']) {
+    const splash = await readFile(new URL(`public/vow-splash-${mode}.webp`, root));
+    assert.equal(createHash('sha256').update(splash).digest('hex'), manifest.files[`public/vow-splash-${mode}.webp`]);
+    const source = await readFile(new URL(`assets/branding/vow-splash-${mode}-approved.webp`, root));
+    assert.deepEqual(splash, source);
+  }
 });
 
 test('native splash uses the matching light or dark artwork without stretching', async () => {
@@ -35,11 +34,12 @@ test('native splash uses the matching light or dark artwork without stretching',
   // A fixed inner width stays 288dp even when Android bounds are smaller;
   // that clips the mark. The system controls modern splash dimensions.
   assert.doesNotMatch(splash, /android:width|android:height/);
-  // The full padded source bitmap must inherit Android drawable bounds; a fixed inner size can clip on smaller splash surfaces.\n  assert.doesNotMatch(resources.get('drawable/splash.xml'), /android:width|android:height/);
+  // The full-screen image inherits the Android splash bounds without fixed inner dimensions.
+  assert.doesNotMatch(resources.get('drawable/splash.xml'), /android:width|android:height/);
   assert.equal(resources.get('drawable-night/vow_splash_logo_source.xml'), splash);
   assert.match(splash, /vow_splash_artwork/);
-  assert.match(resources.get('values/vow_splash_colors.xml'), /vow_splash_background.*#FFFFFF/s);
-  assert.match(resources.get('values-night/vow_splash_colors.xml'), /vow_splash_background.*#101010/s);
+  assert.match(resources.get('values/vow_splash_colors.xml'), /vow_splash_background.*#F7F7F5/s);
+  assert.match(resources.get('values-night/vow_splash_colors.xml'), /vow_splash_background.*#111111/s);
   const lightArtwork = await readFile(new URL('android/app/src/main/res/drawable-nodpi/vow_splash_artwork.png', root));
   const darkArtwork = await readFile(new URL('android/app/src/main/res/drawable-night-nodpi/vow_splash_artwork.png', root));
   assert.equal(lightArtwork.readUInt32BE(16), darkArtwork.readUInt32BE(16));
@@ -75,11 +75,13 @@ test('light and dark splash assets are selected explicitly and native launch has
   const theme = await readFile(new URL('../src/lib/theme.tsx', import.meta.url), 'utf8');
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
   const capacitor = await readFile(new URL('../capacitor.config.ts', import.meta.url), 'utf8');
-  assert.match(css, /\.vow-splash-overlay\[data-theme='dark'\] \{ background: #101010; \}/);
-  assert.match(css, /\.vow-theme-splash\[data-theme='dark'\] \{ background: #101010; \}/);
-  assert.match(theme, /theme === 'dark' \? '\/vow-splash-dark\.png' : '\/vow-splash\.png'/);
+  assert.match(css, /\.vow-splash-overlay\[data-theme='dark'\] \{ background: #111111; \}/);
+  assert.match(css, /\.vow-theme-splash\[data-theme='dark'\] \{ background: #111111; \}/);
+  assert.match(theme, /theme === 'dark' \? '\/vow-splash-dark\.webp' : '\/vow-splash-light\.webp'/);
   assert.match(app, /SplashScreen\.hide\(\)/);
   assert.match(app, /useState\(\(\) => !Capacitor\.isNativePlatform\(\)\)/);
   assert.match(capacitor, /launchAutoHide: false/);
+  assert.match(capacitor, /androidScaleType: 'CENTER_CROP'/);
+  assert.match(css, /\.vow-splash-logo \{[^}]*width: 100%; height: 100%;[^}]*object-fit: contain/s);
   assert.doesNotMatch(app, /SplashOverlay.*Capacitor\.isNativePlatform/);
 });

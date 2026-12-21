@@ -37,7 +37,7 @@ const SPLASH_MIN_MS = 900;
 const SPLASH_FAILSAFE_MS = 8000;
 const SPLASH_FADE_OUT_MS = 420;
 
-function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><img className="vow-splash-logo" src={theme === 'dark' ? '/vow-splash-dark.png' : '/vow-splash.png'} alt="VOW" /></div>; }
+function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } = useTheme(); return <div className={`vow-splash-overlay${fadingOut ? ' vow-splash-fading' : ''}`} data-theme={theme} aria-hidden={fadingOut}><img className="vow-splash-logo" src={theme === 'dark' ? '/vow-splash-dark.webp' : '/vow-splash-light.webp'} alt="VOW" /></div>; }
 
 function AppContent() {
   const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
