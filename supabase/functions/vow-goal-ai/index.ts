@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { assessGoalScope, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1337,6 +1337,11 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
             .filter((r: any) => /^https?:\/\//i.test(r.url))
         : [],
       message = message0;
+    const scopeAssessment = assessGoalScope(
+      str(g?.title || g?.outcome, 300),
+      w,
+      str(domain?.category, 80),
+    );
     const clean = answers.map((item: any) => String(item.answer ?? "").trim());
     const unknown = /^(i\s*(don['']?t|do not)\s*know|not sure|unsure|unknown|n\/a)$/i;
     const isUnanswered = (a: string) => !a || unknown.test(a);
@@ -1389,6 +1394,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       })),
       knowledge,
       research,
+      scope_assessment: scopeAssessment,
     };
     console.log("[VOW AI] Initial domain.category:", domain?.category);
     let fallbackCategory = domain?.category;
@@ -1438,6 +1444,12 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
             {
               role: "system",
               content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+            },
+            {
+              role: "system",
+              content: scopeAssessment
+                ? `A deterministic scope check found that the stated ambition does not fit the selected ${w}-week horizon. Do not imply that the full ambition is achievable. Explain this plainly and ask one useful question to identify a realistic first milestone. Preserve the long-term ambition. Suggested first phase: ${scopeAssessment.recommendedFirstPhase} Assessment: ${scopeAssessment.reason}`
+                : "Assess the ambition against the selected duration and available sessions. If it is too broad, clarify the first achievable milestone without discouraging the long-term goal.",
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ],
@@ -1528,6 +1540,12 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ];
+      if (scopeAssessment) {
+        planMessages.push({
+          role: "system",
+          content: `MANDATORY FEASIBILITY CHECK: ${scopeAssessment.reason} Keep the user's original ambition intact as the goal title, but do not claim the full outcome is achievable within this horizon. Set outcome and success_metric to a meaningful, measurable first phase. Set scope_adjustment to a clear, respectful explanation of what this timeframe can achieve and what remains a longer-term aim. Use this first-phase direction: ${scopeAssessment.recommendedFirstPhase} This is a scope adjustment, not a refusal.`,
+        });
+      }
       let b: any;
       try {
         b = await ai(req, uid, requestId, planMessages, "plan", researchRequired, usageLedger);
@@ -1563,6 +1581,9 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         .filter(Boolean)
         .join(" ");
       let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
+      if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
+        validationError = "MISSING_SCOPE_ADJUSTMENT";
+      }
       let validationRetryRateLimited = false;
       if (validationError && (
         validationError === "GENERIC_SESSION_TASK" ||
@@ -1571,7 +1592,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         validationError === "INSUFFICIENT_ACTION_TREE" ||
         validationError === "INSUFFICIENT_MILESTONES" ||
         validationError === "INSUFFICIENT_WEEKLY_SESSIONS" ||
-        validationError === "INCOMPLETE_SCHEDULE"
+        validationError === "INCOMPLETE_SCHEDULE" ||
+        validationError === "MISSING_SCOPE_ADJUSTMENT"
       )) {
         console.warn("[VOW AI] Plan failed quality validation; retrying once with corrective instructions", {
           validation_error: validationError,
@@ -1598,6 +1620,9 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           if (retry?.clarification_needed !== true) {
             b = retry;
             validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
+            if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
+              validationError = "MISSING_SCOPE_ADJUSTMENT";
+            }
             console.log("[VOW AI] Plan quality retry completed", {
               validation_error: validationError || "passed",
             });

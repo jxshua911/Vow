@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ensureCompleteActionTree, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
+import { assessGoalScope, ensureCompleteActionTree, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
 
 const task = (title: string) => ({
   type: 'task',
@@ -169,4 +169,23 @@ test('maps every AI classifier category family to a supported validator', () => 
   assert.equal(validateCategorySpecificDetail('productivity', 'Build a daily routine and review the habit', 1), null);
   assert.equal(validateCategorySpecificDetail('Creative Skills', 'Compose a draft and rehearse the performance', 1), null);
   assert.equal(validateCategorySpecificDetail('Practical Skills', 'Practise the technique and prepare the materials', 1), null);
+});
+
+
+test('flags impossible language mastery timelines without rejecting the ambition', () => {
+  const assessment = assessGoalScope('Learn all of Arabic in one week', 1, 'Languages');
+  assert.ok(assessment);
+  assert.equal(assessment.requiresScopeAdjustment, true);
+  assert.match(assessment.reason, /broader than 1 week/);
+  assert.match(assessment.recommendedFirstPhase, /essential phrases/i);
+});
+
+test('does not flag a suitably narrow one-week language goal', () => {
+  assert.equal(assessGoalScope('Learn basic Arabic greetings in one week', 1, 'Languages'), null);
+  assert.equal(assessGoalScope('Learn the Arabic alphabet in one week', 1, 'Languages'), null);
+});
+
+test('flags broad non-language mastery goals on very short timelines', () => {
+  assert.ok(assessGoalScope('Master every aspect of digital photography', 2, 'Creative Skills'));
+  assert.equal(assessGoalScope('Build a basic personal portfolio website', 2, 'Technology/Projects'), null);
 });

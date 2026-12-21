@@ -8,6 +8,49 @@ const MAX_INSTRUCTION_LENGTH = 1500;
 const MIN_INSTRUCTION_LENGTH = 20;
 const MIN_EXECUTABLE_ACTIONS = 3;
 
+
+export type GoalScopeAssessment = {
+  requiresScopeAdjustment: true;
+  reason: string;
+  recommendedFirstPhase: string;
+} | null;
+
+/** Deterministic guard for goals whose stated scope cannot fit the chosen horizon.
+ * This is advisory: preserve the ambition and plan an honest first phase.
+ */
+export function assessGoalScope(
+  goal: string,
+  durationWeeks: number,
+  category = "",
+): GoalScopeAssessment {
+  const text = String(goal || "").normalize("NFKC").trim();
+  if (!text || !Number.isFinite(durationWeeks) || durationWeeks < 1) return null;
+  const lower = text.toLowerCase();
+  const isLanguageGoal = /\b(language|languages|arabic|spanish|french|mandarin|chinese|japanese|korean|german|italian|portuguese|swahili|russian|hindi|turkish|greek|dutch|indonesian|malay)\b/i.test(text)
+    || /\blanguage\b/i.test(category);
+  const asksForMastery = /\b(all of|the entire|entire|whole language|fluen(?:t|cy)|native[- ]like|master(?:y|ing)?|perfect command|everything about)\b/i.test(lower);
+  const asksForBroadOutcome = /\b(learn|speak|read|write|understand|master|become fluent)\b/i.test(lower) && asksForMastery;
+  const narrowExceptions = /\b(alphabet|letters|greetings|basic phrases|introductions|survival phrases)\b/i.test(lower);
+
+  if (isLanguageGoal && asksForBroadOutcome && !narrowExceptions && durationWeeks <= 52) {
+    return {
+      requiresScopeAdjustment: true,
+      reason: `The requested language outcome is broader than ${durationWeeks} week${durationWeeks === 1 ? "" : "s"} can realistically support.`,
+      recommendedFirstPhase: "Define a level-appropriate first milestone such as pronunciation, essential phrases, and a small set of useful everyday conversations; keep broader fluency as the longer-term ambition.",
+    };
+  }
+
+  const absoluteScope = /\b(all of|everything|the entire|entire|whole|complete mastery|master(?:y|ing)?|perfect(?:ly)?)\b/i.test(lower);
+  if (absoluteScope && durationWeeks <= 4 && !narrowExceptions) {
+    return {
+      requiresScopeAdjustment: true,
+      reason: `The requested scope is unusually broad for a ${durationWeeks}-week timeframe.`,
+      recommendedFirstPhase: "Break the ambition into a concrete first deliverable or foundational milestone that can be completed and checked within the selected timeframe.",
+    };
+  }
+  return null;
+}
+
 const MEASURE_UNITS =
   "(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|km|kilomet(?:er|re)s?|miles?|reps?|sets?|pages?|words?|items?|sessions?|days?|weeks?|months?|points?|kg|lbs?|grams?|g|ml|millilit(?:er|re)s?|lit(?:er|re)s?|chapters?|questions?|problems?|customers?|calls?|orders?|lessons?|visits?|kilograms?)";
 
