@@ -95,8 +95,8 @@ export function GoalsPage() {
 
   useEffect(() => {
     const openFirstGoal = () => {
-      const firstActive = goals.find((goal) => goal.status === 'active' || goal.status === 'locked');
-      if (firstActive) setSelectedGoalId(firstActive.id);
+      const firstGoal = goals.find((goal) => goal.status === 'active' || goal.status === 'locked') || goals[0];
+      if (firstGoal) setSelectedGoalId(firstGoal.id);
     };
     window.addEventListener('vow:tour-open-first-goal', openFirstGoal);
     return () => window.removeEventListener('vow:tour-open-first-goal', openFirstGoal);
