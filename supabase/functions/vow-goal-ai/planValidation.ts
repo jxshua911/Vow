@@ -8,7 +8,6 @@ const MAX_INSTRUCTION_LENGTH = 1500;
 const MIN_INSTRUCTION_LENGTH = 20;
 const MIN_EXECUTABLE_ACTIONS = 3;
 
-
 export type GoalScopeAssessment = {
   requiresScopeAdjustment: true;
   reason: string;
@@ -28,8 +27,8 @@ export function assessGoalScope(
   const lower = text.toLowerCase();
   const isLanguageGoal = /\b(language|languages|arabic|spanish|french|mandarin|chinese|japanese|korean|german|italian|portuguese|swahili|russian|hindi|turkish|greek|dutch|indonesian|malay)\b/i.test(text)
     || /\blanguage\b/i.test(category);
-  const asksForMastery = /\b(all of|the entire|entire|whole language|fluen(?:t|cy)|native[- ]like|master(?:y|ing)?|perfect command|everything about)\b/i.test(lower);
-  const asksForBroadOutcome = /\b(learn|speak|read|write|understand|master|become fluent)\b/i.test(lower) && asksForMastery;
+  const asksForMastery = /\b(all(?:\s+of)?|the entire|entire|whole language|fluen(?:t|cy)|native[- ]like|master(?:y|ing)?|perfect command|everything about)\b/i.test(lower);
+  const asksForBroadOutcome = /\b(learn|speak|read|write|understand|master|be(?:come)? fluent|achieve fluency)\b/i.test(lower) && asksForMastery;
   const narrowExceptions = /\b(alphabet|letters|greetings|basic phrases|introductions|survival phrases)\b/i.test(lower);
 
   if (isLanguageGoal && asksForBroadOutcome && !narrowExceptions && durationWeeks <= 52) {

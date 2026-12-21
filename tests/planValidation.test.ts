@@ -176,6 +176,8 @@ test('flags impossible language mastery timelines without rejecting the ambition
   const assessment = assessGoalScope('Learn all of Arabic in one week', 1, 'Languages');
   assert.ok(assessment);
   assert.equal(assessment.requiresScopeAdjustment, true);
+  assert.ok(assessGoalScope('Learn all Arabic in one week', 1, 'Languages'));
+  assert.ok(assessGoalScope('Be fluent in Arabic in one week', 1, 'Languages'));
   assert.match(assessment.reason, /broader than 1 week/);
   assert.match(assessment.recommendedFirstPhase, /essential phrases/i);
 });
