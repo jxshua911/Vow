@@ -56,7 +56,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     window.addEventListener('vow:refresh', refresh);
     return () => { active = false; window.removeEventListener('vow:entitlement-changed', onEntitlementChange); window.removeEventListener('focus', refresh); window.removeEventListener('vow:refresh', refresh); };
   }, []);
-  const activeGoals = goals.filter((g) => g.status === 'active' || g.status === 'locked');
+  const activeGoals = goals.filter((g) => g.status === 'active' || g.status === 'locked' || g.status === 'paused');
   // Date-less sessions are supported by VOW's flexible scheduling modes. Count
   // them against the active goal's current plan week instead of silently
   // displaying 0/0 for a valid weekly commitment.
@@ -65,7 +65,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const completionPct = thisWeekSessions.length > 0 ? Math.round((completedThisWeek.length / thisWeekSessions.length) * 100) : 0;
   const completedSessions = sessions.filter((s) => s.status === 'completed').length;
   const now = new Date();
-  const planningLimit = Math.min(entitlement?.planning_limit ?? FREE_PLANNING_ACTION_LIMIT, FREE_PLANNING_ACTION_LIMIT);
+  const planningLimit = entitlement?.planning_limit ?? FREE_PLANNING_ACTION_LIMIT;
   const timedUpcoming = sessions.filter((s) => Boolean(s.scheduled_at) && new Date(s.scheduled_at as string) >= now && s.status === 'scheduled');
   const flexibleUpcoming = sessions.filter((s) => isFlexibleUpcomingSession(s as Session & { day_of_week?: string | null }, goals));
   const allUpcoming = [...timedUpcoming, ...flexibleUpcoming];
@@ -76,7 +76,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
     <PageHeader title={`Welcome back, ${displayName}`} subtitle={`${dayName(new Date().toISOString())} — ${new Date().toLocaleDateString([], { month: 'long', day: 'numeric' })}`} />
     <div className="grid min-w-0 grid-cols-2 md:grid-cols-4 gap-px bg-vow-border mb-4 md:mb-5 border border-vow-border [&>*]:min-w-0"><StatCell label="Active goals" value={activeGoals.length} /><StatCell label="Sessions this week" value={`${completedThisWeek.length}/${thisWeekSessions.length}`} subtitle={`${completionPct}% completed`} /><StatCell label="Sessions completed" value={completedSessions} subtitle="All time" /><StatCell label="Upcoming sessions" value={allUpcoming.length} subtitle="Scheduled" /></div>
-    {entitlement?.plan !== 'premium' && <div className="grid grid-cols-2 gap-2.5 mb-4"><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Planning actions</p><p className="text-lg font-medium text-vow-ink">{entitlement?.planning_used ?? 0}/{planningLimit ?? FREE_PLANNING_ACTION_LIMIT}</p><div className="h-1 bg-vow-surface mt-2 overflow-hidden"><div className="h-full bg-vow-ink" style={{ width: `${Math.min(100, Math.round(((entitlement?.planning_used ?? 0) / (planningLimit ?? FREE_PLANNING_ACTION_LIMIT)) * 100))}%` }} /></div></div><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Weekly review</p><p className="text-lg font-medium text-vow-ink">{entitlement?.advanced_reviews_used ?? 0}/{entitlement?.advanced_reviews_limit ?? 1}</p></div></div>}
+    {entitlement?.plan !== 'premium' && <div className="grid grid-cols-2 gap-2.5 mb-4"><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Planning actions</p><p className="text-lg font-medium text-vow-ink">{entitlement?.planning_used ?? 0}/{planningLimit}</p>{(entitlement?.planning_reserved ?? 0) > 0 && <p className="text-[11px] text-vow-muted mt-1">{entitlement?.planning_reserved} plan{entitlement?.planning_reserved === 1 ? '' : 's'} pending</p>}{entitlement?.momentum_reward_granted && <p className="text-[11px] text-vow-muted mt-1">Momentum Reward · +1 action this month</p>}<div className="h-1 bg-vow-surface mt-2 overflow-hidden"><div className="h-full bg-vow-ink" style={{ width: `${Math.min(100, Math.round(((entitlement?.planning_used ?? 0) / planningLimit) * 100))}%` }} /></div></div><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Weekly review</p><p className="text-lg font-medium text-vow-ink">{entitlement?.advanced_reviews_used ?? 0}/{entitlement?.advanced_reviews_limit ?? 1}</p></div></div>}
     <div data-vow-tour="dashboard-progress" className="grid min-w-0 md:grid-cols-2 gap-4 md:gap-8">
       <div>
         <h2 className="vow-label mb-2.5">Upcoming sessions</h2>

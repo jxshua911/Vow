@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import { refreshEntitlementSnapshot } from '@/lib/entitlements';
 import { useAuth } from '@/lib/auth';
 import type { Goal, Milestone, Session, GoalStatus } from '@/types/database';
 import { formatTime, formatDate, formatRelative } from '@/lib/dates';
@@ -122,7 +123,7 @@ export function GoalsPage() {
   />;
   if (!session) return <div><PageHeader title="Goals" /><div className="text-vow-muted text-sm">Please sign in to view your goals.</div></div>;
 
-  const activeGoals = goals.filter((g) => g.status === 'active' || g.status === 'locked');
+  const activeGoals = goals.filter((g) => g.status === 'active' || g.status === 'locked' || g.status === 'paused');
   const draftGoals = goals.filter((g) => g.status === 'draft');
   const completedGoals = goals.filter((g) => g.status === 'completed' || g.status === 'abandoned');
   const goalCtaLabel = goals.length > 0 ? 'New Goal' : 'Create Goal';
@@ -135,7 +136,7 @@ export function GoalsPage() {
 }
 
 function GoalSection({ title, goals, onSelect }: { title: string; goals: Goal[]; onSelect: (id: string) => void }) {
-  const statusColors: Record<GoalStatus, string> = { draft: 'text-vow-muted', locked: 'text-vow-ink', active: 'text-vow-ink', completed: 'text-vow-success', abandoned: 'text-vow-muted line-through' };
+  const statusColors: Record<GoalStatus, string> = { draft: 'text-vow-muted', locked: 'text-vow-ink', active: 'text-vow-ink', paused: 'text-vow-muted', completed: 'text-vow-success', abandoned: 'text-vow-muted line-through' };
   return <div data-vow-tour="goal-plan"><h2 className="vow-label mb-4">{title}</h2><div className="border-t border-vow-border">{goals.map((g) => <button key={g.id} onClick={() => onSelect(g.id)} className="w-full text-left border-b border-vow-border py-3.5 md:py-4 group flex items-start justify-between gap-4 hover:bg-vow-surface/30 transition-colors"><div className="flex-1 min-w-0"><div className={`text-base font-medium mb-1 ${statusColors[g.status]}`}>{g.title || g.outcome}</div>{g.title && g.outcome && g.title !== g.outcome && <div className="text-xs text-vow-muted mb-1">Current plan: {g.outcome}</div>}{g.why_it_matters && <div className="text-xs text-vow-muted italic mb-2">"{g.why_it_matters}"</div>}<div className="flex items-center gap-4 text-xs text-vow-muted"><span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{g.deadline ? formatRelative(g.deadline) : 'No deadline'}</span><span className="flex items-center gap-1"><Clock className="w-3 h-3" />{g.weekly_commitment_target}x/week</span></div></div><ArrowLeft className="w-4 h-4 text-vow-border rotate-180 mt-1 group-hover:text-vow-ink transition-colors" /></button>)}</div></div>;
 }
 
@@ -522,6 +523,8 @@ function GoalDetail({ goalId, onBack, onContinueDraft, readOnly }: { goalId: str
     setActionError(null);
     const { error } = await supabase.from('goals').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', goalId).eq('user_id', session.user.id);
     if (error) { setActionError('VOW could not mark this goal complete. Please try again.'); return; }
+    await refreshEntitlementSnapshot();
+    window.dispatchEvent(new Event('vow:refresh'));
     await Promise.all(sessions.filter(s => s.status === 'scheduled' && Boolean(s.scheduled_at) && new Date(s.scheduled_at as string).getTime() > Date.now()).map(s => cancelReminder(notificationId(s.id))));
     onBack();
   }

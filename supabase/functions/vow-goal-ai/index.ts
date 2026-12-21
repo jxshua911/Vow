@@ -221,7 +221,7 @@ async function cooldown(uid: string, k: CooldownKind) {
 }
 async function reservePlanningEntitlement(
   userId: string,
-  feature: "planning_action" | "adaptive_replan",
+  feature: "planning_action",
   metadata: Record<string, unknown>
 ) {
   const { data, error } = await db().rpc("vow_reserve_entitlement_internal", {
@@ -243,16 +243,6 @@ async function reservePlanningEntitlement(
     throw new Error("ENTITLEMENT_RESERVATION_FAILED");
   }
   return data as Record<string, unknown>;
-}
-
-async function finalizePlanningEntitlement(userId: string, reservationId: string | null) {
-  if (!reservationId) return;
-  const { data, error } = await db().rpc("vow_finalize_entitlement_reservation_internal", {
-    p_user_id: userId,
-    p_reservation_id: reservationId,
-  });
-  if (error || !data || (data as Record<string, unknown>).finalized !== true)
-    throw new Error("ENTITLEMENT_FINALIZE_FAILED");
 }
 
 async function releasePlanningEntitlement(userId: string, reservationId: string | null) {
@@ -1165,14 +1155,11 @@ Deno.serve(async (req) => {
         429,
         { "Retry-After": String(wait) }
       );
-    // Only an explicit, confirmed goal-replan request consumes the adaptive
-    // replan entitlement. Ordinary coaching questions remain planning actions.
-    const adaptive = mode === "goal-replan";
-    const feature = mode === "goal-clarify"
-      ? null
-      : adaptive
-      ? "adaptive_replan"
-      : "planning_action";
+    // Planning actions are shared by successful initial plans and explicit
+    // AI replans. Clarification and ordinary coaching chat are not plan creation.
+    const feature = mode === "goal-plan" || mode === "goal-replan"
+      ? "planning_action"
+      : null;
     let entitlement: Record<string, unknown> = {
       allowed: true,
       reservation_id: null,
@@ -1181,7 +1168,11 @@ Deno.serve(async (req) => {
     if (feature) {
       try {
         entitlement = await reservePlanningEntitlement(uid, feature, {
-          goal_id: typeof p?.goal_id === "string" ? p.goal_id : null,
+          goal_id: typeof p?.goal_id === "string"
+            ? p.goal_id
+            : typeof p?.goal?.id === "string"
+            ? p.goal.id
+            : null,
           prompt_type: feature,
           request_id: crypto.randomUUID(),
         });
@@ -1506,15 +1497,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         Math.max(1, Number(r.recommended_duration_weeks) || w)
       );
       r.rationale = str(r.rationale, 500);
-      if (usedFallback && entitlementReservationId) {
-        await releasePlanningEntitlement(uid, entitlementReservationId);
-        entitlementReservationId = null;
-      }
       await record(uid, requestId, "goal-clarify", "success", Date.now() - startedAt);
-      if (entitlementReservationId) {
-        await finalizePlanningEntitlement(uid, entitlementReservationId);
-        entitlementFinalized = true;
-      }
       return json({ structured: r, text: JSON.stringify(r), _vow_usage: usageLedger, _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt } });
     }
     if (mode === "goal-plan") {
@@ -1716,9 +1699,15 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         ),
       };
       await record(uid, requestId, "goal-plan", "success", Date.now() - startedAt);
-      await finalizePlanningEntitlement(uid, entitlementReservationId);
-      entitlementFinalized = true;
-      return json({ structured: result, text: JSON.stringify(result), _vow_usage: usageLedger, _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt } });
+      // Keep the reservation open while the user reviews the generated plan.
+      // The lock_goal_plan_and_commit RPC finalizes it atomically with saving.
+      return json({
+        structured: result,
+        text: JSON.stringify(result),
+        entitlement_reservation_id: entitlementReservationId,
+        _vow_usage: usageLedger,
+        _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
+      });
     }
     let r: any;
     try {
@@ -1740,8 +1729,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       throw e;
     }
     await record(uid, requestId, "chat", "success", Date.now() - startedAt);
-    await finalizePlanningEntitlement(uid, entitlementReservationId);
-    entitlementFinalized = true;
     const chatText = typeof r === "string"
       ? str(r, 1600)
       : str(r?.text ?? r?.output_text ?? r?.response ?? r?.answer, 1600);
