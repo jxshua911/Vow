@@ -523,7 +523,7 @@ function AppContent() {
       )}
     </ProtectedRoute>
   );
-  return <LanguageContext.Provider value={appLanguage}>{content}{session && termsAccepted && !settingsLoading && !termsLoading && settings?.onboarding_complete && <ProductTour userId={session.user.id} />}{splashMounted && <SplashOverlay fadingOut={splashFadingOut} />}</LanguageContext.Provider>;
+  return <LanguageContext.Provider value={appLanguage}>{content}{session && termsAccepted && !settingsLoading && !termsLoading && settings?.onboarding_complete && <ProductTour userId={session.user.id} onNavigate={navigate} />}{splashMounted && <SplashOverlay fadingOut={splashFadingOut} />}</LanguageContext.Provider>;
 }
 
 function AppLoading() { return <div className="min-h-screen bg-vow-bg flex items-center justify-center" aria-label="Loading"><div className="vow-loading-dots"><span /><span /><span /></div></div>; }
