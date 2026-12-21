@@ -23,7 +23,7 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
   const { session, displayName, updateDisplayName } = useAuth();
   const { themePreference, setThemePreference } = useTheme();
   const [name, setName] = useState(displayName);
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState(preferredLanguage || 'en');
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [languageMessage, setLanguageMessage] = useState('');
   const [editingName, setEditingName] = useState(false);
@@ -44,8 +44,13 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
   const [signOutError, setSignOutError] = useState('');
 
   useEffect(() => { setName(displayName); }, [displayName]);
+  useEffect(() => { setLanguage(preferredLanguage || 'en'); }, [preferredLanguage]);
 
   async function handleSaveLanguage() {
+    if (language === (preferredLanguage || 'en')) {
+      setLanguageMessage('English is already selected.');
+      return;
+    }
     setSavingLanguage(true);
     setLanguageMessage('');
     try {
@@ -262,10 +267,10 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
                   <p className="text-xs text-vow-muted mt-1">English is the only fully supported app language right now. More languages will appear when every part of VOW is translated.</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <select aria-label="App language" value={language} onChange={(event) => setLanguage(event.target.value)} className="vow-input min-w-28 max-w-36">
+                  <select aria-label="App language" value={language} onChange={(event) => { setLanguage(event.target.value); setLanguageMessage(''); }} className="vow-input min-w-28 max-w-36">
                     {VOW_LANGUAGES.filter((item) => item.code === 'en').map((item) => <option key={item.code} value={item.code}>{item.nativeName}</option>)}
                   </select>
-                  <button type="button" onClick={() => void handleSaveLanguage()} disabled={savingLanguage || (preferredLanguage === language && languageMessage === 'Language preference saved.')} className="text-xs text-vow-ink underline underline-offset-4 disabled:opacity-50">{savingLanguage ? 'Saving…' : 'Save'}</button>
+                  <button type="button" onClick={() => void handleSaveLanguage()} disabled={savingLanguage || language === (preferredLanguage || 'en')} className="text-xs text-vow-ink underline underline-offset-4 disabled:opacity-50">{savingLanguage ? 'Saving…' : 'Save'}</button>
                 </div>
               </div>
               {languageMessage && <p role="status" className="mt-2 text-xs text-vow-muted">{languageMessage}</p>}
