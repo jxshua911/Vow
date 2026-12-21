@@ -12,7 +12,7 @@ test('VOW guide navigates real screens and spotlights live product areas', async
   for (const title of ['Your dashboard', 'Start with a goal', 'Your personalised plan', 'Sessions and progress', 'Adapt when life changes', 'Learn from each week']) {
     assert.match(tour, new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
-  assert.match(tour, /vow:navigate/);
+  assert.match(tour, /onNavigate\(step\.view\)/);
   assert.match(tour, /boxShadow: '0 0 0 9999px/);
   assert.match(goals, /vow:tour-open-first-goal/);
   assert.match(goals, /data-vow-tour="personalised-plan"/);
