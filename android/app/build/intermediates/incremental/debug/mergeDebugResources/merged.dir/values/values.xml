@@ -46,14 +46,6 @@
     <color name="colorAccent" ns1:ignore="UnusedResources">#FF4081</color>
     <color name="colorPrimary" ns1:ignore="UnusedResources">#3F51B5</color>
     <color name="colorPrimaryDark" ns1:ignore="UnusedResources">#303F9F</color>
-    <color name="common_google_signin_btn_text_dark_default">@android:color/white</color>
-    <color name="common_google_signin_btn_text_dark_disabled">#1F000000</color>
-    <color name="common_google_signin_btn_text_dark_focused">@android:color/black</color>
-    <color name="common_google_signin_btn_text_dark_pressed">@android:color/white</color>
-    <color name="common_google_signin_btn_text_light_default">#90000000</color>
-    <color name="common_google_signin_btn_text_light_disabled">#1F000000</color>
-    <color name="common_google_signin_btn_text_light_focused">#90000000</color>
-    <color name="common_google_signin_btn_text_light_pressed">#DE000000</color>
     <color name="dim_foreground_disabled_material_dark">#80bebebe</color>
     <color name="dim_foreground_disabled_material_light">#80323232</color>
     <color name="dim_foreground_material_dark">#ffbebebe</color>
@@ -64,6 +56,7 @@
     <color name="foreground_material_light">@android:color/black</color>
     <color name="highlighted_text_material_dark">#6680cbc4</color>
     <color name="highlighted_text_material_light">#66009688</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
     <color name="material_blue_grey_800">#ff37474f</color>
     <color name="material_blue_grey_900">#ff263238</color>
     <color name="material_blue_grey_950">#ff21272b</color>
@@ -100,9 +93,48 @@
     <color name="tooltip_background_light">#e6FFFFFF</color>
     <color name="vow_icon_background">#FFFFFF</color>
     <color name="vow_icon_black_bg">#000000</color>
+    <color name="vow_icon_black_blue_bg">#111111</color>
+    <color name="vow_icon_black_blue_fg">#60A5FA</color>
+    <color name="vow_icon_black_pink_bg">#111111</color>
+    <color name="vow_icon_black_pink_fg">#F472B6</color>
+    <color name="vow_icon_black_red_bg">#111111</color>
+    <color name="vow_icon_black_red_fg">#F43F5E</color>
+    <color name="vow_icon_blue_red_bg">#2563EB</color>
+    <color name="vow_icon_blue_red_fg">#EF4444</color>
+    <color name="vow_icon_blue_white_bg">#2563EB</color>
+    <color name="vow_icon_blue_white_fg">#FFFFFF</color>
     <color name="vow_icon_foreground">#000000</color>
+    <color name="vow_icon_gold_blue_bg">#D4A72C</color>
+    <color name="vow_icon_gold_blue_fg">#2563EB</color>
+    <color name="vow_icon_gold_purple_bg">#D4A72C</color>
+    <color name="vow_icon_gold_purple_fg">#7C3AED</color>
+    <color name="vow_icon_green_purple_bg">#16A34A</color>
+    <color name="vow_icon_green_purple_fg">#7C3AED</color>
+    <color name="vow_icon_green_teal_bg">#16A34A</color>
+    <color name="vow_icon_green_teal_fg">#0F766E</color>
+    <color name="vow_icon_orange_blue_bg">#F97316</color>
+    <color name="vow_icon_orange_blue_fg">#2563EB</color>
+    <color name="vow_icon_orange_white_bg">#EA580C</color>
+    <color name="vow_icon_orange_white_fg">#FFFFFF</color>
+    <color name="vow_icon_pink_orange_bg">#DB2777</color>
+    <color name="vow_icon_pink_orange_fg">#F97316</color>
+    <color name="vow_icon_pink_teal_bg">#DB2777</color>
+    <color name="vow_icon_pink_teal_fg">#14B8A6</color>
+    <color name="vow_icon_purple_gold_bg">#7C3AED</color>
+    <color name="vow_icon_purple_gold_fg">#F59E0B</color>
+    <color name="vow_icon_purple_green_bg">#7C3AED</color>
+    <color name="vow_icon_purple_green_fg">#22C55E</color>
+    <color name="vow_icon_red_blue_bg">#EF4444</color>
+    <color name="vow_icon_red_blue_fg">#2563EB</color>
+    <color name="vow_icon_teal_orange_bg">#0F766E</color>
+    <color name="vow_icon_teal_orange_fg">#FB923C</color>
+    <color name="vow_icon_teal_white_bg">#0F766E</color>
+    <color name="vow_icon_teal_white_fg">#FFFFFF</color>
     <color name="vow_icon_white_bg">#FFFFFF</color>
-    <color name="vow_splash_background">#FFFFFF</color>
+    <color name="vow_icon_white_black_bg">#F7F7F5</color>
+    <color name="vow_icon_white_black_fg">#111111</color>
+    <color name="vow_icon_white_green_bg">#F7F7F5</color>
+    <color name="vow_icon_white_green_fg">#16A34A</color>
     <dimen name="abc_action_bar_content_inset_material">16dp</dimen>
     <dimen name="abc_action_bar_content_inset_with_nav">72dp</dimen>
     <dimen name="abc_action_bar_default_height_material">56dp</dimen>
@@ -310,7 +342,6 @@
     <integer name="cancel_button_image_alpha">127</integer>
     <integer name="config_tooltipAnimTime">150</integer>
     <integer name="default_icon_animation_duration">10000</integer>
-    <integer name="google_play_services_version">12451000</integer>
     <integer name="status_bar_notification_info_maxnum">999</integer>
     <string name="abc_action_bar_home_description">Navigate home</string>
     <string name="abc_action_bar_up_description">Navigate up</string>
@@ -348,32 +379,13 @@
     <string name="call_notification_incoming_text">Incoming call</string>
     <string name="call_notification_ongoing_text">Ongoing call</string>
     <string name="call_notification_screening_text">Screening an incoming call</string>
-    <string msgid="2523291102206661146" name="common_google_play_services_enable_button">Enable</string>
-    <string msgid="227660514972886228" name="common_google_play_services_enable_text"><ns2:g id="app_name">%1$s</ns2:g> won\'t work unless you enable Google Play services.</string>
-    <string msgid="5122002158466380389" name="common_google_play_services_enable_title">Enable Google Play services</string>
-    <string msgid="7153882981874058840" name="common_google_play_services_install_button">Install</string>
-    <string name="common_google_play_services_install_text"><ns2:g id="app_name">%1$s</ns2:g> won\'t run without Google Play services, which are missing from your device.</string>
-    <string msgid="7215213145546190223" name="common_google_play_services_install_title">Get Google Play services</string>
-    <string name="common_google_play_services_notification_channel_name">Google Play services availability</string>
-    <string name="common_google_play_services_notification_ticker">Google Play services error</string>
-    <string name="common_google_play_services_unknown_issue"><ns2:g id="app_name">%1$s</ns2:g> is having trouble with Google Play services. Please try again.</string>
-    <string name="common_google_play_services_unsupported_text"><ns2:g id="app_name">%1$s</ns2:g> won\'t run without Google Play services, which are not supported by your device.</string>
-    <string msgid="6556509956452265614" name="common_google_play_services_update_button">Update</string>
-    <string msgid="9053896323427875356" name="common_google_play_services_update_text"><ns2:g id="app_name">%1$s</ns2:g> won\'t run unless you update Google Play services.</string>
-    <string msgid="6006316683626838685" name="common_google_play_services_update_title">Update Google Play services</string>
-    <string name="common_google_play_services_updating_text"><ns2:g id="app_name">%1$s</ns2:g> won\'t run without Google Play services, which are currently updating.</string>
-    <string name="common_google_play_services_wear_update_text">New version of Google Play services needed. It will update itself shortly.</string>
-    <string name="common_open_on_phone">Open on phone</string>
-    <string name="common_signin_button_text">Sign in</string>
-    <string name="common_signin_button_text_long">Sign in with Google</string>
     <string name="copy_toast_msg">Link copied to clipboard</string>
-    <string name="custom_url_scheme">vow</string>
+    <string name="custom_url_scheme">com.vow.app</string>
     <string name="fallback_menu_item_copy_link">Copy link</string>
     <string name="fallback_menu_item_open_in_browser">Open in browser</string>
     <string name="fallback_menu_item_share_link">Share link</string>
-    <string name="fcm_fallback_notification_channel_label">Miscellaneous</string>
     <string name="no_webview_text">This app requires a WebView to work</string>
-    <string name="package_name">VOW</string>
+    <string name="package_name">com.vow.app</string>
     <string name="search_menu_title">Search</string>
     <string name="status_bar_notification_info_overflow">999+</string>
     <string name="title_activity_main">VOW</string>
@@ -390,12 +402,11 @@
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/vow_splash_background</item>
+        <item name="android:background">@null</item>
     </style>
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:windowBackground">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">@color/vow_splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/vow_splash_logo_source</item>
+        <item name="windowSplashScreenBackground">@color/vow_icon_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/vow_empty_splash</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
     <style name="Base.AlertDialog.AppCompat" parent="android:Widget">
@@ -2926,19 +2937,6 @@
         
         <attr name="android:dropDownHorizontalOffset"/>
     </declare-styleable>
-    <declare-styleable name="LoadingImageView"><attr name="imageAspectRatioAdjust">
-<enum name="none" value="0"/>
-
-<enum name="adjust_width" value="1"/>
-
-<enum name="adjust_height" value="2"/>
-
-</attr>
-
-<attr format="float" name="imageAspectRatio"/>
-
-<attr format="boolean" name="circleCrop"/>
-</declare-styleable>
     <declare-styleable name="MenuGroup">
 
         
@@ -3155,25 +3153,6 @@
         <attr format="reference" name="submitBackground"/>
         <attr name="android:focusable"/>
     </declare-styleable>
-    <declare-styleable name="SignInButton"><attr format="reference" name="buttonSize">
-<enum name="standard" value="0"/>
-
-<enum name="wide" value="1"/>
-
-<enum name="icon_only" value="2"/>
-
-</attr>
-<attr format="reference" name="colorScheme">
-<enum name="dark" value="0"/>
-
-<enum name="light" value="1"/>
-
-<enum name="auto" value="2"/>
-
-</attr>
-
-<attr format="reference|string" name="scopeUris"/>
-</declare-styleable>
     <declare-styleable name="Spinner">
         
         <attr name="android:prompt"/>

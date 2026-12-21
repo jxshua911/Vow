@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.vow.app"
-    android:versionCode="28"
-    android:versionName="2.0.0" >
+    android:versionCode="13"
+    android:versionName="1.3" >
 
     <uses-sdk
         android:minSdkVersion="24"
@@ -10,7 +10,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
@@ -18,20 +17,12 @@
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
-        <intent>
-            <action android:name="com.android.vending.billing.InAppBillingService.BIND" />
-        </intent>
-        <intent>
-            <action android:name="com.google.android.apps.play.billingtestcompanion.BillingOverrideService.BIND" />
-        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="com.android.vending.BILLING" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /> <!-- Required by older versions of Google Play services to create IID tokens -->
-    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <permission
         android:name="com.vow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -40,15 +31,14 @@
     <uses-permission android:name="com.vow.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
 
     <application
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:appComponentFactory="androidx.core.app.CoreComponentFactory"
         android:debuggable="true"
         android:extractNativeLibs="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_vow_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_vow_launcher_round"
         android:supportsRtl="true"
-        android:testOnly="true"
         android:theme="@style/AppTheme" >
         <activity
             android:name="com.vow.app.MainActivity"
@@ -58,38 +48,295 @@
             android:launchMode="singleTask"
             android:theme="@style/AppTheme.NoActionBarLaunch" >
             <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="com.vow.app" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name="com.vow.app.greentealIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_green_teal"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_green_teal"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.goldpurpleIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_gold_purple"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_gold_purple"
+            android:targetActivity="com.vow.app.MainActivity" >
             <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.MAIN" />
 
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:host="callback"
-                    android:scheme="com.vow.app" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.whiteblackIconAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_vow_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_vow_launcher_round"
+            android:targetActivity="com.vow.app.MainActivity" >
             <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.MAIN" />
 
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:host="calendar-callback"
-                    android:scheme="com.vow.app" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.blueredIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_blue_red"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_blue_red"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
 
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_vow_monochrome" />
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="vow-reminders-sound-vibrate-v1" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.tealorangeIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_teal_orange"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_teal_orange"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.blackblueIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_black_blue"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_black_blue"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.pinktealIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_pink_teal"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_pink_teal"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.orangewhiteIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_orange_white"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_orange_white"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.purplegoldIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_purple_gold"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_purple_gold"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.blackredIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_black_red"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_black_red"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.greenpurpleIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_green_purple"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_green_purple"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.bluewhiteIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_blue_white"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_blue_white"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.pinkorangeIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_pink_orange"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_pink_orange"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.whitegreenIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_white_green"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_white_green"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.goldblueIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_gold_blue"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_gold_blue"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.redblueIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_red_blue"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_red_blue"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.tealwhiteIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_teal_white"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_teal_white"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.blackpinkIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_black_pink"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_black_pink"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.orangeblueIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_orange_blue"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_orange_blue"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.vow.app.purplegreenIconAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/vow_icon_purple_green"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/vow_icon_purple_green"
+            android:targetActivity="com.vow.app.MainActivity" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -129,89 +376,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/localnotifications_provider_paths" />
         </provider>
-
-        <service
-            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
-            android:exported="false" >
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
-
-        <meta-data
-            android:name="com.google.android.play.billingclient.version"
-            android:value="9.1.0" />
-
-        <activity
-            android:name="com.android.billingclient.api.ProxyBillingActivity"
-            android:configChanges="keyboard|keyboardHidden|screenLayout|screenSize|orientation"
-            android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <activity
-            android:name="com.android.billingclient.api.ProxyBillingActivityV2"
-            android:configChanges="keyboard|keyboardHidden|screenLayout|screenSize|orientation"
-            android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-        <receiver
-            android:name="com.google.firebase.iid.FirebaseInstanceIdReceiver"
-            android:exported="true"
-            android:permission="com.google.android.c2dm.permission.SEND" >
-            <intent-filter>
-                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
-            </intent-filter>
-
-            <meta-data
-                android:name="com.google.android.gms.cloudmessaging.FINISHED_AFTER_HANDLED"
-                android:value="true" />
-        </receiver>
-        <!--
-             FirebaseMessagingService performs security checks at runtime,
-             but set to not exported to explicitly avoid allowing another app to call it.
-        -->
-        <service
-            android:name="com.google.firebase.messaging.FirebaseMessagingService"
-            android:directBootAware="true"
-            android:exported="false" >
-            <intent-filter android:priority="-500" >
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
-        <service
-            android:name="com.google.firebase.components.ComponentDiscoveryService"
-            android:directBootAware="true"
-            android:exported="false" >
-            <meta-data
-                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingKtxRegistrar"
-                android:value="com.google.firebase.components.ComponentRegistrar" />
-            <meta-data
-                android:name="com.google.firebase.components:com.google.firebase.messaging.FirebaseMessagingRegistrar"
-                android:value="com.google.firebase.components.ComponentRegistrar" />
-            <meta-data
-                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsKtxRegistrar"
-                android:value="com.google.firebase.components.ComponentRegistrar" />
-            <meta-data
-                android:name="com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsRegistrar"
-                android:value="com.google.firebase.components.ComponentRegistrar" />
-            <meta-data
-                android:name="com.google.firebase.components:com.google.firebase.FirebaseCommonKtxRegistrar"
-                android:value="com.google.firebase.components.ComponentRegistrar" />
-            <meta-data
-                android:name="com.google.firebase.components:com.google.firebase.datatransport.TransportRegistrar"
-                android:value="com.google.firebase.components.ComponentRegistrar" />
-        </service>
-
-        <activity
-            android:name="com.google.android.gms.common.api.GoogleApiActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-        <provider
-            android:name="com.google.firebase.provider.FirebaseInitProvider"
-            android:authorities="com.vow.app.firebaseinitprovider"
-            android:directBootAware="true"
-            android:exported="false"
-            android:initOrder="100" />
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="com.vow.app.androidx-startup"
@@ -226,10 +390,6 @@
                 android:name="androidx.profileinstaller.ProfileInstallerInitializer"
                 android:value="androidx.startup" />
         </provider>
-
-        <meta-data
-            android:name="com.google.android.gms.version"
-            android:value="@integer/google_play_services_version" />
 
         <receiver
             android:name="androidx.profileinstaller.ProfileInstallReceiver"
@@ -250,23 +410,6 @@
                 <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
-            android:exported="false" >
-            <meta-data
-                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
-                android:value="cct" />
-        </service>
-        <service
-            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" >
-        </service>
-
-        <receiver
-            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
-            android:exported="false" />
     </application>
 
 </manifest>

@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.vow.app-mergeDebugResources-36:/values-pt/values-pt.xml",
+            "outputFile": "com.vow.app-mergeDebugResources-27:/values-pt/values-pt.xml",
             "map": [
                 {
                     "source": "C:\\Users\\joshu\\.gradle\\caches\\8.14.3\\transforms\\c3f09e8abd8bb01c9314454bd06bb337\\transformed\\appcompat-1.7.1\\res\\values-pt\\values-pt.xml",

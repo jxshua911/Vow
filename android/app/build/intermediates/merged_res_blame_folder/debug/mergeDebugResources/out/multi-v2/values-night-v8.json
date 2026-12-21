@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.vow.app-mergeDebugResources-36:/values-night-v8/values-night-v8.xml",
+            "outputFile": "com.vow.app-mergeDebugResources-27:/values-night-v8/values-night-v8.xml",
             "map": [
                 {
                     "source": "C:\\Users\\joshu\\.gradle\\caches\\8.14.3\\transforms\\c3f09e8abd8bb01c9314454bd06bb337\\transformed\\appcompat-1.7.1\\res\\values-night-v8\\values-night-v8.xml",
@@ -13,32 +13,15 @@
                         "endOffsets": "120,204,288,384,486,588,682,771"
                     },
                     "to": {
-                        "startLines": "8,9,10,11,12,13,14,15",
+                        "startLines": "7,8,9,10,11,12,13,14",
                         "startColumns": "4,4,4,4,4,4,4,4",
-                        "startOffsets": "364,434,518,602,698,800,902,996",
+                        "startOffsets": "308,378,462,546,642,744,846,940",
                         "endColumns": "69,83,83,95,101,101,93,88",
-                        "endOffsets": "429,513,597,693,795,897,991,1080"
+                        "endOffsets": "373,457,541,637,739,841,935,1024"
                     }
                 },
                 {
-                    "source": "C:\\Users\\joshu\\Vow\\android\\app\\src\\main\\res\\values-night\\vow_splash_colors.xml",
-                    "from": {
-                        "startLines": "2",
-                        "startColumns": "4",
-                        "startOffsets": "57",
-                        "endColumns": "55",
-                        "endOffsets": "108"
-                    },
-                    "to": {
-                        "startLines": "4",
-                        "startColumns": "4",
-                        "startOffsets": "163",
-                        "endColumns": "55",
-                        "endOffsets": "214"
-                    }
-                },
-                {
-                    "source": "C:\\Users\\joshu\\Vow\\android\\app\\src\\main\\res\\values-night\\colors.xml",
+                    "source": "C:\\Users\\joshu\\OneDrive\\Documents\\GitHub\\Vow\\android\\app\\src\\main\\res\\values-night\\colors.xml",
                     "from": {
                         "startLines": "2,3",
                         "startColumns": "4,4",
@@ -65,12 +48,12 @@
                         "endOffsets": "195"
                     },
                     "to": {
-                        "startLines": "5",
+                        "startLines": "4",
                         "startColumns": "4",
-                        "startOffsets": "219",
-                        "endLines": "7",
+                        "startOffsets": "163",
+                        "endLines": "6",
                         "endColumns": "12",
-                        "endOffsets": "359"
+                        "endOffsets": "303"
                     }
                 }
             ]

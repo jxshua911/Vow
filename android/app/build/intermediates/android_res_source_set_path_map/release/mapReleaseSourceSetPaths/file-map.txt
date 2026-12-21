@@ -1,9 +1,0 @@
-com.vow.app-pngs-0 C:\Users\joshu\Vow\android\app\build\generated\res\pngs\release
-com.vow.app-resValues-1 C:\Users\joshu\Vow\android\app\build\generated\res\resValues\release
-com.vow.app-updated_navigation_xml-2 C:\Users\joshu\Vow\android\app\build\generated\updated_navigation_xml\release
-com.vow.app-packageReleaseResources-3 C:\Users\joshu\Vow\android\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
-com.vow.app-packageReleaseResources-4 C:\Users\joshu\Vow\android\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
-com.vow.app-release-5 C:\Users\joshu\Vow\android\app\build\intermediates\merged_res\release\mergeReleaseResources
-com.vow.app-main-6 C:\Users\joshu\Vow\android\app\src\main\res
-com.vow.app-release-7 C:\Users\joshu\Vow\android\app\src\release\res
-gradleHome-0 C:\Users\joshu\.gradle

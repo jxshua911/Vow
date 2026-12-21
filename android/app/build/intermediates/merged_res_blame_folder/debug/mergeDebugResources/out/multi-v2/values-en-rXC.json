@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.vow.app-mergeDebugResources-36:/values-en-rXC/values-en-rXC.xml",
+            "outputFile": "com.vow.app-mergeDebugResources-27:/values-en-rXC/values-en-rXC.xml",
             "map": [
                 {
                     "source": "C:\\Users\\joshu\\.gradle\\caches\\8.14.3\\transforms\\11094a199bb7945826b161d8a9c17beb\\transformed\\core-1.17.0\\res\\values-en-rXC\\values-en-rXC.xml",
