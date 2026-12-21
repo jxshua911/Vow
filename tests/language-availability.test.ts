@@ -12,6 +12,9 @@ test('VOW only offers languages that are fully translated across the app', async
   assert.match(onboarding, /only fully supported app language/);
   assert.match(profile, /English is the only fully supported app language/);
   assert.match(profile, /onLanguageChange/);
+  assert.match(profile, /useState\\(preferredLanguage \\|\\| 'en'\\)/);
+  assert.match(profile, /language === \\(preferredLanguage \\|\\| 'en'\\)/);
   assert.match(app, /const appLanguage = 'en'/);
+  assert.match(app, /if \\(\\(settings\\?\\.preferred_language \\|\\| 'en'\\) === language\\)/);
   assert.match(goalAi, /const preferredLanguage = "en"/);
 });
