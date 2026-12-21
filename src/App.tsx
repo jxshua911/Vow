@@ -411,6 +411,10 @@ function AppContent() {
     // Only English is advertised until all app surfaces have complete translations.
     if (nextLanguage !== 'en') throw new Error('That language is not fully supported yet.');
     const language = 'en';
+    if ((settings?.preferred_language || 'en') === language) {
+      try { localStorage.setItem('vow:language', language); } catch { /* best-effort preference cache */ }
+      return;
+    }
     const { error } = await supabase.from('user_settings').upsert({
       user_id: session.user.id,
       preferred_language: language,
