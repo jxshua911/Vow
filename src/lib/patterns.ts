@@ -1,4 +1,4 @@
-import type { Session, JournalEntry, PatternFinding } from '@/types/database';
+import type { Session, PatternFinding } from '@/types/database';
 import { dayName, timeOfDay } from './dates';
 
 /**
@@ -6,10 +6,7 @@ import { dayName, timeOfDay } from './dates';
  * Reasons over time-of-day/day-of-week, moved_count, and calendar adjacency.
  * Does NOT assert diagnoses — produces hypotheses with evidence for user confirmation.
  */
-export function detectPatterns(
-  sessions: Session[],
-  journalEntries: JournalEntry[] = []
-): PatternFinding[] {
+export function detectPatterns(sessions: Session[]): PatternFinding[] {
   const patterns: PatternFinding[] = [];
   const missedOrMoved = sessions.filter((s) => s.status === 'skipped' || s.status === 'moved');
 
@@ -106,26 +103,6 @@ export function detectPatterns(
     });
   }
 
-  // 6. Journal-linked context near missed sessions
-  if (journalEntries.length > 0) {
-    for (const s of missedOrMoved.filter((item) => item.scheduled_at).slice(0, 3)) {
-      if (!s.scheduled_at) continue;
-      const sessionDate = new Date(s.scheduled_at);
-      const nearby = journalEntries.filter((j) => {
-        const jd = new Date(j.created_at);
-        return Math.abs(jd.getTime() - sessionDate.getTime()) < 48 * 60 * 60 * 1000;
-      });
-      if (nearby.length > 0) {
-        patterns.push({
-          type: 'disruption',
-          description: `Journal entries near a missed session`,
-          evidence: nearby.map((j) => j.body.slice(0, 120)),
-          hypothesis: `Something noted in your journal around this time may have affected your ability to do this session.`,
-          proposed_adjustment: `If this was a legitimate disruption (illness, travel, crunch), mark it as a pause so it doesn't count as avoidance.`,
-        });
-      }
-    }
-  }
 
   return patterns;
 }

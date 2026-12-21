@@ -166,6 +166,7 @@ test('maps every AI classifier category family to a supported validator', () => 
   assert.equal(validateCategorySpecificDetail('Technology/Projects', 'Build the feature and run the acceptance tests', 1), null);
   assert.equal(validateCategorySpecificDetail('Career/Projects', 'Interview clients and revise the portfolio', 1), null);
   assert.equal(validateCategorySpecificDetail('Personal Development', 'Build a daily routine and review the habit', 1), null);
+  assert.equal(validateCategorySpecificDetail('productivity', 'Build a daily routine and review the habit', 1), null);
   assert.equal(validateCategorySpecificDetail('Creative Skills', 'Compose a draft and rehearse the performance', 1), null);
   assert.equal(validateCategorySpecificDetail('Practical Skills', 'Practise the technique and prepare the materials', 1), null);
 });

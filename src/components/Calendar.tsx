@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import type { Session } from '@/types/database';
 import { formatTime, toDateString } from '@/lib/dates';
 import { PageHeader } from './AppShell';
-import { NATIVE_CALENDAR_REDIRECT, WEB_CALENDAR_REDIRECT } from '@/lib/nativeAuth';
+import { NATIVE_CALENDAR_REDIRECT, getWebCalendarRedirectUri } from '@/lib/nativeAuth';
 import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/nativeCalendar';
 
 type CalendarEvent = { id: string; summary?: string; description?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } };
@@ -30,6 +30,29 @@ export function CalendarPage() {
   const [googleEvents, setGoogleEvents] = useState<CalendarEvent[]>([]);
   const [nativeEvents, setNativeEvents] = useState<NativeCalendarEvent[]>([]);
   const [googleConnected, setGoogleConnected] = useState(false);
+  const [phoneCalendarSyncEnabled, setPhoneCalendarSyncEnabled] = useState(false);
+
+  useEffect(() => {
+    const userId = authSession?.user.id;
+    if (!userId) {
+      setPhoneCalendarSyncEnabled(false);
+      return;
+    }
+    try {
+      setPhoneCalendarSyncEnabled(localStorage.getItem(`vow:native-calendar-sync:${userId}`) === 'true');
+    } catch {
+      setPhoneCalendarSyncEnabled(false);
+    }
+  }, [authSession?.user.id]);
+
+  useEffect(() => {
+    const syncStateChanged = (event: Event) => {
+      const enabled = (event as CustomEvent<boolean>).detail === true;
+      setPhoneCalendarSyncEnabled(enabled);
+    };
+    window.addEventListener('vow:native-calendar-sync-state', syncStateChanged);
+    return () => window.removeEventListener('vow:native-calendar-sync-state', syncStateChanged);
+  }, []);
   const [googleNeedsReauth, setGoogleNeedsReauth] = useState(false);
   const [googleStatusMessage, setGoogleStatusMessage] = useState<string | null>(null);
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -50,7 +73,20 @@ export function CalendarPage() {
   const createPanelRef = useRef<HTMLDivElement | null>(null);
   const routineInputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const loadSessions = useCallback(async () => { if (!authSession) { setLoading(false); return; } if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; } const start = new Date(); start.setMonth(start.getMonth() - 2); start.setHours(0,0,0,0); const end = new Date(); end.setMonth(end.getMonth() + 3); end.setHours(23,59,59,999); const { data, error: sessionsError } = await supabase.from('sessions').select('*').eq('user_id', authSession.user.id).or('and(scheduled_at.gte.' + start.toISOString() + ',scheduled_at.lte.' + end.toISOString() + '),scheduled_at.is.null').order('scheduled_at', { ascending: true, nullsFirst: false }); if (sessionsError) setError(navigator.onLine ? 'Could not refresh your schedule. Your saved calendar remains available.' : 'You’re offline. Reconnect to refresh your schedule.'); else { setSessions(data || []); setError(null); } setLoading(false); }, [authSession]);
+  const loadSessions = useCallback(async () => {
+    if (!authSession) { setLoading(false); return; }
+    if (!navigator.onLine) { setError('You’re offline. Reconnect to refresh your schedule.'); setLoading(false); return; }
+    // Load the user's full session history so past completed, missed, skipped
+    // and previously scheduled sessions remain visible when navigating back.
+    const { data, error: sessionsError } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('user_id', authSession.user.id)
+      .order('scheduled_at', { ascending: true, nullsFirst: false });
+    if (sessionsError) setError(navigator.onLine ? 'Could not refresh your schedule. Your saved calendar remains available.' : 'You’re offline. Reconnect to refresh your schedule.');
+    else { setSessions(data || []); setError(null); }
+    setLoading(false);
+  }, [authSession]);
   const checkGoogleConnection = useCallback(async () => {
     if (!authSession || !navigator.onLine) return false;
     try {
@@ -170,7 +206,7 @@ export function CalendarPage() {
     }
     return () => { disposed = true; window.removeEventListener('focus', refreshConnection); document.removeEventListener('visibilitychange', refreshConnection); if (resumeHandle) void resumeHandle.remove(); };
   }, [checkGoogleConnection, loadSessions, loadNativeEvents]);
-  async function connectGoogleCalendar() { if (!authSession) return; setConnectingGoogle(true); setError(null); setGoogleStatusMessage(null); try { const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : WEB_CALENDAR_REDIRECT; const { data, error: functionError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } }); if (functionError) throw functionError; if (!data?.authorizationUrl) throw new Error('Google Calendar authorization URL was not returned.'); if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl); } catch (err) { setConnectingGoogle(false); setError(err instanceof Error ? err.message : 'Could not start Google Calendar connection.'); } }
+  async function connectGoogleCalendar() { if (!authSession) return; setConnectingGoogle(true); setError(null); setGoogleStatusMessage(null); try { const redirectUri = Capacitor.isNativePlatform() ? NATIVE_CALENDAR_REDIRECT : getWebCalendarRedirectUri(); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-auth', { body: { action: 'start', redirectUri } }); if (functionError) throw functionError; if (!data?.authorizationUrl) throw new Error('Google Calendar authorization URL was not returned.'); if (Capacitor.isNativePlatform()) await Browser.open({ url: data.authorizationUrl }); else window.location.assign(data.authorizationUrl); } catch (err) { setConnectingGoogle(false); setError(err instanceof Error ? err.message : 'Could not start Google Calendar connection.'); } }
   function selectDate(day: Date) { const date = toDateString(day); setSelectedDate(date); setNewDate(date); setRoutineChange(''); setNewTitle(''); setShowCreate(true); requestAnimationFrame(() => { createPanelRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' }); }); }
   function openCreateForCurrentDate() { setSelectedDate(newDate); setShowCreate(true); requestAnimationFrame(() => createPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }
   async function createGoogleEvent() { if (!authSession || !googleConnected || (!newTitle.trim() && !routineChange.trim())) return; setCreatingEvent(true); setError(null); try { const title = newTitle.trim() || 'Routine change'; const description = routineChange.trim() || undefined; const start = new Date(`${newDate}T${newTime}`); const end = new Date(start.getTime() + Math.max(15, Number(newDuration) || 60) * 60000); const { data, error: functionError } = await supabase.functions.invoke('google-calendar-events', { headers: { Authorization: `Bearer ${authSession.access_token}` }, body: { action: 'create', event: { summary: title, description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, reminders: { useDefault: true } } } }); if (functionError) throw functionError; if (!data?.event) throw new Error('Google Calendar did not return the created event.'); const next = [...googleEvents, data.event]; setGoogleEvents(next); localStorage.setItem(`${CACHE_KEY_PREFIX}${authSession.user.id}`, JSON.stringify(next)); setShowCreate(false); setSelectedDate(null); setNewTitle(''); setRoutineChange(''); } catch (err) { setError(err instanceof Error ? err.message : 'Could not create Google Calendar event.'); } finally { setCreatingEvent(false); } }
@@ -213,7 +249,7 @@ export function CalendarPage() {
   const monthlyItems = useMemo(() => { const start = getMonthStart(currentDate); const end = getMonthEnd(currentDate); const sessionItems = sessions.filter((item) => { if (!item.scheduled_at) return false; const date = new Date(item.scheduled_at); return date >= start && date <= end; }).map((item) => ({ id: `session-${item.id}`, date: new Date(item.scheduled_at || ''), title: item.title, kind: 'Goal session' })); const googleItems = allCalendarEvents.map((event) => ({ event, date: eventDate(event) })).filter((item): item is { event: CalendarEvent; date: Date } => item.date !== null && item.date >= start && item.date <= end).map(({ event, date }) => ({ id: `google-${event.id}`, date, title: event.summary || 'Google event', kind: 'Calendar event' })); return [...sessionItems, ...googleItems].sort((a, b) => a.date.getTime() - b.date.getTime()); }, [currentDate, sessions, allCalendarEvents]);
   function movePeriod(direction: number) { const next = new Date(currentDate); if (mode === 'month') next.setMonth(next.getMonth() + direction); else next.setDate(next.getDate() + direction * 7); setCurrentDate(next); setShowAllMonthlyItems(false); }
 
-  return <div className="min-w-0 max-w-full overflow-x-clip">
+  return <div data-vow-tour="calendar" data-phone-calendar-sync={phoneCalendarSyncEnabled ? 'enabled' : 'disabled'} className="min-w-0 max-w-full overflow-x-clip">
     <PageHeader title="Calendar" subtitle="See your commitments alongside the rest of your life." />
     <div className="mb-8 flex flex-col gap-4"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><button onClick={() => movePeriod(-1)} className="w-11 h-11 min-h-11 border border-vow-border text-vow-muted" aria-label="Previous">←</button><button onClick={() => setCurrentDate(new Date())} className="px-3 h-11 border border-vow-border text-xs text-vow-muted">Today</button><button onClick={() => movePeriod(1)} className="w-11 h-11 min-h-11 border border-vow-border text-vow-muted" aria-label="Next">→</button></div><div className="flex border border-vow-border"><button onClick={() => setMode('month')} className={`px-3 py-2 text-xs ${mode === 'month' ? 'bg-vow-ink text-vow-bg' : 'text-vow-muted'}`}>Month</button><button onClick={() => setMode('week')} className={`px-3 py-2 text-xs ${mode === 'week' ? 'bg-vow-ink text-vow-bg' : 'text-vow-muted'}`}>Week</button></div></div><div className="flex items-center justify-between"><h2 className="vow-heading text-xl text-vow-ink">{mode === 'month' ? formatMonth(currentDate) : `${formatDay(calendarDays[0])} – ${formatDay(calendarDays[calendarDays.length - 1])}`}</h2><div className="flex items-center gap-4"><button onClick={loadGoogleEvents} disabled={!googleConnected || googleLoading} className="text-xs text-vow-muted disabled:opacity-40">{googleLoading ? 'Syncing...' : 'Refresh'}</button>{googleConnected && <button onClick={openCreateForCurrentDate} className="vow-btn-primary">+ Add event</button>}</div></div></div>
     {!googleConnected && <div className="border border-vow-border p-5 mb-8"><div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"><div><p className="text-sm text-vow-ink font-medium">Google account calendar (optional)</p><p className="text-xs text-vow-muted mt-1">Connect Google to view and manage Google Calendar events here. To add VOW sessions to your device calendar, use Phone calendar sync instead.</p>{googleStatusMessage && <p role="status" className="text-xs text-vow-muted mt-2">{googleStatusMessage}</p>}</div><button onClick={connectGoogleCalendar} disabled={connectingGoogle} className="vow-btn-primary disabled:opacity-50">{connectingGoogle ? 'Connecting...' : googleNeedsReauth ? 'Reconnect Google Calendar' : 'Connect Google Calendar'}</button></div></div>}

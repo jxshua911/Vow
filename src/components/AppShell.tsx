@@ -65,5 +65,5 @@ export function AppShell({ currentView, onNavigate, children }: AppShellProps) {
   </div>;
 }
 
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) { return <div className="flex items-start justify-between mb-5 md:mb-7 pb-4 md:pb-5 border-b border-vow-border"><div><h1 className="vow-heading text-2xl md:text-3xl text-vow-ink mb-1">{title}</h1>{subtitle && <p className="text-vow-muted text-sm">{subtitle}</p>}</div>{action}</div>; }
-export function NewButton({ onClick, label = 'New' }: { onClick: () => void; label?: string }) { return <button onClick={onClick} className="vow-btn-primary"><span aria-hidden="true">＋</span>{label}</button>; }
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) { return <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-5 md:mb-7 pb-4 md:pb-5 border-b border-vow-border"><div className="min-w-0 flex-1"><h1 className="vow-heading text-2xl md:text-3xl text-vow-ink mb-1">{title}</h1>{subtitle && <p className="text-vow-muted text-sm">{subtitle}</p>}</div>{action}</div>; }
+export function NewButton({ onClick, label = 'New' }: { onClick: () => void; label?: string }) { return <button onClick={onClick} data-vow-tour="create-goal" className="vow-btn-primary inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4 text-sm leading-none sm:w-auto"><span aria-hidden="true">＋</span><span>{label}</span></button>; }

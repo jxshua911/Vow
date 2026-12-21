@@ -220,11 +220,12 @@ async function cooldown(uid: string, k: CooldownKind) {
   }
 }
 async function reservePlanningEntitlement(
-  req: Request,
-  feature: "planning_action" | "adaptive_replan",
+  userId: string,
+  feature: "planning_action",
   metadata: Record<string, unknown>
 ) {
-  const { data, error } = await client(req).rpc("vow_reserve_entitlement", {
+  const { data, error } = await db().rpc("vow_reserve_entitlement_internal", {
+    p_user_id: userId,
     p_feature: feature,
     p_metadata: metadata,
   });
@@ -244,30 +245,25 @@ async function reservePlanningEntitlement(
   return data as Record<string, unknown>;
 }
 
-async function finalizePlanningEntitlement(req: Request, reservationId: string | null) {
+async function releasePlanningEntitlement(userId: string, reservationId: string | null) {
   if (!reservationId) return;
-  const { data, error } = await client(req).rpc("vow_finalize_entitlement_reservation", {
-    p_reservation_id: reservationId,
-  });
-  if (error || !data || (data as Record<string, unknown>).finalized !== true)
-    throw new Error("ENTITLEMENT_FINALIZE_FAILED");
-}
-
-async function releasePlanningEntitlement(req: Request, reservationId: string | null) {
-  if (!reservationId) return;
-  const { error } = await client(req).rpc("vow_release_entitlement_reservation", {
+  const { error } = await db().rpc("vow_release_entitlement_reservation_internal", {
+    p_user_id: userId,
     p_reservation_id: reservationId,
   });
   if (error) console.warn("entitlement reservation release failed", error.message);
 }
 async function record(
-  req: Request,
+  userId: string,
+  requestId: string,
   mode: "goal-clarify" | "goal-plan" | "chat",
   outcome: "success" | "error" | "blocked",
   latencyMs: number,
   errorCode?: string
 ) {
-  const { error } = await client(req).rpc("vow_record_ai_usage", {
+  const { error } = await db().rpc("vow_record_ai_usage_internal", {
+    p_request_id: requestId,
+    p_user_id: userId,
     p_mode: mode,
     p_outcome: outcome,
     p_latency_ms: latencyMs,
@@ -275,9 +271,9 @@ async function record(
   });
   if (error) console.warn("AI usage telemetry failed", error.message);
 }
-async function recordQualityAlert(req: Request, uid: string, goalId: string | null, mode: string, alertType: string, validationCode: string, goalTitle: string, details: Record<string, unknown>) {
-  const { error } = await client(req).rpc("vow_record_ai_quality_alert", {
-    p_user_id: uid,
+async function recordQualityAlert(userId: string, goalId: string | null, mode: string, alertType: string, validationCode: string, goalTitle: string, details: Record<string, unknown>) {
+  const { error } = await db().rpc("vow_record_ai_quality_alert_internal", {
+    p_user_id: userId,
     p_goal_id: goalId,
     p_mode: mode,
     p_alert_type: alertType,
@@ -354,12 +350,17 @@ async function searchKnowledge(query: string) {
     return [];
   }
 }
-async function claimGuardrail(req: Request) {
+async function claimGuardrail(userId: string, parentRequestId: string) {
   const requestId = crypto.randomUUID();
-  const reservation = Number(Deno.env.get("VOW_AI_RESERVATION_USD") || "0.01");
-  const { data, error } = await client(req).rpc("vow_claim_ai_guardrail", {
+  const configuredReservation = Number(Deno.env.get("VOW_AI_RESERVATION_USD") || "0.01");
+  const reservation = Number.isFinite(configuredReservation) && configuredReservation > 0
+    ? configuredReservation
+    : 0.01;
+  const { data, error } = await db().rpc("vow_claim_ai_guardrail_internal", {
     p_request_id: requestId,
-    p_reservation_usd: Number.isFinite(reservation) && reservation > 0 ? reservation : 0.01,
+    p_parent_request_id: parentRequestId,
+    p_user_id: userId,
+    p_reservation_usd: reservation,
   });
   if (error) throw new Error("AI_GUARDRAIL_CHECK_FAILED");
   if (!data || typeof data !== "object" || (data as Record<string, unknown>).allowed !== true) {
@@ -371,9 +372,10 @@ async function claimGuardrail(req: Request) {
   return requestId;
 }
 
-async function releaseGuardrail(req: Request, requestId: string) {
-  const { error } = await client(req).rpc("vow_release_ai_guardrail", {
+async function releaseGuardrail(userId: string, requestId: string) {
+  const { error } = await db().rpc("vow_release_ai_guardrail_internal", {
     p_request_id: requestId,
+    p_user_id: userId,
   });
   if (error) console.warn("AI guardrail release failed", error.message);
 }
@@ -472,6 +474,9 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
   let rateRetries = 0;
   let repairRetries = 0;
   let jsonMode = true;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let returnedModel = "openai/gpt-oss-20b";
 
   for (;;) {
     const controller = new AbortController();
@@ -506,10 +511,13 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
     if (response.ok) {
       const payload = JSON.parse(raw);
       const message = payload?.choices?.[0]?.message;
+      returnedModel = str(payload?.model, 120) || returnedModel;
+      totalInputTokens += Number(payload?.usage?.prompt_tokens) || 0;
+      totalOutputTokens += Number(payload?.usage?.completion_tokens) || 0;
       const content = message?.content;
       if (typeof content !== "string" || !content.trim()) throw new Error("GROQ_EMPTY_RESPONSE");
       try {
-        return parse(content);
+        return { result: parse(content), usage: { model: returnedModel, input_tokens: totalInputTokens, output_tokens: totalOutputTokens } };
       } catch (parseError) {
         if (repairRetries === 0) {
           repairRetries = 1;
@@ -555,81 +563,17 @@ async function callGroq(req: Request, messages: any[], kind: keyof typeof MAX, _
   }
 }
 
-async function callOpenAI(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new Error("OPENAI_API_KEY_MISSING");
+type AiProvider = "groq" | "mistral";
 
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages,
-        max_completion_tokens: MAX[kind],
-        temperature: 0.15,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    const raw = await r.text();
-    if (r.ok) {
-      const payload = JSON.parse(raw);
-      const message = payload?.choices?.[0]?.message;
-      const content = message?.content;
-      if (typeof content !== "string" || !content.trim()) throw new Error("OPENAI_EMPTY_RESPONSE");
-      return parse(content);
-    }
-
-    console.error("OpenAI provider error", { status: r.status });
-    throw new Error(`OPENAI_PROVIDER_ERROR_${r.status}`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-
-type AiProvider = "groq" | "mistral" | "qwen" | "nova";
-
-function providerWeights(): Record<AiProvider, number> {
-  // Stable priority order: try the primary provider first, then walk the
-  // configured fallbacks. A random first choice makes rate-limit incidents
-  // unpredictable and can repeatedly select a provider with no available quota.
-  const defaults: Record<AiProvider, number> = { mistral: 0.6, groq: 0.3, qwen: 0.07, nova: 0.03 };
-  try {
-    const raw = JSON.parse(Deno.env.get("VOW_AI_PROVIDER_WEIGHTS") || "{}");
-    for (const provider of ["groq", "mistral", "qwen", "nova"] as AiProvider[]) {
-      const value = Number(raw?.[provider]);
-      if (Number.isFinite(value) && value >= 0) defaults[provider] = value;
-    }
-  } catch {
-    console.warn("[VOW AI] Invalid VOW_AI_PROVIDER_WEIGHTS; using defaults.");
-  }
-  return defaults;
-}
+// Keep only the two approved providers for a predictable, low-cost provider path.
+const PROVIDER_PRIORITY: readonly AiProvider[] = ["groq", "mistral"];
 
 function providerOrder(): AiProvider[] {
-  const weights = providerWeights();
   const keyPresent: Record<AiProvider, boolean> = {
     groq: Boolean(Deno.env.get("GROQ_API_KEY")),
     mistral: Boolean(Deno.env.get("MISTRAL_API_KEY")),
-    qwen: Boolean(Deno.env.get("DASHSCOPE_API_KEY")),
-    nova: Boolean(Deno.env.get("AWS_BEARER_TOKEN_BEDROCK")),
   };
-  const enabled = (["groq", "mistral", "qwen", "nova"] as AiProvider[])
-    .filter((provider) => keyPresent[provider]);
-  const prioritized = enabled
-    .filter((provider) => weights[provider] > 0)
-    .sort((a, b) => weights[b] - weights[a]);
-  // A zero-weight provider is still a fallback; if all weights are zero,
-  // retain the documented deterministic order instead of disabling AI.
-  return [...prioritized, ...enabled.filter((provider) => !prioritized.includes(provider))];
+  return PROVIDER_PRIORITY.filter((provider) => keyPresent[provider]);
 }
 
 async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX) {
@@ -643,6 +587,9 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   const conversation = [...messages];
   let rateRetries = 0;
   let repairRetries = 0;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let returnedModel = model;
 
   for (;;) {
     const controller = new AbortController();
@@ -686,10 +633,28 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
     }
 
     const payload = JSON.parse(raw);
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("MISTRAL_EMPTY_RESPONSE");
+    returnedModel = str(payload?.model, 120) || returnedModel;
+    totalInputTokens += Number(payload?.usage?.prompt_tokens) || 0;
+    totalOutputTokens += Number(payload?.usage?.completion_tokens) || 0;
+    const choice = payload?.choices?.[0];
+    const rawContent = choice?.message?.content;
+    const content = typeof rawContent === "string"
+      ? rawContent
+      : Array.isArray(rawContent)
+        ? rawContent.filter((part: any) => typeof part?.text === "string").map((part: any) => part.text).join("")
+        : "";
+    if (!content.trim()) throw new Error("MISTRAL_EMPTY_RESPONSE");
+    console.log("[VOW AI] Mistral completion metadata", {
+      requested_model: model,
+      returned_model: str(payload?.model, 100) || model,
+      finish_reason: str(choice?.finish_reason, 40) || "unknown",
+      prompt_tokens: Number(payload?.usage?.prompt_tokens) || 0,
+      completion_tokens: Number(payload?.usage?.completion_tokens) || 0,
+      content_chars: content.length,
+      task: kind,
+    });
     try {
-      return parse(content);
+      return { result: parse(content), usage: { model: returnedModel, input_tokens: totalInputTokens, output_tokens: totalOutputTokens } };
     } catch (parseError) {
       if (repairRetries === 0) {
         repairRetries = 1;
@@ -711,105 +676,17 @@ async function callMistral(req: Request, messages: any[], kind: keyof typeof MAX
   }
 }
 
-async function callQwen(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("DASHSCOPE_API_KEY");
-  if (!key) throw new Error("QWEN_API_KEY_MISSING");
-  const baseUrl = (Deno.env.get("DASHSCOPE_BASE_URL") || "https://dashscope-us.aliyuncs.com/compatible-mode/v1").replace(/\/$/, "");
-  const model = Deno.env.get("QWEN_MODEL") || "qwen3.7-flash";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
+async function ai(req: Request, userId: string, parentRequestId: string, messages: any[], kind: keyof typeof MAX, researchRequired = false, usageLedger: any[] = []) {
+  const requestId = await claimGuardrail(userId, parentRequestId);
   try {
-    const r = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      signal: c.signal,
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: MAX[kind],
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-      }),
-    });
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Qwen provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "QWEN_429" : `QWEN_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("QWEN_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function callNova(req: Request, messages: any[], kind: keyof typeof MAX) {
-  const key = Deno.env.get("AWS_BEARER_TOKEN_BEDROCK");
-  if (!key) throw new Error("NOVA_API_KEY_MISSING");
-  const region = Deno.env.get("AWS_BEDROCK_REGION") || "us-east-1";
-  const model = Deno.env.get("AWS_NOVA_MODEL") || "amazon.nova-micro-v1:0";
-  const c = new AbortController();
-  const timer = setTimeout(() => c.abort(), 35000);
-  try {
-    const system = messages
-      .filter((m: any) => m?.role === "system")
-      .map((m: any) => ({ text: String(m.content || "") }))
-      .filter((m: any) => m.text);
-    const userMessages = messages
-      .filter((m: any) => m?.role !== "system")
-      .map((m: any) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: [{ text: String(m.content || "") }],
-      }));
-    const r = await fetch(
-      `https://bedrock-runtime.${region}.amazonaws.com/model/${encodeURIComponent(model)}/converse`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-        signal: c.signal,
-        body: JSON.stringify({
-          system,
-          messages: userMessages,
-          inferenceConfig: { maxTokens: MAX[kind], temperature: 0.2 },
-        }),
-      }
-    );
-    const raw = await r.text();
-    if (!r.ok) {
-      console.error("[VOW AI] Nova provider error", { status: r.status, error_code: providerErrorCode(raw) });
-      throw new Error(r.status === 429 ? "NOVA_429" : `NOVA_PROVIDER_ERROR_${r.status}`);
-    }
-    const payload = JSON.parse(raw);
-    const content = payload?.output?.message?.content
-      ?.filter((x: any) => typeof x?.text === "string")
-      ?.map((x: any) => x.text)
-      ?.join("");
-    if (!content?.trim()) throw new Error("NOVA_EMPTY_RESPONSE");
-    return parse(content);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researchRequired = false, preferFallback = false) {
-  const requestId = await claimGuardrail(req);
-  try {
-    const configuredProviders = providerOrder();
-    const providers = preferFallback && configuredProviders.length > 1
-      ? [...configuredProviders.slice(1), configuredProviders[0]]
-      : configuredProviders;
+    const providers = providerOrder();
     console.log("[VOW AI] Provider routing", {
+      request_id: parentRequestId,
+      requested_primary: "groq",
+      groq_configured: providers.includes("groq"),
       selected: providers[0] || "none",
       fallback_order: providers.slice(1),
-      weights: providerWeights(),
+      task: kind,
     });
 
     let lastError: unknown = null;
@@ -822,64 +699,37 @@ async function ai(req: Request, messages: any[], kind: keyof typeof MAX, researc
                 {
                   role: "system",
                   content:
-                    provider === "groq"
-                      ? "Groq does not support provider-side web research. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available. Do not claim extra research, and return the same valid JSON structure requested by the original prompt."
-                      : "Fallback provider mode: provider-side web research is unavailable on this path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
+                    "No live web-research tool is available inside this model call. Do not claim that you performed additional searches. Use the research results, VOW knowledge and user context already supplied, and return the exact JSON structure requested by the original prompt.",
                 },
               ]
             : messages;
 
-        const result =
+        const completion =
           provider === "groq"
             ? await callGroq(req, providerMessages, kind, researchRequired)
-            : provider === "mistral"
-              ? await callMistral(req, providerMessages, kind)
-              : provider === "qwen"
-                ? await callQwen(req, providerMessages, kind)
-                : await callNova(req, providerMessages, kind);
-        console.log("[VOW AI] Provider succeeded", { provider });
-        return result;
+            : await callMistral(req, providerMessages, kind);
+        const inputRate = provider === "groq" ? 0.17 : 0.15;
+        const outputRate = provider === "groq" ? 0.36 : 0.60;
+        const inputTokens = Number(completion.usage?.input_tokens) || 0;
+        const outputTokens = Number(completion.usage?.output_tokens) || 0;
+        usageLedger.push({ provider, model: completion.usage?.model || (provider === "groq" ? "openai/gpt-oss-20b" : Deno.env.get("MISTRAL_MODEL") || "mistral-small-latest"), input_tokens: inputTokens, output_tokens: outputTokens, cost_usd: (inputTokens * inputRate + outputTokens * outputRate) / 1000000, input_rate_usd_per_million: inputRate, output_rate_usd_per_million: outputRate, rate_basis: provider === "groq" ? "published-list-price" : "estimate-until-alias-confirmed", task: kind, status: "success" });
+        console.log("[VOW AI] Provider succeeded", { request_id: parentRequestId, provider, task: kind });
+        return completion.result;
       } catch (providerError) {
         lastError = providerError;
+        usageLedger.push({ provider, model: provider === "groq" ? "openai/gpt-oss-20b" : Deno.env.get("MISTRAL_MODEL") || "mistral-small-latest", input_tokens: 0, output_tokens: 0, cost_usd: 0, task: kind, status: "failed", error_code: providerError instanceof Error ? providerError.message : "PROVIDER_FAILED" });
         console.warn("[VOW AI] Provider failed; trying next provider", {
+          request_id: parentRequestId,
           provider,
+          task: kind,
           error: providerError instanceof Error ? providerError.message : String(providerError),
         });
       }
     }
 
-    // Paid fallback is deliberately opt-in during VOW launch.
-    // Keep this disabled while we are relying on free provider capacity.
-    if (Deno.env.get("VOW_AI_ENABLE_PAID_FALLBACK") === "true" && Deno.env.get("OPENAI_API_KEY")) {
-      const fallbackMessages = researchRequired
-        ? [
-            ...messages,
-            {
-              role: "system",
-              content:
-                "Emergency fallback mode: live web research is unavailable on this provider path. Do not claim that web research was performed. Use the supplied research results, VOW knowledge, and user context; no additional provider-side browser search is available on this path. Do not claim extra research, and return the same valid JSON structure requested by the original prompt.",
-            },
-          ]
-        : messages;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const result = await callOpenAI(req, fallbackMessages, kind);
-          console.log("[VOW AI] OpenAI emergency fallback succeeded", { attempt: attempt + 1 });
-          return result;
-        } catch (openaiError) {
-          lastError = openaiError;
-          console.error("[VOW AI] OpenAI emergency fallback failed", {
-            attempt: attempt + 1,
-            error: openaiError instanceof Error ? openaiError.message : String(openaiError),
-          });
-          if (attempt === 0) await sleep(500);
-        }
-      }
-    }
-
     throw lastError instanceof Error ? lastError : new Error("AI_PROVIDER_UNAVAILABLE");
   } finally {
-    await releaseGuardrail(req, requestId);
+    await releaseGuardrail(userId, requestId);
   }
 }
 async function researchGoalFacts(goalTitle: string, why: string) {
@@ -1231,6 +1081,8 @@ Deno.serve(async (req) => {
   let mode = "chat";
   let uid = "";
   const startedAt = Date.now();
+  const requestId = crypto.randomUUID();
+  const usageLedger: any[] = [];
   let entitlementReservationId: string | null = null;
   let entitlementFinalized = false;
   try {
@@ -1255,27 +1107,20 @@ Deno.serve(async (req) => {
     if (!p || typeof p !== "object")
       return json({ error: "Invalid request body." }, 400);
     const requestedMode = p?.mode;
-    mode = ["goal-clarify", "goal-plan", "chat"].includes(requestedMode)
+    mode = ["goal-clarify", "goal-plan", "goal-replan", "chat"].includes(requestedMode)
       ? requestedMode
       : "chat";
     const kind =
-      mode === "goal-plan"
+      mode === "goal-plan" || mode === "goal-replan"
         ? "plan"
         : mode === "goal-clarify"
         ? "clarify"
         : "chat";
     const g = p?.goal || {};
     const domain = g?.domain && typeof g.domain === "object" ? g.domain : {};
-    const { data: userSettings } = await client(req)
-      .from("user_settings")
-      .select("preferred_language")
-      .eq("user_id", uid)
-      .maybeSingle();
-    const preferredLanguage =
-      typeof userSettings?.preferred_language === "string" &&
-      userSettings.preferred_language.trim()
-        ? userSettings.preferred_language.trim().slice(0, 16)
-        : "en";
+    // Only English is fully translated across the app at this release stage.
+    // Do not generate a non-English plan while the surrounding UI remains English.
+    const preferredLanguage = "en";
     const rawTitle = typeof g?.title === "string" ? g.title.trim() : typeof g?.outcome === "string" ? g.outcome.trim() : "";
     const rawWhy = typeof g?.why_it_matters === "string" ? g.why_it_matters.trim() : "";
     const rawMessage = typeof p?.message === "string" ? p.message : "";
@@ -1287,6 +1132,8 @@ Deno.serve(async (req) => {
         { error: "A goal description is required for planning." },
         400
       );
+    if (mode === "goal-replan" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str(p?.goal_id, 64)))
+      return json({ error: "Choose a valid goal before replanning." }, 400);
     if (!message0 && !str(g?.title || g?.outcome, 300))
       return json(
         { error: "Please include what you would like help with." },
@@ -1308,12 +1155,11 @@ Deno.serve(async (req) => {
         429,
         { "Retry-After": String(wait) }
       );
-    const adaptive = mode === "chat" && /missed|rebuild|changed|realistic|adapt|schedule/i.test(message0);
-    const feature = mode === "goal-clarify"
-      ? null
-      : adaptive
-      ? "adaptive_replan"
-      : "planning_action";
+    // Planning actions are shared by successful initial plans and explicit
+    // AI replans. Clarification and ordinary coaching chat are not plan creation.
+    const feature = mode === "goal-plan" || mode === "goal-replan"
+      ? "planning_action"
+      : null;
     let entitlement: Record<string, unknown> = {
       allowed: true,
       reservation_id: null,
@@ -1321,8 +1167,12 @@ Deno.serve(async (req) => {
     };
     if (feature) {
       try {
-        entitlement = await reservePlanningEntitlement(req, feature, {
-          goal_id: typeof p?.goal_id === "string" ? p.goal_id : null,
+        entitlement = await reservePlanningEntitlement(uid, feature, {
+          goal_id: typeof p?.goal_id === "string"
+            ? p.goal_id
+            : typeof p?.goal?.id === "string"
+            ? p.goal.id
+            : null,
           prompt_type: feature,
           request_id: crypto.randomUUID(),
         });
@@ -1344,6 +1194,128 @@ Deno.serve(async (req) => {
       );
     entitlementReservationId =
       typeof entitlement.reservation_id === "string" ? entitlement.reservation_id : null;
+
+    if (mode === "goal-replan") {
+      const goalId = str(p?.goal_id, 64);
+      const { data: currentGoal, error: goalError } = await db()
+        .from("goals")
+        .select("id,user_id,title,outcome,why_it_matters,status,plan_json,plan_version,start_date,deadline,weekly_commitment_target")
+        .eq("id", goalId)
+        .eq("user_id", uid)
+        .maybeSingle();
+      if (goalError || !currentGoal || !["active", "locked"].includes(currentGoal.status)) {
+        throw new Error("GOAL_NOT_FOUND_OR_NOT_ACTIVE");
+      }
+
+      const { data: currentSessions, error: sessionsError } = await db()
+        .from("sessions")
+        .select("id,title,notes,status,scheduled_at,day_of_week,duration_minutes")
+        .eq("goal_id", goalId)
+        .eq("user_id", uid)
+        .order("scheduled_at", { ascending: true });
+      if (sessionsError) throw new Error("REPLAN_SESSIONS_UNAVAILABLE");
+      const sessionRows = Array.isArray(currentSessions) ? currentSessions : [];
+      const remainingSessions = sessionRows.filter((item: any) => item.status === "scheduled" || item.status === "moved");
+      const completedSessions = sessionRows.filter((item: any) => item.status === "completed");
+      const skippedSessions = sessionRows.filter((item: any) => item.status === "skipped");
+      if (!remainingSessions.length) throw new Error("NO_REMAINING_SESSIONS");
+      if (remainingSessions.length > 100) throw new Error("TOO_MANY_REMAINING_SESSIONS");
+
+      const savedPlan = currentGoal.plan_json && typeof currentGoal.plan_json === "object"
+        ? currentGoal.plan_json
+        : {};
+      const replanResult = await ai(req, uid, requestId, [
+        {
+          role: "system",
+          content: `You are VOW's adaptive re-planning engine. Rebuild the strategy for the remaining sessions of an existing goal using the user's actual progress. Return ONLY JSON with exactly two top-level fields: summary (a concise, useful explanation) and session_updates (an array). Each session_updates item must contain session_id, title, and notes. Return exactly one update for every remaining session supplied, using the exact existing session_id. Do not add, omit, duplicate, or invent session IDs. Do not include completed or skipped sessions in session_updates. Completed and skipped sessions are immutable history and must remain untouched. Keep each remaining session's existing scheduled date, weekday, and duration unchanged; the user can reschedule timing separately. Rewrite only the remaining session content so it follows logically from completed work and accounts for skipped or missed work. Preserve the original goal ambition while making the next steps achievable. Avoid repeating completed work unless a short refresher is genuinely necessary. Each title must be 1-180 characters. Each notes field must be 1-5000 characters and use this readable line format: Task: [specific task]
+Purpose: [why it matters]
+Target: [observable finish condition]
+Step 1: [concrete action]
+Step 2: [concrete action], with further numbered steps when useful. Be domain-specific and measurable, not generic motivational coaching. Do not access or use private journal entries. Do not claim the plan has been applied; this response is the proposed content for the atomic save operation.`,
+        },
+        {
+          role: "user",
+          content: JSON.stringify({
+            request: message0 || "Rebuild the remaining sessions around my current progress.",
+            goal: {
+              title: str(currentGoal.title, 300),
+              outcome: str(currentGoal.outcome, 500),
+              why_it_matters: str(currentGoal.why_it_matters, 500),
+              start_date: str(currentGoal.start_date, 30),
+              deadline: str(currentGoal.deadline, 30),
+              weekly_commitment_target: currentGoal.weekly_commitment_target,
+              saved_plan: savedPlan,
+            },
+            completed_sessions: completedSessions.slice(-30).map((item: any) => ({
+              title: str(item.title, 180),
+              notes: str(item.notes, 1600),
+              scheduled_at: item.scheduled_at,
+              duration_minutes: item.duration_minutes,
+            })),
+            skipped_sessions: skippedSessions.slice(-20).map((item: any) => ({
+              title: str(item.title, 180),
+              notes: str(item.notes, 1000),
+              scheduled_at: item.scheduled_at,
+            })),
+            remaining_sessions: remainingSessions.map((item: any) => ({
+              session_id: item.id,
+              title: str(item.title, 180),
+              notes: str(item.notes, 1800),
+              scheduled_at: item.scheduled_at,
+              day_of_week: item.day_of_week,
+              duration_minutes: item.duration_minutes,
+              status: item.status,
+            })),
+          }),
+        },
+      ], "plan", false, usageLedger);
+
+      const summary = str(replanResult?.summary, 1200);
+      const rawUpdates = Array.isArray(replanResult?.session_updates) ? replanResult.session_updates : [];
+      const allowedIds = new Set(remainingSessions.map((item: any) => item.id));
+      const seenIds = new Set<string>();
+      const sessionUpdates = rawUpdates.map((item: any) => {
+        const sessionId = str(item?.session_id, 64);
+        const title = str(item?.title, 180);
+        const notes = str(item?.notes, 5000);
+        if (!allowedIds.has(sessionId) || seenIds.has(sessionId) || !title || !notes.startsWith("Task:")) {
+          throw new Error("INVALID_REPLAN_OUTPUT");
+        }
+        const normalizedNotes = notes.replace(/^Task:.*$/m, `Task: ${title}`);
+        seenIds.add(sessionId);
+        return { session_id: sessionId, title, notes: normalizedNotes };
+      });
+      if (!summary || sessionUpdates.length !== remainingSessions.length || seenIds.size !== remainingSessions.length) {
+        throw new Error("INVALID_REPLAN_OUTPUT");
+      }
+
+      const { data: applyResult, error: applyError } = await db().rpc("vow_apply_goal_replan_internal", {
+        p_user_id: uid,
+        p_goal_id: goalId,
+        p_expected_plan_version: Number(currentGoal.plan_version || 0),
+        p_summary: summary,
+        p_session_updates: sessionUpdates,
+        p_reservation_id: entitlementReservationId,
+      });
+      if (applyError || !applyResult || typeof applyResult !== "object") {
+        console.error("[VOW AI] Atomic replan application failed:", applyError?.message || "Invalid RPC response");
+        throw new Error(applyError?.message === "PLAN_VERSION_CONFLICT" ? "PLAN_VERSION_CONFLICT" : "REPLAN_APPLY_FAILED");
+      }
+      entitlementFinalized = true;
+      entitlementReservationId = null;
+      await record(uid, requestId, "goal-plan", "success", Date.now() - startedAt);
+      return json({
+        replanned: true,
+        summary,
+        updated_sessions: Number(applyResult.updated_sessions || sessionUpdates.length),
+        plan_version: Number(applyResult.plan_version || Number(currentGoal.plan_version || 0) + 1),
+        completed_sessions_preserved: true,
+        skipped_sessions_preserved: true,
+        _vow_usage: usageLedger,
+        _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
+      });
+    }
+
     const w = weeks(g),
       ds = days(p?.available_days, g?.weekly_commitment_target || 3),
       answers = Array.isArray(p?.answers)
@@ -1386,16 +1358,14 @@ Deno.serve(async (req) => {
       detectAmbiguousTerms(g?.outcome || "") ||
       hasNamedEntity ||
       /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
-    const [goalsResult, journalResult, knowledge, research] = await Promise.all([
+    const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
-      client(req).from("journal_entries").select("body, created_at, linked_goal_id").eq("user_id", uid).order("created_at", { ascending: false }).limit(10),
       searchKnowledge(knowledgeQuery),
       mode === "goal-plan" || researchRequired
         ? researchGoalFacts(str(g?.title || g?.outcome, 300), str(g?.why_it_matters, 500))
         : Promise.resolve([]),
     ]);
     const userGoals = goalsResult.data;
-    const userJournal = journalResult.data;
     const context = {
       goal: {
         title: str(g?.title || g?.outcome, 300),
@@ -1417,11 +1387,6 @@ Deno.serve(async (req) => {
         outcome: str(item?.outcome, 240),
         why_it_matters: str(item?.why_it_matters, 240),
       })),
-      journalEntries: (userJournal || []).slice(0, 5).map((item: any) => ({
-        body: str(item?.body, 600),
-        created_at: item?.created_at,
-        linked_goal_id: item?.linked_goal_id,
-      })),
       knowledge,
       research,
     };
@@ -1431,13 +1396,13 @@ Deno.serve(async (req) => {
     if (!fallbackCategory || fallbackCategory === "Unknown" || fallbackCategory === "General") {
       try {
         console.log("[VOW AI] Calling AI classification...");
-        const classResult = await ai(req, [
+        const classResult = await ai(req, uid, requestId, [
           {
             role: "system",
             content: `Classify the user's goal into exactly one of these supported categories: Sports, Languages, Crafts/Hobbies, Education, Reading, Mindfulness, Technology/Projects, Career/Projects, Personal Development, Life Admin, Communication, Wellbeing, Creative Skills, Travel, Learning, Practical Skills, Finance, Productivity. Based on the goal title and any provided research or context, determine the single best-fitting category. Return ONLY JSON: {"category": "string"}. Do not return 'General'.`
           },
           { role: "user", content: `Goal: ${str(g?.title || g?.outcome, 300)}. Context: ${str(g?.why_it_matters, 500)}` }
-        ], "clarify", researchRequired);
+        ], "clarify", researchRequired, usageLedger);
         console.log("[VOW AI] Classification result:", classResult);
         
         const validCategories = ["Sports", "Languages", "Crafts/Hobbies", "Education", "Reading", "Mindfulness", "Technology/Projects", "Career/Projects", "Personal Development", "Life Admin", "Communication", "Wellbeing", "Creative Skills", "Travel", "Learning", "Practical Skills", "Finance", "Productivity"];
@@ -1468,22 +1433,23 @@ Deno.serve(async (req) => {
       let r: any;
       let usedFallback = false;
       try {
-        r = await ai(req,
+        r = await ai(req, uid, requestId,
           [
             {
               role: "system",
-              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Use the supplied VOW knowledge base, domain profile, previous goals, recent journal context, and research results as your first planning reference. Use previous goals and journal entries only to personalise the plan when they are relevant to the current goal. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ],
           "clarify",
-          researchRequired
+          researchRequired,
+          usageLedger
         );
       } catch (e) {
         console.warn("clarify AI error", e);
         const errorCode = e instanceof Error ? e.message : String(e);
-        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|QWEN_API_KEY_MISSING|NOVA_API_KEY_MISSING|GROQ_429|MISTRAL_429|QWEN_429|NOVA_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|QWEN_PROVIDER_ERROR_\d+|NOVA_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|QWEN_EMPTY_RESPONSE|NOVA_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
-          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|OPENAI_API_KEY_MISSING|OPENAI_PROVIDER_ERROR_\d+|OPENAI_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+        const providerFailure = /^(GROQ_API_KEY_MISSING|MISTRAL_API_KEY_MISSING|GROQ_429|MISTRAL_429|GROQ_PROVIDER_ERROR_\d+|MISTRAL_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|MISTRAL_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
+          /^(GROQ_API_KEY_MISSING|GROQ_429|GROQ_PROVIDER_ERROR_\d+|GROQ_EMPTY_RESPONSE|INVALID_AI_JSON|AI_RESEARCH_NOT_PERFORMED|AI_USAGE_CHECK_FAILED)$/.test(errorCode) ||
           (e instanceof TypeError && /fetch|network|timeout/i.test(errorCode)) ||
           (e instanceof Error && e.name === "AbortError");
         if (!providerFailure) throw e;
@@ -1531,24 +1497,16 @@ Deno.serve(async (req) => {
         Math.max(1, Number(r.recommended_duration_weeks) || w)
       );
       r.rationale = str(r.rationale, 500);
-      if (usedFallback && entitlementReservationId) {
-        await releasePlanningEntitlement(req, entitlementReservationId);
-        entitlementReservationId = null;
-      }
-      await record(req, "goal-clarify", "success", Date.now() - startedAt);
-      if (entitlementReservationId) {
-        await finalizePlanningEntitlement(req, entitlementReservationId);
-        entitlementFinalized = true;
-      }
-      return json({ structured: r, text: JSON.stringify(r) });
+      await record(uid, requestId, "goal-clarify", "success", Date.now() - startedAt);
+      return json({ structured: r, text: JSON.stringify(r), _vow_usage: usageLedger, _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt } });
     }
     if (mode === "goal-plan") {
       const planMessages = [
             {
               role: "system",
-              content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. The VOW knowledge base, domain profile, previous goals, and recent journal context are core references: use relevant entries to ground methodology, actions, metrics and cautions before using web research. Use real-time web search and visit authoritative sources when current or specialist information can improve the plan. Use the supplied research results when available. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use previous goals and recent journal entries as personal context when relevant, but never expose unrelated private details or assume that past goals must continue. Never fill missing personal context with boilerplate. Verify resource URLs with web_search: when suitable, include one direct, genuinely relevant YouTube video and one authoritative website for this exact goal and level. Do not invent titles or URLs; omit an unavailable resource rather than fabricate it. The app may add clearly labelled YouTube searches and app suggestions separately. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
+              content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. First assess what is achievable within the selected duration, the user's current level, selected days, and session lengths. If the full ambition is too broad for this timeframe, do not reject the goal or pretend the full outcome is achievable. Preserve the original ambition in the goal title, define a concrete and achievable near-term outcome in outcome and success_metric, and provide a concise scope_adjustment explaining what this plan can realistically achieve and what remains a longer-term aim. Make the progression useful rather than trivial, and never promise fluency, mastery, exam passes, revenue, or performance results that the timeframe cannot support. The VOW knowledge base, domain profile, prior goals, and research results are core references: use relevant entries to ground methodology, actions, metrics and cautions before using web research. Use real-time web search and visit authoritative sources when current or specialist information can improve the plan. Use the supplied research results when available. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use prior goals as personal context only when relevant, but never assume that past goals must continue. Journal entries are private and must not be accessed or used for goal planning. Never fill missing personal context with boilerplate. Verify resource URLs with web_search: when suitable, include one direct, genuinely relevant YouTube video and one authoritative website for this exact goal and level. Do not invent titles or URLs; omit an unavailable resource rather than fabricate it. The app may add clearly labelled YouTube searches and app suggestions separately. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
                 ", "
-              )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with outcome, success_metric, baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (one object per week, each containing week and sessions; sessions must contain one concrete, distinct session for each selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions (for every week, 3-6 meaningful objects with type,title,instructions,substeps (2-5 ordered concrete strings), and optional children for nested domain-specific groups/actions; type must be category for a grouping with children, exercise for an individual physical exercise, task for other executable work, or rest for an explicit break; every rest action must include duration_seconds as a positive integer and a clear title, and may omit instructions/substeps; children use the same recursive structure to a maximum depth of 5; use sets,reps,rest_seconds only when relevant and duration_minutes only when useful; include measurable completion criteria in instructions or target_metric; later weeks must remain equally executable, not become vague outlines)), session_templates (fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions), weekly_focus (exactly one string per week), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-4 objects with url,title,resource_type). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
+              )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with outcome, success_metric, scope_adjustment (a concise explanation when the requested ambition is broader than this timeframe, otherwise null), baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (one object per week, each containing week and sessions; sessions must contain one concrete, distinct session for each selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions (for every week, 3-6 meaningful objects with type,title,instructions,substeps (2-5 ordered concrete strings), and optional children for nested domain-specific groups/actions; type must be category for a grouping with children, exercise for an individual physical exercise, task for other executable work, or rest for an explicit break; every rest action must include duration_seconds as a positive integer and a clear title, and may omit instructions/substeps; children use the same recursive structure to a maximum depth of 5; use sets,reps,rest_seconds only when relevant and duration_minutes only when useful; include measurable completion criteria in instructions or target_metric; later weeks must remain equally executable, not become vague outlines)), session_templates (fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions), weekly_focus (exactly one string per week), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-4 objects with url,title,resource_type). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
 
 CORE EXECUTION-STRUCTURE RULE: Do NOT use one generic action recipe for every goal. First infer the actual work system implied by the goal, then build each session around that system. A session is an executable work block, not a motivational theme. Its task/title must tell the user what they are doing today; its purpose explains why it matters; its actions and ordered substeps describe exactly what to do; its target_metric defines observable completion. Use meaningful domain-native groupings (for example, concepts and question types for study, project phases and deliverables for product work, muscle groups for training, recipe stages for cooking, transactions and savings calculations for finance, techniques and finished artefacts for creative practice). Do not force irrelevant labels such as muscle groups, sets/reps, or study questions into unrelated domains.
 
@@ -1572,7 +1530,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           ];
       let b: any;
       try {
-        b = await ai(req, planMessages, "plan", researchRequired);
+        b = await ai(req, uid, requestId, planMessages, "plan", researchRequired, usageLedger);
       } catch (e) {
         console.warn("plan AI failed", e);
         throw e;
@@ -1588,9 +1546,11 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "What current skill level, starting point, or constraint should VOW account for?"
           );
         }
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json({
+          _vow_usage: usageLedger,
+          _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
           structured: {
             clarification_needed: true,
             questions: followupQuestions,
@@ -1617,10 +1577,10 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           validation_error: validationError,
         });
         try {
-          const retry = await ai(req, [
+          const retry = await ai(req, uid, requestId, [
             {
               role: "system",
-              content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the goal, duration, selected days, required fields, and supported references. Repair the stated validation error directly. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
+              content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the original ambition, duration, selected days, required fields, and supported references. Repair the stated validation error directly. Assess feasibility against the timeframe and available sessions: if the full ambition is too broad, keep it as the original goal title, narrow outcome and success_metric to an achievable first phase, and explain the boundary in scope_adjustment instead of rejecting the plan. Do not promise mastery or results that the available time cannot support. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
             },
             {
               role: "user",
@@ -1634,7 +1594,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
                 draft_plan: b,
               }),
             },
-          ], "planRetry", false, true);
+          ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
             validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
@@ -1646,7 +1606,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           }
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError);
-          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429", "QWEN_429", "NOVA_429"].includes(retryErrorMessage);
+          validationRetryRateLimited = ["GROQ_429", "MISTRAL_429"].includes(retryErrorMessage);
           console.warn("[VOW AI] Plan quality retry failed", {
             validation_error: validationError,
             error_code: validationRetryRateLimited ? retryErrorMessage : "PLAN_RETRY_FAILED",
@@ -1654,7 +1614,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         }
       }
       if (validationError && validationRetryRateLimited) {
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
           { error: "VOW AI is temporarily busy and could not repair the draft plan. Please try again shortly." },
@@ -1681,7 +1641,6 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             ? "action_tree_blocked"
             : "plan_quality_blocked";
         await recordQualityAlert(
-          req,
           uid,
           typeof p?.goal_id === "string" ? p.goal_id : null,
           "goal-plan",
@@ -1695,7 +1654,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             knowledge_entries: knowledge.length,
           }
         );
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
           {
@@ -1718,7 +1677,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             .filter((m: any) => m.title)
         : [];
       if (!milestones.length) {
-        await releasePlanningEntitlement(req, entitlementReservationId);
+        await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
           { error: "VOW AI returned a plan without valid milestones. Please try again." },
@@ -1739,14 +1698,20 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           g?.schedule_times_enabled === true
         ),
       };
-      await record(req, "goal-plan", "success", Date.now() - startedAt);
-      await finalizePlanningEntitlement(req, entitlementReservationId);
-      entitlementFinalized = true;
-      return json({ structured: result, text: JSON.stringify(result) });
+      await record(uid, requestId, "goal-plan", "success", Date.now() - startedAt);
+      // Keep the reservation open while the user reviews the generated plan.
+      // The lock_goal_plan_and_commit RPC finalizes it atomically with saving.
+      return json({
+        structured: result,
+        text: JSON.stringify(result),
+        entitlement_reservation_id: entitlementReservationId,
+        _vow_usage: usageLedger,
+        _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
+      });
     }
     let r: any;
     try {
-      r = await ai(req,
+      r = await ai(req, uid, requestId,
         [
           {
             role: "system",
@@ -1756,31 +1721,33 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           { role: "user", content: JSON.stringify({ message, ...context }) },
         ],
         "chat",
-        researchRequired
+        researchRequired,
+        usageLedger
       );
     } catch (e) {
       console.warn("chat AI failed", e);
       throw e;
     }
-    await record(req, "chat", "success", Date.now() - startedAt);
-    await finalizePlanningEntitlement(req, entitlementReservationId);
-    entitlementFinalized = true;
+    await record(uid, requestId, "chat", "success", Date.now() - startedAt);
     const chatText = typeof r === "string"
       ? str(r, 1600)
       : str(r?.text ?? r?.output_text ?? r?.response ?? r?.answer, 1600);
     return json({
       text: chatText || "I couldn't generate a response right now.",
+      _vow_usage: usageLedger,
+      _vow_request: { id: requestId, mode, latency_ms: Date.now() - startedAt },
     });
   } catch (e) {
     if (entitlementReservationId && !entitlementFinalized) {
-      await releasePlanningEntitlement(req, entitlementReservationId);
+      await releasePlanningEntitlement(uid, entitlementReservationId);
       entitlementReservationId = null;
     }
     const m = e instanceof Error ? e.message : String(e);
-    const telemetryMode =
-      mode === "goal-clarify" || mode === "goal-plan" || mode === "chat"
-        ? mode
-        : "chat";
+    const telemetryMode = mode === "goal-replan"
+      ? "goal-plan"
+      : mode === "goal-clarify" || mode === "goal-plan" || mode === "chat"
+      ? mode
+      : "chat";
     const blocked =
       m === "AI_CONCURRENCY_LIMIT" ||
       m === "AI_USER_DAILY_LIMIT" ||
@@ -1804,12 +1771,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "ENTITLEMENT_FINALIZE_FAILED",
             "GROQ_API_KEY_MISSING",
             "MISTRAL_API_KEY_MISSING",
-            "QWEN_API_KEY_MISSING",
-            "NOVA_API_KEY_MISSING",
             "MISTRAL_429",
-            "QWEN_429",
-            "NOVA_429",
-            "OPENAI_API_KEY_MISSING",
             "AI_RESEARCH_NOT_PERFORMED",
             "GROQ_EMPTY_RESPONSE",
             "MISTRAL_EMPTY_RESPONSE",
@@ -1819,7 +1781,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           : "AI_REQUEST_FAILED";
     if (uid) {
       await record(
-        req,
+        uid,
+        requestId,
         telemetryMode,
         blocked ? "blocked" : "error",
         Date.now() - startedAt,
@@ -1827,7 +1790,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       );
     }
     console.error("vow-goal-ai", { mode, error_code: telemetryCode });
-    if (m === "GROQ_429" || m === "MISTRAL_429" || m === "QWEN_429" || m === "NOVA_429")
+    if (m === "GROQ_429" || m === "MISTRAL_429")
       return json(
         { error: "VOW AI is temporarily busy. Please try again shortly." },
         429,
@@ -1865,11 +1828,16 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         503
       );
     }
+    if (mode === "goal-replan") {
+      if (m === "NO_REMAINING_SESSIONS") return json({ error: "There are no remaining sessions to replan." }, 409);
+      if (m === "GOAL_NOT_FOUND_OR_NOT_ACTIVE") return json({ error: "This goal is no longer active. Refresh your goals and try again." }, 404);
+      if (m === "PLAN_VERSION_CONFLICT") return json({ error: "This goal changed while VOW was replanning it. Refresh the goal and try again." }, 409);
+      if (m === "INVALID_REPLAN_OUTPUT") return json({ error: "VOW could not produce a complete, safe revision. Your existing plan was left unchanged. Please try again." }, 503);
+      return json({ error: "VOW could not safely apply the revised remaining plan. Your existing sessions were left unchanged. Please try again." }, 503);
+    }
     if (
       m === "GROQ_API_KEY_MISSING" ||
       m === "MISTRAL_API_KEY_MISSING" ||
-      m === "QWEN_API_KEY_MISSING" ||
-      m === "NOVA_API_KEY_MISSING" ||
       m === "AI_PROVIDER_UNAVAILABLE"
     )
       return json({ error: "VOW AI is temporarily unavailable." }, 503);
