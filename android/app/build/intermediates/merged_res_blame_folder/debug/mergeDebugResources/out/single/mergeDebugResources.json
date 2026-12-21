@@ -1,90 +1,82 @@
 [
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_vow_splash_logo_source.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\vow_splash_logo_source.xml"
+        "merged": "com.vow.app-debug-38:/layout_activity_main.xml.flat",
+        "source": "com.vow.app-main-40:/layout/activity_main.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable-night_ic_vow_splash.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable-night\\ic_vow_splash.xml"
+        "merged": "com.vow.app-debug-38:/drawable-night_vow_splash_logo_source.xml.flat",
+        "source": "com.vow.app-main-40:/drawable-night/vow_splash_logo_source.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\layout_activity_main.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\layout\\activity_main.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_vow_splash_logo.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\vow_splash_logo.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\mipmap-anydpi_ic_launcher.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\mipmap-anydpi\\ic_launcher.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_vow_empty_splash.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\vow_empty_splash.xml"
+        "merged": "com.vow.app-debug-38:/drawable_vow_splash_logo.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/vow_splash_logo.xml"
     },
     {
         "merged": "com.vow.app-debug-38:/drawable-night-nodpi_vow_splash_artwork.png.flat",
         "source": "com.vow.app-main-40:/drawable-night-nodpi/vow_splash_artwork.png"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_ic_vow_monochrome.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\ic_vow_monochrome.xml"
+        "merged": "com.vow.app-debug-38:/xml_config.xml.flat",
+        "source": "com.vow.app-main-40:/xml/config.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\xml_config.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\xml\\config.xml"
+        "merged": "com.vow.app-debug-38:/drawable_vow_splash_logo_source.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/vow_splash_logo_source.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable-night_splash.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable-night\\splash.xml"
+        "merged": "com.vow.app-debug-38:/mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "com.vow.app-main-40:/mipmap-anydpi-v26/ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.vow.app-debug-38:/drawable-night_ic_vow_splash.xml.flat",
+        "source": "com.vow.app-main-40:/drawable-night/ic_vow_splash.xml"
+    },
+    {
+        "merged": "com.vow.app-debug-38:/drawable_ic_stat_vow.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/ic_stat_vow.xml"
+    },
+    {
+        "merged": "com.vow.app-debug-38:/xml_file_paths.xml.flat",
+        "source": "com.vow.app-main-40:/xml/file_paths.xml"
+    },
+    {
+        "merged": "com.vow.app-debug-38:/drawable-nodpi_vow_splash_artwork.png.flat",
+        "source": "com.vow.app-main-40:/drawable-nodpi/vow_splash_artwork.png"
+    },
+    {
+        "merged": "com.vow.app-debug-38:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.vow.app-main-40:/mipmap-anydpi-v26/ic_launcher.xml"
     },
     {
         "merged": "com.vow.app-debug-38:/drawable_splash.xml.flat",
         "source": "com.vow.app-main-40:/drawable/splash.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable-nodpi_vow_splash_artwork.png.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable-nodpi\\vow_splash_artwork.png"
+        "merged": "com.vow.app-debug-38:/drawable_vow_empty_splash.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/vow_empty_splash.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_splash.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\splash.xml"
+        "merged": "com.vow.app-debug-38:/drawable_ic_vow_splash.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/ic_vow_splash.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\mipmap-anydpi-v26_ic_launcher_round.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\mipmap-anydpi-v26\\ic_launcher_round.xml"
+        "merged": "com.vow.app-debug-38:/mipmap-anydpi_ic_launcher.xml.flat",
+        "source": "com.vow.app-main-40:/mipmap-anydpi/ic_launcher.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_vow_logo_foreground.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\vow_logo_foreground.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_ic_stat_vow.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\ic_stat_vow.xml"
+        "merged": "com.vow.app-debug-38:/drawable_vow_logo_foreground.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/vow_logo_foreground.xml"
     },
     {
         "merged": "com.vow.app-debug-38:/drawable-night_splash.xml.flat",
         "source": "com.vow.app-main-40:/drawable-night/splash.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\mipmap-anydpi-v26_ic_launcher.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\mipmap-anydpi-v26\\ic_launcher.xml"
+        "merged": "com.vow.app-debug-38:/mipmap-anydpi_ic_launcher_round.xml.flat",
+        "source": "com.vow.app-main-40:/mipmap-anydpi/ic_launcher_round.xml"
     },
     {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable_ic_vow_splash.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable\\ic_vow_splash.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\xml_file_paths.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\xml\\file_paths.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\drawable-night_vow_splash_logo_source.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\drawable-night\\vow_splash_logo_source.xml"
-    },
-    {
-        "merged": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-debug-38:\\mipmap-anydpi_ic_launcher_round.xml.flat",
-        "source": "C:\\Users\\joshu\\.gradle\\daemon\\8.14.3\\com.vow.app-main-40:\\mipmap-anydpi\\ic_launcher_round.xml"
+        "merged": "com.vow.app-debug-38:/drawable_ic_vow_monochrome.xml.flat",
+        "source": "com.vow.app-main-40:/drawable/ic_vow_monochrome.xml"
     }
 ]
