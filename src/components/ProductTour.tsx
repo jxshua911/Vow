@@ -17,20 +17,20 @@ const tourSteps = [
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="personalised-plan"], [data-vow-tour="goal-plan"]',
+    target: '[data-vow-tour="goal-detail"]',
     title: 'Your personalised plan',
     body: 'Open a goal to see its practical steps, milestones and schedule, built around your goal and the time you can commit.',
     openFirstGoal: true,
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="sessions-progress"], [data-vow-tour="goal-plan"]',
+    target: '[data-vow-tour="sessions-progress"], [data-vow-tour="goal-detail"]',
     title: 'Sessions and progress',
     body: 'Work through sessions, record completed commitments and see how your progress is developing.',
   },
   {
     view: 'goals',
-    target: '[data-vow-tour="adapt-plan"], [data-vow-tour="goal-plan"]',
+    target: '[data-vow-tour="adapt-plan"], [data-vow-tour="goal-detail"]',
     title: 'Adapt when life changes',
     body: 'Reschedule a session or ask the Planning Assistant to adjust the remaining plan. Completed work stays recorded; VOW should adapt around it.',
   },
@@ -69,45 +69,60 @@ export function ProductTour({ userId }: { userId: string }) {
   useEffect(() => {
     if (!open) return;
     const step = tourSteps[index];
+    setSpotlight(null);
     window.dispatchEvent(new CustomEvent('vow:navigate', { detail: step.view }));
     let disposed = false;
     let timer = 0;
     let attempts = 0;
-    let requestedFirstGoal = false;
+    let frame = 0;
+    let activeTarget: HTMLElement | null = null;
+
     const locateTarget = () => {
       if (disposed) return;
-      if ('openFirstGoal' in step && step.openFirstGoal && !requestedFirstGoal) {
-        requestedFirstGoal = true;
+      // Goals may still be loading when the tour reaches this step. Re-dispatch
+      // until the detail screen exists instead of losing the one-time event.
+      if ('openFirstGoal' in step && step.openFirstGoal) {
         window.dispatchEvent(new CustomEvent('vow:tour-open-first-goal'));
       }
       const target = document.querySelector<HTMLElement>(step.target);
-      if (!target && attempts < 12) {
-        attempts += 1;
-        timer = window.setTimeout(locateTarget, 180);
-        return;
-      }
       if (!target) {
         setSpotlight(null);
+        if (attempts < 50) {
+          attempts += 1;
+          timer = window.setTimeout(locateTarget, 160);
+        }
         return;
       }
-      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      window.requestAnimationFrame(() => {
-        if (disposed) return;
-        const rect = target.getBoundingClientRect();
-        setSpotlight({
-          top: Math.max(6, rect.top - 7),
-          left: Math.max(6, rect.left - 7),
-          width: Math.min(window.innerWidth - 12, rect.width + 14),
-          height: Math.min(window.innerHeight - 12, rect.height + 14),
+
+      if (target !== activeTarget) {
+        activeTarget = target;
+        target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(() => {
+          if (disposed || !target.isConnected) return;
+          const rect = target.getBoundingClientRect();
+          setSpotlight({
+            top: Math.max(6, rect.top - 7),
+            left: Math.max(6, rect.left - 7),
+            width: Math.min(window.innerWidth - 12, rect.width + 14),
+            height: Math.min(window.innerHeight - 12, rect.height + 14),
+          });
         });
       });
     };
+
+    const observer = new MutationObserver(locateTarget);
+    if (document.body) observer.observe(document.body, { childList: true, subtree: true });
     timer = window.setTimeout(locateTarget, 220);
     window.addEventListener('resize', locateTarget);
     window.addEventListener('scroll', locateTarget, true);
     return () => {
       disposed = true;
       window.clearTimeout(timer);
+      if (frame) window.cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener('resize', locateTarget);
       window.removeEventListener('scroll', locateTarget, true);
     };
