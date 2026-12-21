@@ -20,5 +20,6 @@ test('VOW guide navigates real screens and spotlights live product areas', async
   assert.match(goals, /data-vow-tour="adapt-plan"/);
   assert.match(dashboard, /data-vow-tour="dashboard"/);
   assert.match(review, /data-vow-tour="weekly-review"/);
-  assert.match(shell, /data-vow-tour="create-goal"/);
+  assert.match(shell, /data-vow-tour=\{tourTarget\}/);
+  assert.match(shell, /tourTarget = 'create-goal'/);
 });
