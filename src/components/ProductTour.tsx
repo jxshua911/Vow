@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { supabase } from '@/lib/supabase';
+import type { View } from './AppShell';
 
 const tourSteps = [
   {
@@ -47,7 +48,7 @@ const tourSteps = [
 
 type Spotlight = { top: number; left: number; width: number; height: number };
 
-export function ProductTour({ userId }: { userId: string }) {
+export function ProductTour({ userId, onNavigate }: { userId: string; onNavigate: (view: View) => void }) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<Spotlight | null>(null);
@@ -73,7 +74,7 @@ export function ProductTour({ userId }: { userId: string }) {
     if (!open) return;
     const step = tourSteps[index];
     setSpotlight(null);
-    window.dispatchEvent(new CustomEvent('vow:navigate', { detail: step.view }));
+    onNavigate(step.view);
     let disposed = false;
     let timer = 0;
     let attempts = 0;
@@ -130,7 +131,7 @@ export function ProductTour({ userId }: { userId: string }) {
       window.removeEventListener('resize', locateTarget);
       window.removeEventListener('scroll', locateTarget, true);
     };
-  }, [open, index]);
+  }, [open, index, onNavigate]);
 
   async function finish() {
     setOpen(false);
