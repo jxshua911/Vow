@@ -453,6 +453,7 @@ int color vow_icon_background 0x7f05006b
 int color vow_icon_black_bg 0x7f05006c
 int color vow_icon_foreground 0x7f05006d
 int color vow_icon_white_bg 0x7f05006e
+int color vow_splash_background 0x7f05006f
 int dimen abc_action_bar_content_inset_material 0x7f060000
 int dimen abc_action_bar_content_inset_with_nav 0x7f060001
 int dimen abc_action_bar_default_height_material 0x7f060002

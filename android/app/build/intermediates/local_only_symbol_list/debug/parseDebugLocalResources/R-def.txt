@@ -4,6 +4,7 @@ color vow_icon_background
 color vow_icon_black_bg
 color vow_icon_foreground
 color vow_icon_white_bg
+color vow_splash_background
 drawable ic_stat_vow
 drawable ic_vow_monochrome
 drawable ic_vow_splash

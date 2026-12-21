@@ -2,6 +2,7 @@
 <resources>
     <color name="vow_icon_background">#FFFFFF</color>
     <color name="vow_icon_foreground">#000000</color>
+    <color name="vow_splash_background">#101010</color>
     <style name="Base.Theme.SplashScreen.DayNight" parent="Base.Theme.SplashScreen">
         <item name="isLightTheme">false</item>
     </style>

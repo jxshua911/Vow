@@ -454,6 +454,7 @@ color vow_icon_background
 color vow_icon_black_bg
 color vow_icon_foreground
 color vow_icon_white_bg
+color vow_splash_background
 dimen abc_action_bar_content_inset_material
 dimen abc_action_bar_content_inset_with_nav
 dimen abc_action_bar_default_height_material
