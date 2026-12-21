@@ -337,7 +337,7 @@ export function ReviewPage() {
 
   if (!review && !existingReview) {
     return (
-      <div>
+      <div data-vow-tour="weekly-review">
         <PageHeader title="Weekly Review" subtitle={`${formatDate(toDateString(start))} — ${formatDate(toDateString(end))}`} />
         <div className="border-t border-vow-border pt-12 text-center">
           <p className="vow-heading text-2xl text-vow-ink mb-3">No review generated yet</p>
@@ -352,7 +352,7 @@ export function ReviewPage() {
   }
 
   return (
-    <div>
+    <div data-vow-tour="weekly-review">
       <PageHeader title="Weekly Review" subtitle={`${formatDate(toDateString(start))} — ${formatDate(toDateString(end))}`} />
       <ReviewContent review={review!} />
       <div className="border-t border-vow-border pt-8 mt-10">
