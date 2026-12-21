@@ -30,7 +30,7 @@ def make_system_icon(source_path, mode):
     if not bbox:
         raise ValueError(f"No VOW wordmark found in {source_path}")
     alpha = alpha.crop(bbox)
-    width = 800
+    width = 360
     height = round(alpha.height * width / alpha.width)
     alpha = alpha.resize((width, height), Image.Resampling.LANCZOS)
     layer = Image.new("RGBA", alpha.size, foreground + (255,))
