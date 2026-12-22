@@ -90,7 +90,7 @@ serve(async (req) => {
     if (!connection) return new Response("Invalid, expired, or already-used OAuth state. Return to VOW and try connecting again.", { status: 400, headers: { "Content-Type": "text/plain" } });
     const callbackUri = connection.oauth_redirect_uri || NATIVE_REDIRECT;
     const finishWithError = async (message: string) => {
-      const { error: clearError } = await admin.from("google_calendar_connections").update({ oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() }).eq("user_id", connection.user_id).eq("oauth_state", state);
+      const { error: clearError } = await admin.from("google_calendar_connections").update({ oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() }).eq("user_id", connection.user_id).is("oauth_state", null).eq("oauth_redirect_uri", callbackUri);
       if (clearError) console.error("[VOW Calendar OAuth] Failed to clear unsuccessful OAuth state:", clearError.message);
       console.warn("[VOW Calendar OAuth] Authorization did not complete:", message);
       return Response.redirect(redirectUrl(callbackUri, { success: "false", error: message }), 302);
