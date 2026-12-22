@@ -1,0 +1,122 @@
+name: Capacitor Mobile CI
+
+on:
+  push:
+    branches:
+      - capacitor-mobile
+  pull_request:
+    branches:
+      - capacitor-mobile
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capacitor-mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh-lockfile:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/vow-critical-runtime'
+    name: Regenerate patched npm lockfile
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repair branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate lockfile
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Commit updated lockfile
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore(deps): regenerate lockfile for security patches"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
+
+  verify:
+    needs: refresh-lockfile
+    if: always() && (needs.refresh-lockfile.result == 'success' || needs.refresh-lockfile.result == 'skipped')
+    name: Tests, lint, typecheck and production build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Report npm audit findings
+        run: |
+          npm audit --json > /tmp/vow-npm-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const audit = JSON.parse(fs.readFileSync('/tmp/vow-npm-audit.json', 'utf8'));
+          const vulnerabilities = Object.entries(audit.vulnerabilities || {}).map(([name, item]) => ({
+            name,
+            severity: item.severity,
+            range: item.range,
+            fixAvailable: item.fixAvailable,
+            advisories: (item.via || []).map((via) => typeof via === 'string' ? via : via.title),
+          }));
+          console.log(JSON.stringify({ totals: audit.metadata?.vulnerabilities, vulnerabilities }, null, 2));
+          NODE
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Typecheck Edge Functions
+        run: |
+          status=0
+          for file in \
+            supabase/functions/vow-goal-ai/index.ts \
+            supabase/functions/vow-send-push/index.ts \
+            supabase/functions/vow-create-checkout/index.ts \
+            supabase/functions/vow-create-portal/index.ts \
+            supabase/functions/vow-google-play-verify/index.ts \
+            supabase/functions/vow-stripe-webhook/index.ts \
+            supabase/functions/vow-account-delete/index.ts \
+            supabase/functions/vow-account-purge-expired/index.ts \
+            supabase/functions/vow-account-deletion-confirmation-email/index.ts \
+            supabase/functions/vow-premium-confirmation-email/index.ts \
+            supabase/functions/vow-support/index.ts \
+            supabase/functions/google-calendar-auth/index.ts \
+            supabase/functions/google-calendar-events/index.ts \
+            supabase/functions/strava-oauth/index.ts \
+            supabase/functions/vow-google-play-rtdn/index.ts
+          do
+            if ! deno check --node-modules-dir=auto --no-lock "$file"; then
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Unit tests
+        run: npm test
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Build production app
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
