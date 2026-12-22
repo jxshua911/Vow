@@ -165,16 +165,16 @@ jobs:
       - name: Assemble VOW production release APK
         working-directory: android
         env:
-          VOW_VERSION_CODE: "31"
-          VOW_VERSION_NAME: "2.0.3"
+          VOW_VERSION_CODE: "32"
+          VOW_VERSION_NAME: "2.0.4"
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
       - name: Build VOW Play App Bundle
         working-directory: android
         env:
-          VOW_VERSION_CODE: "31"
-          VOW_VERSION_NAME: "2.0.3"
+          VOW_VERSION_CODE: "32"
+          VOW_VERSION_NAME: "2.0.4"
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease --no-daemon --stacktrace
@@ -191,7 +191,9 @@ jobs:
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.vow.app' versionCode='30' versionName='2.0.2'"
+          EXPECTED_VERSION="$(node -p "require('./package.json').version")"
+          EXPECTED_VERSION_CODE="$(sed -n 's/def vowVersionCode = .*?: "\([0-9][0-9]*\)"/\1/p' android/app/build.gradle)"
+          echo "$BADGING" | grep -F "package: name='com.vow.app' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION'"
       - name: Upload VOW Android release artifacts
         uses: actions/upload-artifact@v4
         with:

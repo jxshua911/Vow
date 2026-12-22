@@ -61,6 +61,11 @@ serve(async (req) => {
           configured: true,
         });
       }
+      if (body.action === "disconnect") {
+        const { error: deleteError } = await admin.from("google_calendar_connections").delete().eq("user_id", user.id);
+        if (deleteError) throw deleteError;
+        return json({ disconnected: true, connected: false, available: true, configured: true });
+      }
       if (body.action !== "start") return json({ error: "Unknown action" }, 400);
       const redirectUri = body.redirectUri; if (redirectUri !== NATIVE_REDIRECT && !allowedWebRedirects().includes(redirectUri)) return json({ error: "Invalid application redirect URI" }, 400);
       const state = crypto.randomUUID(); const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
@@ -75,9 +80,14 @@ serve(async (req) => {
     const state = requestUrl.searchParams.get("state");
     const googleError = requestUrl.searchParams.get("error");
     if (!state) return new Response("Missing OAuth state.", { status: 400, headers: { "Content-Type": "text/plain" } });
-    const { data: connection, error: lookupError } = await admin.from("google_calendar_connections").select("user_id, oauth_state, oauth_state_expires_at, oauth_redirect_uri, refresh_token").eq("oauth_state", state).maybeSingle();
+    const { data: connection, error: lookupError } = await admin.from("google_calendar_connections")
+      .update({ oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() })
+      .eq("oauth_state", state)
+      .gt("oauth_state_expires_at", new Date().toISOString())
+      .select("user_id, oauth_redirect_uri, refresh_token, scope")
+      .maybeSingle();
     if (lookupError) throw lookupError;
-    if (!connection || connection.oauth_state !== state) return new Response("Invalid or expired OAuth state. Return to VOW and try connecting again.", { status: 400, headers: { "Content-Type": "text/plain" } });
+    if (!connection) return new Response("Invalid, expired, or already-used OAuth state. Return to VOW and try connecting again.", { status: 400, headers: { "Content-Type": "text/plain" } });
     const callbackUri = connection.oauth_redirect_uri || NATIVE_REDIRECT;
     const finishWithError = async (message: string) => {
       const { error: clearError } = await admin.from("google_calendar_connections").update({ oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() }).eq("user_id", connection.user_id).eq("oauth_state", state);
@@ -87,7 +97,6 @@ serve(async (req) => {
     };
     if (googleError) return await finishWithError(googleError === "access_denied" ? "Google Calendar access was cancelled." : "Google Calendar authorization was denied.");
     if (!code) return await finishWithError("Google did not return an authorization code. Please try again.");
-    if (!connection.oauth_state_expires_at || new Date(connection.oauth_state_expires_at).getTime() <= Date.now()) return await finishWithError("Google Calendar connection timed out. Please try again.");
     const tokenResponse = await fetch(GOOGLE_TOKEN_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: clientId!, client_secret: clientSecret!, redirect_uri: googleRedirectUri!, grant_type: "authorization_code" }) });
     const tokenData = await tokenResponse.json().catch(() => ({}));
     if (!tokenResponse.ok || !tokenData.access_token) {
@@ -95,7 +104,7 @@ serve(async (req) => {
       return await finishWithError("Google token exchange failed. Please reconnect Google Calendar.");
     }
     const expiresAt = tokenData.expires_in ? new Date(Date.now() + tokenData.expires_in * 1000).toISOString() : null;
-    const { error: saveError } = await admin.from("google_calendar_connections").upsert({ user_id: connection.user_id, access_token: tokenData.access_token, refresh_token: tokenData.refresh_token ?? connection.refresh_token ?? null, expires_at: expiresAt, scope: tokenData.scope ?? CALENDAR_SCOPES.join(" "), oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    const { error: saveError } = await admin.from("google_calendar_connections").upsert({ user_id: connection.user_id, access_token: tokenData.access_token, refresh_token: tokenData.refresh_token ?? connection.refresh_token ?? null, expires_at: expiresAt, scope: tokenData.scope ?? connection.scope ?? CALENDAR_SCOPES.join(" "), oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
     if (saveError) throw saveError;
     console.info("[VOW Calendar OAuth] Token exchange and connection save completed.");
     return Response.redirect(redirectUrl(callbackUri, { success: "true" }), 302);

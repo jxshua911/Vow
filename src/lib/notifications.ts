@@ -365,7 +365,23 @@ export async function syncUserUpcomingSessionNotifications(userId: string): Prom
     .order('scheduled_at', { ascending: true });
 
   if (error) throw error;
-  await syncUpcomingSessionNotifications((data || []) as Session[]);
+  const scheduledSessions = (data || []) as Session[];
+  await syncUpcomingSessionNotifications(scheduledSessions);
+  await syncUserUpcomingActionReminders(scheduledSessions);
+}
+
+async function syncUserUpcomingActionReminders(sessions: Session[]): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  const activeSessionIds = new Set(sessions.filter((session) => session.status === 'scheduled').map((session) => session.id));
+  const pending = await LocalNotifications.getPending();
+  const staleIds = pending.notifications.filter((notification) => {
+    if (!isActionReminder(notification) || !notification.extra || typeof notification.extra !== 'object') return false;
+    const sessionId = (notification.extra as { sessionId?: unknown }).sessionId;
+    return typeof sessionId !== 'string' || !activeSessionIds.has(sessionId);
+  }).map((notification) => notification.id);
+  if (staleIds.length) await LocalNotifications.cancel({ notifications: staleIds.map((id) => ({ id })) });
+  await Promise.all(sessions.filter((session) => session.status === 'scheduled')
+    .map((session) => syncSessionActionReminders(session.id, session.title)));
 }
 
 

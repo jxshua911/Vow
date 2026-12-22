@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { PageHeader } from './AppShell';
 import { getEntitlementSnapshot, refreshEntitlementSnapshot, type EntitlementSnapshot } from '@/lib/entitlements';
 import { getPremiumProducts, openPremiumManagement, purchasePremium, restorePremium } from '@/lib/premiumPurchases';
-import { VOW_PREMIUM_MONTHLY } from '@/lib/premiumConfig';
+import { VOW_PREMIUM_MONTHLY, premiumCatalogueConfigured } from '@/lib/premiumConfig';
 import { userFacingError } from '@/lib/userFacingError';
 import { supabase } from '@/lib/supabase';
 
@@ -188,7 +188,7 @@ export function UpgradePage() {
       <div className="grid grid-cols-1 gap-4 mb-6">
         <div className="relative border border-vow-ink rounded-xl p-5 pt-8">
           <p className="text-sm font-medium text-vow-ink mb-4">Premium</p>
-          <div className="text-3xl font-medium text-vow-ink mb-1">{monthlyProduct?.priceString || '$4.99'}</div>
+          <div className="text-3xl font-medium text-vow-ink mb-1">{Capacitor.isNativePlatform() ? (monthlyProduct?.priceString || 'Price unavailable') : '$4.99'}</div>
           <p className="text-xs text-vow-muted mb-5">per month</p>
           <div className="space-y-2.5">{premiumBenefits.map((benefit) => <div key={benefit} className="flex items-start gap-2 text-sm text-vow-muted"><span aria-hidden="true" className="text-vow-ink">✓</span><span>{benefit}</span></div>)}</div>
         </div>
@@ -196,7 +196,7 @@ export function UpgradePage() {
       {!isPremium && <div className="mt-5 border border-vow-border rounded-xl p-5">
         <p className="text-sm font-medium text-vow-ink">Premium checkout</p>
         {Capacitor.isNativePlatform()
-          ? <><p className="text-xs text-vow-muted mt-1">Pricing is loaded from Google Play. Your subscription renews automatically for the monthly billing period unless you cancel in Google Play.</p><button type="button" onClick={() => void handlePurchase()} disabled={!selectedProduct} className="vow-btn-primary w-full mt-4 disabled:opacity-45">{selectedProduct ? `Continue with ${selectedProduct.priceString}` : 'Waiting for Google Play pricing…'}</button></>
+          ? <><p className="text-xs text-vow-muted mt-1">{premiumCatalogueConfigured() ? 'Pricing is supplied by Google Play for your region. Your subscription renews monthly unless you cancel in Google Play.' : 'Google Play Premium is not configured for this build yet. Purchases are unavailable until the product and monthly base plan are connected.'}</p><button type="button" onClick={() => void handlePurchase()} disabled={!selectedProduct} className="vow-btn-primary w-full mt-4 disabled:opacity-45">{selectedProduct ? `Continue with ${selectedProduct.priceString}` : premiumCatalogueConfigured() ? 'Google Play price unavailable' : 'Premium purchases unavailable'}</button></>
           : <><p className="text-xs text-vow-muted mt-1">Continue to Stripe’s secure checkout to start your monthly Premium subscription.</p><button type="button" onClick={() => void handlePurchase()} className="vow-btn-primary w-full mt-4">Continue to secure Stripe checkout</button></>}
       </div>}
       {isPremium && <div className="mt-5 border border-vow-border rounded-xl p-5">

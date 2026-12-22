@@ -19,6 +19,14 @@ test('calendar sync and Google OAuth state are account-scoped and handle callbac
   assert.match(connect, /vow:google-calendar-error/);
   assert.match(connect, /getWebCalendarRedirectUri/);
   assert.match(gcalAuth, /https:\/\/vowglobal\.online\/calendar\/oauth\/callback/);
+  assert.match(gcalAuth, /\.gt\("oauth_state_expires_at"/);
+  assert.match(gcalAuth, /body\.action === "disconnect"/);
+  assert.match(calendar, /google-calendar-sync-goal/);
+  assert.match(calendar, /Sync VOW goals/);
+  assert.match(calendar, /Disconnect/);
+  const goalSync = await readFile(new URL('../supabase/functions/google-calendar-sync-goal/index.ts', import.meta.url), 'utf8');
+  assert.match(goalSync, /stableId/);
+  assert.match(goalSync, /upsertEvent/);
   assert.match(gcalAuth, /https:\/\/app\.vowglobal\.online\/calendar\/oauth\/callback/);
   assert.match(callbackHtml, /calendar-oauth-callback\.js/);
   assert.match(callbackScript, /vow:google-calendar-oauth-result/);

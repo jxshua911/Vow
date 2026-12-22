@@ -4,6 +4,7 @@ import {
   VOW_PREMIUM_MONTHLY,
   VOW_PREMIUM_MONTHLY_BASE_PLAN,
   VOW_PREMIUM_LEGACY_YEARLY,
+  premiumCatalogueConfigured,
 } from './premiumConfig';
 import { refreshEntitlementSnapshot } from './entitlements';
 
@@ -16,7 +17,7 @@ async function accountToken(userId: string) {
 export { VOW_PREMIUM_MONTHLY };
 
 export async function getPremiumProducts() {
-  if (!VOW_PREMIUM_MONTHLY) return { products: [] };
+  if (!premiumCatalogueConfigured()) return { products: [] };
   return NativePurchases.getProducts({
     productIdentifiers: [VOW_PREMIUM_MONTHLY],
     productType: PURCHASE_TYPE.SUBS,

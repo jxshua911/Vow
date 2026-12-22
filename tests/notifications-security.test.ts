@@ -25,6 +25,8 @@ test('push-device cleanup is scoped to the signed-in account before session tear
 test('push device registration includes the user notification channel preference', async () => {
   const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
   assert.match(notifications, /vow_touch_push_device[\s\S]*p_channel_id:/);
+  assert.match(notifications, /syncUserUpcomingActionReminders/);
+  assert.match(notifications, /syncSessionActionReminders\(session\.id, session\.title\)/);
 });
 
 test('Android FCM and local notifications resolve valid monochrome icons and register on first-run grant', async () => {
