@@ -81,7 +81,7 @@ serve(async (req) => {
     const googleError = requestUrl.searchParams.get("error");
     if (!state) return new Response("Missing OAuth state.", { status: 400, headers: { "Content-Type": "text/plain" } });
     const { data: connection, error: lookupError } = await admin.from("google_calendar_connections")
-      .update({ oauth_state: null, oauth_state_expires_at: null, oauth_redirect_uri: null, updated_at: new Date().toISOString() })
+      .update({ oauth_state: null, oauth_state_expires_at: null, updated_at: new Date().toISOString() })
       .eq("oauth_state", state)
       .gt("oauth_state_expires_at", new Date().toISOString())
       .select("user_id, oauth_redirect_uri, refresh_token, scope")

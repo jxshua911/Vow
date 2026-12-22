@@ -1,2 +1,0 @@
-VOW Android build trigger — 2026-10-07 device QA rebuild
-Latest capacitor-mobile source + current backend fixes.
