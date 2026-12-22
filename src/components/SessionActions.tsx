@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import type { Session, SessionAction } from '@/types/database';
+import { getIntlLocale } from '@/lib/i18n';
 import { SessionExecution } from './SessionExecution';
 import { cancelReminder, notificationId, scheduleReminder } from '@/lib/notifications';
 
@@ -404,12 +405,12 @@ export function SessionActions({ session: currentSession, readOnly = false }: Se
       <div className="flex items-start gap-2">
         {children.length === 0 && !isRest && <input aria-label={`Mark ${action.title} complete`} type="checkbox" checked={action.status === 'completed'} disabled={readOnly || busyId === action.id} onChange={() => void toggleAction(action)} className="mt-1 accent-current" />}
         <div className="min-w-0 flex-1">
-          {collapsible ? <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsedIds(current => { const next = new Set(current); if (next.has(action.id)) next.delete(action.id); else next.add(action.id); return next; })} className="flex items-center gap-2 text-left text-sm font-semibold uppercase tracking-wide text-vow-ink"><span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>{action.title}<span className="text-xs font-normal text-vow-muted">{children.length} items</span></button> : <p className={`text-sm break-words ${action.status === 'completed' ? 'line-through text-vow-muted' : isRest ? 'font-medium text-vow-muted' : 'text-vow-ink'}`}>{isRest ? `BREAK · ${action.title}` : action.title}</p>}
+          {collapsible ? <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsedIds(current => { const next = new Set(current); if (next.has(action.id)) next.delete(action.id); else next.add(action.id); return next; })} className="flex items-center gap-2 text-left text-sm font-semibold uppercase tracking-wide text-vow-ink"><span aria-hidden="true">{collapsed ? '▸' : '▾'}</span><span data-i18n-ignore>{action.title}</span><span className="text-xs font-normal text-vow-muted">{children.length} items</span></button> : <p className={`text-sm break-words ${action.status === 'completed' ? 'line-through text-vow-muted' : isRest ? 'font-medium text-vow-muted' : 'text-vow-ink'}`}><span data-i18n-ignore>{isRest ? `BREAK · ${action.title}` : action.title}</span></p>}
           {children.length === 0 && action.duration_minutes != null && !isRest && <p className="text-xs text-vow-muted mt-1">{action.duration_minutes} min{action.sets ? ` · ${action.sets} sets` : ''}{action.reps ? ` · ${action.reps}` : ''}{action.rest_seconds ? ` · ${action.rest_seconds}s rest` : ''}</p>}
           {isRest && <p className="text-xs text-vow-muted mt-1">{action.rest_seconds ? `${Math.floor(action.rest_seconds / 60)} min ${action.rest_seconds % 60 ? `${action.rest_seconds % 60} sec` : ''}` : `${action.duration_minutes || 5} min`} rest</p>}
-          {children.length === 0 && action.instructions && <p className="text-xs text-vow-muted mt-2 whitespace-pre-wrap break-words">{action.instructions}</p>}
+          {children.length === 0 && action.instructions && <p className="text-xs text-vow-muted mt-2 whitespace-pre-wrap break-words" data-i18n-ignore>{action.instructions}</p>}
           {children.length === 0 && !isRest && <button type="button" onClick={() => { setExecutionStartActionId(action.id); setExecutionOpen(true); }} className="text-xs underline underline-offset-2 text-vow-muted mt-2">Open details / start here</button>}
-          {action.scheduled_at && <p className="text-xs text-vow-muted mt-1">Step scheduled: {new Date(action.scheduled_at).toLocaleString()}</p>}
+          {action.scheduled_at && <p className="text-xs text-vow-muted mt-1">Step scheduled: {new Date(action.scheduled_at).toLocaleString(getIntlLocale())}</p>}
           {!readOnly && !isRest && <div className="flex flex-wrap gap-2 mt-2">
             {(() => {
               const siblings = actions.filter((item) => item.parent_action_id === action.parent_action_id)

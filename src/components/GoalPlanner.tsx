@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/supabase';
 import { addDays, toDateString } from '@/lib/dates';
+import { getIntlLocale } from '@/lib/i18n';
 import { syncUpcomingSessionNotifications } from '@/lib/notifications';
 import { consumeEntitlement, FREE_PLANNING_ACTION_LIMIT, getEntitlementSnapshot, refreshEntitlementSnapshot, type EntitlementResult } from '@/lib/entitlements';
 import { UpgradePrompt } from './UpgradePrompt';
@@ -384,7 +385,10 @@ async function invokeGoalAI(body: Record<string, unknown>) {
       }
       if (payload?.error) {
         const responseError = new Error(String(payload.error)) as Error & { diagnosticCode?: string; requestId?: string };
-        responseError.diagnosticCode = typeof payload.code === 'string' ? payload.code : 'AI_REQUEST_FAILED';
+        const validationCode = typeof payload.validation_code === 'string' ? payload.validation_code : '';
+        responseError.diagnosticCode = payload.code === 'PLAN_VALIDATION_FAILED' && validationCode
+          ? `PLAN_${validationCode}`
+          : typeof payload.code === 'string' ? payload.code : 'AI_REQUEST_FAILED';
         responseError.requestId = typeof payload.request_id === 'string' ? payload.request_id : undefined;
         throw responseError;
       }
@@ -1043,6 +1047,8 @@ export function GoalPlanner({
     if (!plan || !draftGoalId || saving) return;
     setSaving(true);
     setError('');
+    let failureStage = 'prepare_goal_save';
+    let goalCommitted = false;
     try {
 
       const start = nextMonday();
@@ -1060,6 +1066,7 @@ export function GoalPlanner({
         return date;
       }
 
+      failureStage = 'prepare_schedule';
       const filteredItems = plan.schedule.filter(x => availableDays.includes(x.day));
       if (!filteredItems.length)
         throw new Error('The generated schedule does not match your selected days. Please rebuild the plan.');
@@ -1089,7 +1096,7 @@ export function GoalPlanner({
           });
           if (collision) {
             const sessionDate = new Date(sessionStart);
-            const dateLabel = sessionDate.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            const dateLabel = sessionDate.toLocaleString(getIntlLocale(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
             const itemLabel = `${dateLabel}: ${collision.summary}`;
             if (!conflicts.includes(itemLabel)) conflicts.push(itemLabel);
           }
@@ -1102,6 +1109,7 @@ export function GoalPlanner({
       }
       setCalendarConflicts([]);
 
+      failureStage = 'prepare_milestones';
       const milestoneRows = plan.milestones.map((m, i) => ({
         title: m.title,
         description: m.description || `Make measurable progress toward “${rawInput.trim()}” during week ${m.week}.`,
@@ -1115,6 +1123,7 @@ export function GoalPlanner({
         status: i === 0 ? 'in_progress' : 'pending',
       }));
 
+      failureStage = 'prepare_plan_items';
       const planItemRows = filteredItems.map(item => {
         const mode = modeForDay(item.day);
         const date = mode === 'timed' ? buildDate(item.week, item.day, item.preferred_time || currentLocalTime()) : null;
@@ -1132,6 +1141,7 @@ export function GoalPlanner({
         };
       });
 
+      failureStage = 'prepare_sessions';
       const sessionRows = filteredItems.map(item => {
         const mode = modeForDay(item.day);
         const date = mode === 'timed' ? buildDate(item.week, item.day, item.preferred_time || currentLocalTime()) : null;
@@ -1184,6 +1194,7 @@ export function GoalPlanner({
         steps: compatibilitySteps,
       };
 
+      failureStage = 'lock_goal_plan_and_commit';
       const { data: lockedGoalId, error: lockError } = await supabase.rpc('lock_goal_plan_and_commit', {
         p_goal_id: draftGoalId,
         p_goal: {
@@ -1207,10 +1218,14 @@ export function GoalPlanner({
         p_reservation_id: planningReservationRef.current,
       });
       if (lockError || !lockedGoalId) throw lockError || new Error('VOW could not lock the plan safely.');
+      goalCommitted = true;
       planningReservationRef.current = null;
-      await refreshEntitlementSnapshot();
+      failureStage = 'refresh_entitlement';
+      try { await refreshEntitlementSnapshot(); }
+      catch (error) { console.warn('[VOW] Goal created, but entitlement display could not refresh:', error); }
 
       if (plan.references?.length) {
+        failureStage = 'save_references';
         const { error: referenceError } = await supabase.from('goal_resources').insert(
           plan.references.map(reference => ({
             goal_id: draftGoalId,
@@ -1223,18 +1238,22 @@ export function GoalPlanner({
         if (referenceError) console.warn('[VOW] Plan references could not be saved:', referenceError.message);
       }
 
+      failureStage = 'load_created_sessions';
       const { data: sessions, error: sessionLoadError } = await supabase
         .from('sessions')
         .select('*')
         .eq('goal_id', draftGoalId)
         .eq('user_id', userId)
         .order('scheduled_at', { ascending: true });
-      if (sessionLoadError) throw sessionLoadError;
+      if (sessionLoadError) console.warn('[VOW] Goal created; session reminders will reconcile on a later refresh:', sessionLoadError.message);
 
-      try {
-        await syncUpcomingSessionNotifications((sessions || []) as Session[]);
-      } catch {
-        console.warn('[VOW] Session notifications could not be synced.');
+      if (!sessionLoadError) {
+        try {
+          failureStage = 'sync_reminders';
+          await syncUpcomingSessionNotifications((sessions || []) as Session[]);
+        } catch (reminderError) {
+          console.warn('[VOW] Goal created; session notifications could not be synced:', reminderError);
+        }
       }
 
       // Phone-calendar syncing is handled independently by NativeCalendarSync.
@@ -1259,8 +1278,14 @@ export function GoalPlanner({
       setCreationSuccess(true);
       window.setTimeout(() => onCreated(), 700);
     } catch (err) {
-      console.error('[VOW] Goal creation failed:', err);
-      setError(userFacingError(err, 'VOW could not finish creating your goal. Please try again.'));
+      console.error(goalCommitted ? '[VOW] Goal was committed; a follow-up operation failed:' : '[VOW] Goal creation failed:', { stage: failureStage, error: err });
+      if (goalCommitted) {
+        setCreationSuccess(true);
+        window.setTimeout(() => onCreated(), 700);
+        return;
+      }
+      await releasePlanningReservation();
+      setError(`${userFacingError(err, 'VOW could not finish creating your goal. Please try again.')}\nSupport code: GOAL_SAVE_${failureStage.toUpperCase()}`);
     } finally {
       setSaving(false);
     }
@@ -1317,18 +1342,18 @@ export function GoalPlanner({
         <div className="max-w-3xl space-y-6">
           {plan.scope_adjustment && <section className="border-l-2 border-vow-ink bg-vow-gray/10 p-4">
             <p className="vow-label mb-2">A realistic first phase</p>
-            <p className="text-sm leading-relaxed text-vow-ink">{plan.scope_adjustment}</p>
+            <p className="text-sm leading-relaxed text-vow-ink" data-i18n-ignore>{plan.scope_adjustment}</p>
           </section>}
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-2">Outcome for this timeframe</p>
-            <p className="text-lg font-medium text-vow-ink">{plan.outcome}</p>
-            <p className="text-sm text-vow-muted mt-3">{plan.summary}</p>
+            <p className="text-lg font-medium text-vow-ink" data-i18n-ignore>{plan.outcome}</p>
+            <p className="text-sm text-vow-muted mt-3" data-i18n-ignore>{plan.summary}</p>
           </section>
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-2">Success metric</p>
-            <p className="text-sm text-vow-ink">{plan.success_metric.trim().toLowerCase() === plan.outcome.trim().toLowerCase() ? `Track progress toward: ${plan.outcome}` : plan.success_metric}</p>
+            <p className="text-sm text-vow-ink" data-i18n-ignore>{plan.success_metric.trim().toLowerCase() === plan.outcome.trim().toLowerCase() ? `Track progress toward: ${plan.outcome}` : plan.success_metric}</p>
             <p className="vow-label mt-5 mb-2">Baseline</p>
-            <p className="text-sm text-vow-muted">{plan.baseline}</p>
+            <p className="text-sm text-vow-muted" data-i18n-ignore>{plan.baseline}</p>
           </section>
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-4">Schedule · {selectedDurationLabel}</p>
@@ -1349,8 +1374,8 @@ export function GoalPlanner({
                       <span className="text-xs text-vow-muted w-12 shrink-0 pt-0.5">W{item.week}</span>
                       <span className="text-xs text-vow-muted w-20 shrink-0 pt-0.5">{item.day}</span>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-sm text-vow-ink font-medium">{item.task}</span>
-                        <span className="block text-xs text-vow-muted mt-1">{item.duration_minutes} min · {item.target_metric}</span>
+                        <span className="block text-sm text-vow-ink font-medium" data-i18n-ignore>{item.task}</span>
+                        <span className="block text-xs text-vow-muted mt-1"><span data-i18n-ignore>{item.duration_minutes} min · {item.target_metric}</span></span>
                       </span>
                       <span className="text-xs text-vow-muted shrink-0">{expanded ? '−' : '+'}</span>
                     </button>
@@ -1358,15 +1383,15 @@ export function GoalPlanner({
                       <div className="ml-32 mt-3 space-y-3 border-l border-vow-border pl-4">
                         <div>
                           <p className="vow-label mb-1">What to do</p>
-                          <p className="text-sm leading-6 text-vow-ink">{item.purpose || item.task}</p>
+                          <p className="text-sm leading-6 text-vow-ink" data-i18n-ignore>{item.purpose || item.task}</p>
                         </div>
                         <div>
                           <p className="vow-label mb-1">Step-by-step session</p>
-                          {item.substeps?.length ? <ol className="list-decimal pl-5 space-y-2">{item.substeps.map((step, stepIndex) => <li key={stepIndex} className="text-sm leading-6 text-vow-ink">{step}</li>)}</ol> : <p className="text-sm leading-6 text-vow-muted">Follow the session task in order, then record the result.</p>}
+                          {item.substeps?.length ? <ol className="list-decimal pl-5 space-y-2">{item.substeps.map((step, stepIndex) => <li key={stepIndex} className="text-sm leading-6 text-vow-ink" data-i18n-ignore>{step}</li>)}</ol> : <p className="text-sm leading-6 text-vow-muted">Follow the session task in order, then record the result.</p>}
                         </div>
                         <div>
                           <p className="vow-label mb-1">How to measure it</p>
-                          <p className="text-sm leading-6 text-vow-muted">{item.target_metric || 'Complete the session and record what you practised.'}</p>
+                          <p className="text-sm leading-6 text-vow-muted" data-i18n-ignore>{item.target_metric || 'Complete the session and record what you practised.'}</p>
                         </div>
                         <p className="text-xs text-vow-muted">{item.preferred_time ? `Planned time: ${item.preferred_time} · ` : 'Day-based session · '}{item.duration_minutes} minutes</p>
                         <button

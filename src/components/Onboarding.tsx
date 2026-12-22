@@ -7,19 +7,19 @@ import type { UserSettings } from '@/types/database';
 import { BrandLogo } from './BrandLogo';
 import { userFacingError } from '@/lib/userFacingError';
 import { useAuth } from '@/lib/auth';
-import { VOW_LANGUAGES } from '@/lib/i18n';
+import { getLanguageDirection, SUPPORTED_VOW_LANGUAGES, type SupportedLanguage } from '@/lib/i18n';
 import { setNotificationPreferences } from '@/lib/notifications';
 
-interface OnboardingProps { userId: string; onComplete: () => void; }
+interface OnboardingProps { userId: string; initialLanguage: SupportedLanguage; onLanguagePreview: (language: string) => void; onComplete: () => void; }
 
-const supportedLanguages = VOW_LANGUAGES.filter((language) => language.code === 'en');
+const supportedLanguages = SUPPORTED_VOW_LANGUAGES;
 const interests = ['Sport & fitness', 'Learning & education', 'Technology', 'Creative arts', 'Business', 'Travel & outdoors', 'Music', 'Personal growth'];
 const suggestedGoals = ['Build a consistent exercise routine', 'Improve at football', 'Learn a new language', 'Pass an important exam', 'Build my first website', 'Read more consistently'];
 
-export function Onboarding({ userId, onComplete }: OnboardingProps) {
+export function Onboarding({ userId, initialLanguage, onLanguagePreview, onComplete }: OnboardingProps) {
   const { updateDisplayName } = useAuth();
   const [step, setStep] = useState(0);
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState<SupportedLanguage>(initialLanguage);
   const [name, setName] = useState('');
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [rawGoal, setRawGoal] = useState('');
@@ -104,7 +104,7 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
     onComplete();
   }
 
-  const direction = 'ltr';
+  const direction = getLanguageDirection(language);
 
   return <>
     <div aria-hidden={showPlanner} dir={direction} className={`min-h-screen bg-vow-bg flex flex-col items-center justify-center px-6 py-10 transition-opacity ${showPlanner ? 'opacity-40' : ''}`}>
@@ -123,10 +123,10 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
           <h1 className="vow-heading text-3xl text-vow-ink mb-3">A good goal deserves a good plan.</h1>
           <p className="text-sm text-vow-muted leading-relaxed mb-7">VOW helps turn what you want to achieve into a personalised, step-by-step plan — so you know what to do, how to do it, and what comes next.</p>
           <label className="vow-label block mb-2" htmlFor="vow-language">Choose your language</label>
-          <select id="vow-language" value={language} onChange={(event) => setLanguage(event.target.value)} className="vow-input mb-2">
+          <select id="vow-language" value={language} onChange={(event) => { setLanguage(event.target.value as SupportedLanguage); onLanguagePreview(event.target.value); }} className="vow-input mb-2">
             {supportedLanguages.map((item) => <option key={item.code} value={item.code}>{item.nativeName}</option>)}
           </select>
-          <p className="text-xs text-vow-muted mb-7">English is currently the only fully supported app language. More languages will appear when the full experience is ready.</p>
+          <p className="text-xs text-vow-muted mb-7">Choose the language you would like to use throughout VOW.</p>
           <button type="button" onClick={() => setStep(1)} className="vow-btn-primary w-full">Let's begin <ArrowRight className="w-4 h-4" /></button>
         </section>}
 

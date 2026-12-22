@@ -134,3 +134,33 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   .vow-content-dense .vow-goals-populated .vow-heading { line-height: 1.08; }
   .vow-content-dense .vow-goals-populated .mb-6 { margin-bottom: 0.9rem; }
 }
+
+
+/* VOW Arabic RTL support. Dates, times and numeric controls retain LTR ordering. */
+:root[dir='rtl'] { direction: rtl; }
+:root[dir='rtl'] body { text-align: right; }
+:root[dir='rtl'] .text-left { text-align: right; }
+:root[dir='rtl'] .text-right { text-align: left; }
+:root[dir='rtl'] .border-l-2 { border-left-width: 0; border-right-width: 2px; }
+:root[dir='rtl'] .border-l { border-left-width: 0; border-right-width: 1px; }
+:root[dir='rtl'] .pl-1\.5 { padding-left: 0; padding-right: 0.375rem; }
+:root[dir='rtl'] .pl-3 { padding-left: 0; padding-right: 0.75rem; }
+:root[dir='rtl'] .pl-4 { padding-left: 0; padding-right: 1rem; }
+:root[dir='rtl'] .pl-5 { padding-left: 0; padding-right: 1.25rem; }
+:root[dir='rtl'] .pl-10 { padding-left: 0; padding-right: 2.5rem; }
+:root[dir='rtl'] .pl-12 { padding-left: 0; padding-right: 3rem; }
+:root[dir='rtl'] .ml-3 { margin-left: 0; margin-right: 0.75rem; }
+:root[dir='rtl'] .ml-5 { margin-left: 0; margin-right: 1.25rem; }
+:root[dir='rtl'] .ml-7 { margin-left: 0; margin-right: 1.75rem; }
+:root[dir='rtl'] .left-0 { left: auto; right: 0; }
+:root[dir='rtl'] .left-1 { left: auto; right: 0.25rem; }
+:root[dir='rtl'] .left-3 { left: auto; right: 0.75rem; }
+:root[dir='rtl'] .right-0 { right: auto; left: 0; }
+:root[dir='rtl'] .right-4 { right: auto; left: 1rem; }
+:root[dir='rtl'] input[type='date'],
+:root[dir='rtl'] input[type='time'],
+:root[dir='rtl'] input[type='number'],
+:root[dir='rtl'] code,
+:root[dir='rtl'] pre { direction: ltr; text-align: left; }
+:root[dir='rtl'] .vow-splash-logo,
+:root[dir='rtl'] .vow-brand-logo { direction: ltr; }

@@ -1,3 +1,4 @@
+import { getActiveLanguage, getIntlLocale, translateUiText } from './i18n.ts';
 /**
  * VOW date helpers deliberately use the device's local timezone for calendar
  * concepts. Absolute timestamps remain ISO/UTC when persisted or sent to APIs.
@@ -12,7 +13,7 @@ export function getUserTimeZone(): string {
 
 export function getTimeZoneLabel(timeZone = getUserTimeZone()): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date());
+    const parts = new Intl.DateTimeFormat(getIntlLocale(), { timeZone, timeZoneName: 'longOffset', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date());
     const offset = parts.find((part) => part.type === 'timeZoneName')?.value || 'UTC';
     const city = timeZone.split('/').slice(-1)[0].replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
     return city && city !== 'UTC' ? `${city} (${offset})` : offset;
@@ -57,32 +58,50 @@ export function fromDateString(value: string): Date {
 }
 
 export function formatTime(dt: string | null): string {
-  if (!dt) return 'No time set';
-  return new Date(dt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (!dt) return translateUiText(getActiveLanguage(), 'No time set');
+  return new Date(dt).toLocaleTimeString(getIntlLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function formatDate(dt: string | null): string {
-  if (!dt) return 'No deadline';
-  return new Date(dt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  if (!dt) return translateUiText(getActiveLanguage(), 'No deadline');
+  return new Date(dt).toLocaleDateString(getIntlLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function formatDateLong(dt: string): string {
-  return new Date(dt).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  return new Date(dt).toLocaleDateString(getIntlLocale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 export function formatRelative(dt: string | null): string {
-  if (!dt) return 'Unscheduled';
+  if (!dt) return translateUiText(getActiveLanguage(), 'Unscheduled');
   const now = new Date();
   const target = new Date(dt);
   const diffMs = target.getTime() - now.getTime();
   const diffHrs = diffMs / (1000 * 60 * 60);
   const diffDays = Math.round(diffHrs / 24);
 
-  if (Math.abs(diffDays) === 0) return 'Today';
-  if (diffDays === 1) return 'Tomorrow';
-  if (diffDays === -1) return 'Yesterday';
-  if (diffDays > 0 && diffDays < 7) return `In ${diffDays} days`;
-  if (diffDays < 0 && diffDays > -7) return `${Math.abs(diffDays)} days ago`;
+  if (Math.abs(diffDays) === 0) return translateUiText(getActiveLanguage(), 'Today');
+  if (diffDays === 1) return translateUiText(getActiveLanguage(), 'Tomorrow');
+  if (diffDays === -1) return translateUiText(getActiveLanguage(), 'Yesterday');
+  if (diffDays > 0 && diffDays < 7) {
+    const days = diffDays;
+    switch (getActiveLanguage()) {
+      case 'sw': return `Baada ya siku ${days}`;
+      case 'fr': return `Dans ${days} jours`;
+      case 'ar': return days === 2 ? 'خلال يومين' : `خلال ${days} أيام`;
+      case 'es': return `En ${days} días`;
+      default: return `In ${days} days`;
+    }
+  }
+  if (diffDays < 0 && diffDays > -7) {
+    const days = Math.abs(diffDays);
+    switch (getActiveLanguage()) {
+      case 'sw': return `Siku ${days} zilizopita`;
+      case 'fr': return `Il y a ${days} jours`;
+      case 'ar': return days === 2 ? 'منذ يومين' : `منذ ${days} أيام`;
+      case 'es': return `Hace ${days} días`;
+      default: return `${days} days ago`;
+    }
+  }
   return formatDate(dt);
 }
 
@@ -98,8 +117,8 @@ export function isSameDay(a: Date, b: Date): boolean {
 }
 
 export function dayName(dt: string | null): string {
-  if (!dt) return 'Unscheduled';
-  return new Date(dt).toLocaleDateString([], { weekday: 'long' });
+  if (!dt) return translateUiText(getActiveLanguage(), 'Unscheduled');
+  return new Date(dt).toLocaleDateString(getIntlLocale(), { weekday: 'long' });
 }
 
 export function timeOfDay(dt: string | null): 'morning' | 'afternoon' | 'evening' | 'unscheduled' {

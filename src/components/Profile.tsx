@@ -7,7 +7,7 @@ import { useTheme } from '@/lib/theme';
 import { userFacingError } from '@/lib/userFacingError';
 import { getEntitlementSnapshot, type EntitlementSnapshot } from '@/lib/entitlements';
 import { PageHeader } from './AppShell';
-import { VOW_LANGUAGES } from '@/lib/i18n';
+import { languageName, SUPPORTED_VOW_LANGUAGES } from '@/lib/i18n';
 import {
   cancelAllVowNotifications,
   clearCloudPushRegistration,
@@ -48,7 +48,7 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
 
   async function handleSaveLanguage() {
     if (language === (preferredLanguage || 'en')) {
-      setLanguageMessage('English is already selected.');
+      setLanguageMessage(`${languageName(language)} is already selected.`);
       return;
     }
     setSavingLanguage(true);
@@ -264,11 +264,11 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-vow-ink">Language</p>
-                  <p className="text-xs text-vow-muted mt-1">English is the only fully supported app language right now. More languages will appear when every part of VOW is translated.</p>
+                  <p className="text-xs text-vow-muted mt-1">Choose the language you want to use throughout VOW.</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <select aria-label="App language" value={language} onChange={(event) => { setLanguage(event.target.value); setLanguageMessage(''); }} className="vow-input min-w-28 max-w-36">
-                    {VOW_LANGUAGES.filter((item) => item.code === 'en').map((item) => <option key={item.code} value={item.code}>{item.nativeName}</option>)}
+                    {SUPPORTED_VOW_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.nativeName}</option>)}
                   </select>
                   <button type="button" onClick={() => void handleSaveLanguage()} disabled={savingLanguage || language === (preferredLanguage || 'en')} className="text-xs text-vow-ink underline underline-offset-4 disabled:opacity-50">{savingLanguage ? 'Saving…' : 'Save'}</button>
                 </div>
@@ -279,7 +279,7 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-sm text-vow-ink">My Name</p>
-                  {!editingName && <p className="text-xs text-vow-muted mt-1 truncate">{displayName || 'Add your name'}</p>}
+                  {!editingName && <p className="text-xs text-vow-muted mt-1 truncate">{displayName ? <span data-i18n-ignore>{displayName}</span> : 'Add your name'}</p>}
                 </div>
                 {!editingName && <button type="button" onClick={() => { setEditingName(true); setNameMessage(''); }} className="text-xs text-vow-muted underline underline-offset-4 hover:text-vow-ink">Edit</button>}
               </div>

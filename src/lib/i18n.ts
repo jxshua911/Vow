@@ -1,3 +1,4 @@
+import { UI_TRANSLATIONS } from './uiTranslations.ts';
 import { createContext, useContext } from 'react';
 
 export type VowLanguage = { code: string; name: string; nativeName: string };
@@ -134,4 +135,157 @@ export const VOW_LANGUAGES: VowLanguage[] = [
 export const LANGUAGE_STORAGE_KEY = 'vow:language';
 export const languageName = (code: string) => VOW_LANGUAGES.find((language) => language.code === code)?.name || code;
 export const LanguageContext = createContext<string>('en');
-export function useLanguage() { return useContext(LanguageContext); }
+export function useLanguage(): SupportedLanguage { return normalizeSupportedLanguage(useContext(LanguageContext)); }
+
+
+export type SupportedLanguage = 'en' | 'sw' | 'fr' | 'ar' | 'es';
+
+export const SUPPORTED_VOW_LANGUAGES: VowLanguage[] = [
+  { code: 'en', name: 'English', nativeName: 'English' },
+  { code: 'sw', name: 'Swahili', nativeName: 'Kiswahili' },
+  { code: 'fr', name: 'French', nativeName: 'Français' },
+  { code: 'ar', name: 'Arabic', nativeName: 'العربية' },
+  { code: 'es', name: 'Spanish', nativeName: 'Español' },
+];
+
+const SUPPORTED_LANGUAGE_CODES = new Set<string>(SUPPORTED_VOW_LANGUAGES.map((item) => item.code));
+const UI_TRANSLATION_CATALOG = UI_TRANSLATIONS as Record<SupportedLanguage, Record<string, string>>;
+let activeLanguage: SupportedLanguage = 'en';
+
+export function isSupportedLanguage(value: unknown): value is SupportedLanguage {
+  return typeof value === 'string' && SUPPORTED_LANGUAGE_CODES.has(value);
+}
+
+export function normalizeSupportedLanguage(value: unknown): SupportedLanguage {
+  return isSupportedLanguage(value) ? value : 'en';
+}
+
+export function getStoredLanguage(): SupportedLanguage {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    return normalizeSupportedLanguage(window.localStorage.getItem(LANGUAGE_STORAGE_KEY));
+  } catch {
+    return 'en';
+  }
+}
+
+export function getLanguageDirection(language: string): 'rtl' | 'ltr' {
+  return language === 'ar' ? 'rtl' : 'ltr';
+}
+
+export function getIntlLocale(language: SupportedLanguage = activeLanguage): string {
+  const locales: Record<SupportedLanguage, string> = {
+    en: 'en-GB',
+    sw: 'sw-TZ',
+    fr: 'fr-FR',
+    ar: 'ar',
+    es: 'es-ES',
+  };
+  return locales[language];
+}
+
+export function setActiveLanguage(language: SupportedLanguage): void {
+  activeLanguage = language;
+}
+
+export function getActiveLanguage(): SupportedLanguage {
+  return activeLanguage;
+}
+
+function normalizeUiText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+export function translateUiText(language: SupportedLanguage, value: string): string {
+  if (language === 'en') return value;
+  const key = normalizeUiText(value);
+  return UI_TRANSLATION_CATALOG[language]?.[key] || value;
+}
+
+type TranslationSnapshot = { source: string; rendered: string };
+const translatedTextNodes = new WeakMap<Text, TranslationSnapshot>();
+const translatedAttributes = new WeakMap<Element, Map<string, TranslationSnapshot>>();
+const TRANSLATABLE_ATTRIBUTES = ['aria-label', 'aria-description', 'placeholder', 'title', 'alt', 'label'] as const;
+const SKIPPED_TRANSLATION_ELEMENTS = 'script,style,svg,pre,code,[contenteditable="true"],[data-i18n-ignore]';
+const SKIPPED_TRANSLATION_TEXT_ELEMENTS = 'script,style,svg,textarea,input,pre,code,[contenteditable="true"],[data-i18n-ignore]';
+
+function preserveTextSpacing(source: string, translated: string): string {
+  const leading = source.match(/^\s*/)?.[0] || '';
+  const trailing = source.match(/\s*$/)?.[0] || '';
+  return leading + translated + trailing;
+}
+
+/**
+ * Translate the existing React-rendered interface without changing user data.
+ * Source text is retained in WeakMaps so language changes and React updates
+ * always translate from the original English copy, never from a prior translation.
+ */
+export function installUiLocalization(root: HTMLElement, language: SupportedLanguage): () => void {
+  const translateTextNode = (node: Text) => {
+    const parent = node.parentElement;
+    if (!parent || parent.closest(SKIPPED_TRANSLATION_TEXT_ELEMENTS)) return;
+    const current = node.nodeValue || '';
+    const previous = translatedTextNodes.get(node);
+    const source = previous && current === previous.rendered ? previous.source : current;
+    const key = normalizeUiText(source);
+    if (!key) return;
+    const translated = UI_TRANSLATION_CATALOG[language]?.[key] || key;
+    const rendered = preserveTextSpacing(source, translated);
+    translatedTextNodes.set(node, { source, rendered });
+    if (rendered !== current) node.nodeValue = rendered;
+  };
+
+  const translateElementAttributes = (element: Element) => {
+    if (element.matches(SKIPPED_TRANSLATION_ELEMENTS)) return;
+    let snapshots = translatedAttributes.get(element);
+    if (!snapshots) {
+      snapshots = new Map<string, TranslationSnapshot>();
+      translatedAttributes.set(element, snapshots);
+    }
+    for (const attribute of TRANSLATABLE_ATTRIBUTES) {
+      const current = element.getAttribute(attribute);
+      if (current === null) continue;
+      const previous = snapshots.get(attribute);
+      const source = previous && current === previous.rendered ? previous.source : current;
+      const key = normalizeUiText(source);
+      if (!key) continue;
+      const rendered = UI_TRANSLATION_CATALOG[language]?.[key] || source;
+      snapshots.set(attribute, { source, rendered });
+      if (rendered !== current) element.setAttribute(attribute, rendered);
+    }
+  };
+
+  const translateTree = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      translateTextNode(node as Text);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const element = node as Element;
+    if (element.matches(SKIPPED_TRANSLATION_ELEMENTS)) return;
+    translateElementAttributes(element);
+    if (element.matches('input,textarea')) return;
+    for (const child of Array.from(element.childNodes)) translateTree(child);
+  };
+
+  translateTree(root);
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'characterData') {
+        if (record.target.nodeType === Node.TEXT_NODE) translateTextNode(record.target as Text);
+      } else if (record.type === 'attributes' && record.target.nodeType === Node.ELEMENT_NODE) {
+        translateElementAttributes(record.target as Element);
+      } else if (record.type === 'childList') {
+        for (const node of Array.from(record.addedNodes)) translateTree(node);
+      }
+    }
+  });
+  observer.observe(root, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: [...TRANSLATABLE_ATTRIBUTES],
+  });
+  return () => observer.disconnect();
+}
