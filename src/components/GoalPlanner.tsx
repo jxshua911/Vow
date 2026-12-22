@@ -370,19 +370,31 @@ async function invokeGoalAI(body: Record<string, unknown>) {
       const payload = await context.clone().json();
       const retryAfter = Number(payload?.retry_after_seconds);
       if (Number.isFinite(retryAfter) && retryAfter > 0) {
-        throw new Error(`VOW AI is cooling down. Try again in ${Math.ceil(retryAfter)} seconds.`);
+        const cooldownError = new Error(`VOW AI is cooling down. Try again in ${Math.ceil(retryAfter)} seconds.`) as Error & { diagnosticCode?: string; requestId?: string };
+        cooldownError.diagnosticCode = 'AI_COOLDOWN_ACTIVE';
+        cooldownError.requestId = typeof payload?.request_id === 'string' ? payload.request_id : undefined;
+        throw cooldownError;
       }
       if (payload?.entitlement && typeof payload.entitlement === 'object') {
-        const entitlementError = new Error(String(payload.error || 'VOW planning actions are unavailable.')) as Error & { entitlement?: EntitlementResult };
+        const entitlementError = new Error(String(payload.error || 'VOW planning actions are unavailable.')) as Error & { entitlement?: EntitlementResult; diagnosticCode?: string; requestId?: string };
         entitlementError.entitlement = payload.entitlement as EntitlementResult;
+        entitlementError.diagnosticCode = typeof payload.code === 'string' ? payload.code : 'ENTITLEMENT_NOT_ALLOWED';
+        entitlementError.requestId = typeof payload.request_id === 'string' ? payload.request_id : undefined;
         throw entitlementError;
       }
-      if (payload?.error) throw new Error(String(payload.error));
+      if (payload?.error) {
+        const responseError = new Error(String(payload.error)) as Error & { diagnosticCode?: string; requestId?: string };
+        responseError.diagnosticCode = typeof payload.code === 'string' ? payload.code : 'AI_REQUEST_FAILED';
+        responseError.requestId = typeof payload.request_id === 'string' ? payload.request_id : undefined;
+        throw responseError;
+      }
     }
   } catch (contextError) {
     if (contextError instanceof Error && contextError.message !== error.message) throw contextError;
   }
-  throw error;
+  const diagnosticError = error as Error & { diagnosticCode?: string };
+  if (!diagnosticError.diagnosticCode) diagnosticError.diagnosticCode = 'AI_NETWORK_ERROR';
+  throw diagnosticError;
 }
 
 export function GoalPlanner({
@@ -875,7 +887,9 @@ export function GoalPlanner({
     if (coolingDown || !clarification || !domain || planning || availableDays.length === 0 || !selectedDurationWeeks || missingSessionTimes.length > 0) return;
     setPlanning(true);
     setError('');
+    let failureStage = 'release_reservation';
     try {
+      failureStage = 'release_reservation';
       if (!(await releasePlanningReservation())) {
         setError('VOW could not release the previous plan reservation. Please reconnect and try again shortly.');
         return;
@@ -897,7 +911,9 @@ export function GoalPlanner({
         setError('Choose at least one day and time for your plan.');
         return;
       }
+      failureStage = 'entitlement_check';
       if (!(await checkPlanningEntitlement())) return;
+      failureStage = 'content_safety';
       const safety = await checkContentSafety(rawInput);
       if (safety.status !== 'safe') {
         setError(safety.message || 'VOW cannot plan that request.');
@@ -915,7 +931,9 @@ export function GoalPlanner({
       console.log('[VOW] Clarification answers:', { answers, clean, unresolved });
       // Missing personal estimates are not blockers. Tell the planner to use a
       // transparent, adjustable assumption rather than forcing users to guess.
+      failureStage = 'ensure_draft';
       const goalId = await ensureDraft(domain);
+      failureStage = 'save_clarification_answers';
       const { error: de } = await supabase.from('goal_clarification_answers').delete().eq('goal_id', goalId);
       if (de) throw de;
       const { error: ie } = await supabase.from('goal_clarification_answers').insert(
@@ -928,8 +946,10 @@ export function GoalPlanner({
         }))
       );
       if (ie) throw ie;
+      failureStage = 'load_references';
       const references = await loadReferences(goalId);
       const start = nextMonday();
+            failureStage = 'goal_ai_request';
             const data = await invokeGoalAI({
           mode: 'goal-plan',
           is_followup: isPlanFollowup,
@@ -959,7 +979,12 @@ export function GoalPlanner({
         ? data.entitlement_reservation_id
         : null;
       if (receivedReservationId) planningReservationRef.current = receivedReservationId;
-      if (!data?.structured) throw new Error(data?.error || 'VOW AI could not build the plan.');
+      if (!data?.structured) {
+        const planError = new Error(data?.error || 'VOW AI could not build the plan.') as Error & { diagnosticCode?: string; requestId?: string };
+        planError.diagnosticCode = typeof data?.code === 'string' ? data.code : 'AI_RESPONSE_INCOMPLETE';
+        planError.requestId = typeof data?.request_id === 'string' ? data.request_id : undefined;
+        throw planError;
+      }
       if (data.structured?.clarification_needed) {
         await releasePlanningReservation(receivedReservationId);
         const followUp = data.structured as Clarification;
@@ -969,6 +994,7 @@ export function GoalPlanner({
         setError('VOW needs a bit more detail before it can build a reliable plan — please answer the follow-up below.');
         return;
       }
+      failureStage = 'validate_plan';
       const next = data.structured as Plan;
       if (next.duration_weeks !== selectedDurationWeeks)
         throw new Error('VOW AI returned a plan for a different duration than you selected. Please try again.');
@@ -981,6 +1007,7 @@ export function GoalPlanner({
       // Keep the exact generated plan recoverable before the user confirms it.
       // The local draft effect provides immediate device recovery; this database
       // write makes recovery survive route changes, app restarts, and device reloads.
+      failureStage = 'persist_plan_draft';
       setPlan(normalized);
       const { error: draftPlanError } = await supabase
         .from('goals')
@@ -1001,7 +1028,12 @@ export function GoalPlanner({
         ? (err as { entitlement?: EntitlementResult }).entitlement
         : null;
       if (entitlement?.allowed === false) setUpgrade(entitlement);
-      else setError(userFacingError(err, 'VOW could not build the plan. Please try again.'));
+      else {
+        const diagnostic = err as Error & { diagnosticCode?: string; requestId?: string };
+        const code = diagnostic.diagnosticCode || `PLAN_STAGE_${failureStage.toUpperCase()}`;
+        const requestRef = diagnostic.requestId ? ` · ${diagnostic.requestId.slice(0, 8)}` : '';
+        setError(`${userFacingError(err, 'VOW could not build the plan. Please try again.')}\nSupport code: ${code}${requestRef}`);
+      }
     } finally {
       setPlanning(false);
     }

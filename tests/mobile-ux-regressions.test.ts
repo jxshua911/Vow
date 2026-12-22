@@ -14,6 +14,21 @@ test('product tour waits for real screen targets and can open a loaded goal', as
   assert.match(review, /data-vow-tour="weekly-review"/);
 });
 
+test('goal-plan failures expose safe support codes and preserve draft context', async () => {
+  const planner = await readFile(new URL('../src/components/GoalPlanner.tsx', import.meta.url), 'utf8');
+  const errors = await readFile(new URL('../src/lib/userFacingError.ts', import.meta.url), 'utf8');
+  const edge = await readFile(new URL('../supabase/functions/vow-goal-ai/index.ts', import.meta.url), 'utf8');
+
+  assert.match(planner, /diagnosticCode/);
+  assert.match(planner, /PLAN_STAGE_\$\{failureStage\.toUpperCase\(\)\}/);
+  assert.match(planner, /Support code:/);
+  assert.match(planner, /request_id/);
+  assert.match(errors, /AI_PROVIDER_FAILED/);
+  assert.match(errors, /PLAN_VALIDATION_FAILED/);
+  assert.match(edge, /request_id: requestId/);
+  assert.match(edge, /code: telemetryCode/);
+});
+
 test('embedded journal header stacks its action and uses its own tour target', async () => {
   const journal = await readFile(new URL('../src/components/Journal.tsx', import.meta.url), 'utf8');
   const workspace = await readFile(new URL('../src/components/GoalsJournalWorkspace.tsx', import.meta.url), 'utf8');

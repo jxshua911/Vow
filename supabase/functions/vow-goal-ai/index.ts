@@ -1150,6 +1150,8 @@ Deno.serve(async (req) => {
       return json(
         {
           error: "VOW AI is on a short cooldown. Please try again shortly.",
+          code: "AI_COOLDOWN_ACTIVE",
+          request_id: requestId,
           retry_after_seconds: wait,
         },
         429,
@@ -1188,6 +1190,8 @@ Deno.serve(async (req) => {
       return json(
         {
           error: "This VOW AI feature is not available on your current plan.",
+          code: "ENTITLEMENT_NOT_ALLOWED",
+          request_id: requestId,
           entitlement,
         },
         403
@@ -1684,7 +1688,9 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         return json(
           {
             error: "VOW AI returned a plan that did not meet VOW's planning quality checks. Please try again.",
-            code: validationError,
+            code: "PLAN_VALIDATION_FAILED",
+            validation_code: validationError,
+            request_id: requestId,
             quality_alert: qualityAlertType,
           },
           502
@@ -1705,7 +1711,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
-          { error: "VOW AI returned a plan without valid milestones. Please try again." },
+          { error: "VOW AI returned a plan without valid milestones. Please try again.", code: "PLAN_MILESTONES_MISSING", request_id: requestId },
           502
         );
       }
@@ -1779,11 +1785,15 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       m === "AI_USER_MONTHLY_LIMIT" ||
       m === "AI_GLOBAL_DAILY_BUDGET" ||
       m === "AI_GLOBAL_MONTHLY_BUDGET";
+    const providerFailure = /^(?:GROQ|MISTRAL)_PROVIDER_ERROR_[0-9]+$/.test(m);
     const telemetryCode =
       blocked
         ? m
+        : providerFailure
+        ? "AI_PROVIDER_FAILED"
         : [
             "GROQ_429",
+            "MISTRAL_429",
             "AI_USAGE_CHECK_FAILED",
             "AI_GUARDRAIL_CHECK_FAILED",
             "AI_CONCURRENCY_LIMIT",
@@ -1796,7 +1806,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             "ENTITLEMENT_FINALIZE_FAILED",
             "GROQ_API_KEY_MISSING",
             "MISTRAL_API_KEY_MISSING",
-            "MISTRAL_429",
+            "AI_PROVIDER_UNAVAILABLE",
             "AI_RESEARCH_NOT_PERFORMED",
             "GROQ_EMPTY_RESPONSE",
             "MISTRAL_EMPTY_RESPONSE",
@@ -1814,64 +1824,43 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         telemetryCode
       );
     }
-    console.error("vow-goal-ai", { mode, error_code: telemetryCode });
+    console.error("vow-goal-ai", { mode, error_code: telemetryCode, request_id: requestId });
+    const fail = (message: string, status: number, headers: Record<string, string> = {}) =>
+      json({ error: message, code: telemetryCode, request_id: requestId }, status, headers);
     if (m === "GROQ_429" || m === "MISTRAL_429")
-      return json(
-        { error: "VOW AI is temporarily busy. Please try again shortly." },
-        429,
-        { "Retry-After": "30" }
-      );
+      return fail("VOW AI is temporarily busy. Please try again shortly.", 429, { "Retry-After": "30" });
     if (m === "AI_USAGE_CHECK_FAILED")
-      return json(
-        { error: "VOW AI could not check availability. Please try again." },
-        503
-      );
+      return fail("VOW AI could not check availability. Please try again.", 503);
     if (m === "AI_GUARDRAIL_CHECK_FAILED")
-      return json({ error: "VOW AI safety controls could not be checked. Please try again." }, 503);
+      return fail("VOW AI safety controls could not be checked. Please try again.", 503);
     if (m === "AI_RESEARCH_NOT_PERFORMED")
-      return json({ error: "VOW AI could not verify an ambiguous goal term with live research. Please try again." }, 503);
+      return fail("VOW AI could not verify an ambiguous goal term with live research. Please try again.", 503);
     if (m === "AI_CONCURRENCY_LIMIT")
-      return json({ error: "VOW AI is already processing another request for you. Please wait a moment." }, 429, { "Retry-After": "15" });
+      return fail("VOW AI is already processing another request for you. Please wait a moment.", 429, { "Retry-After": "15" });
     if (m === "AI_USER_DAILY_LIMIT" || m === "AI_USER_MONTHLY_LIMIT")
-      return json({ error: "You have reached your VOW AI usage limit for this period." }, 429);
+      return fail("You have reached your VOW AI usage limit for this period.", 429);
     if (m === "AI_GLOBAL_DAILY_BUDGET" || m === "AI_GLOBAL_MONTHLY_BUDGET")
-      return json({ error: "VOW AI is temporarily at its usage safety limit. Please try again later." }, 503);
+      return fail("VOW AI is temporarily at its usage safety limit. Please try again later.", 503);
     if (m === "ENTITLEMENT_CHECK_FAILED" || m === "ENTITLEMENT_RESERVATION_FAILED" || m === "ENTITLEMENT_FINALIZE_FAILED")
-      return json(
-        { error: "VOW AI could not verify your plan. Please try again." },
-        503
-      );
-    if (mode === "goal-clarify") {
-      return json(
-        { error: "VOW AI could not generate clarification questions right now. Please try again." },
-        503
-      );
-    }
-    if (mode === "goal-plan") {
-      return json(
-        { error: "VOW AI could not build a plan right now. Please try again." },
-        503
-      );
-    }
+      return fail("VOW AI could not verify your plan. Please try again.", 503);
+    if (mode === "goal-clarify")
+      return fail("VOW AI could not generate clarification questions right now. Please try again.", 503);
+    if (mode === "goal-plan")
+      return fail("VOW AI could not build a plan right now. Please try again.", 503);
     if (mode === "goal-replan") {
-      if (m === "NO_REMAINING_SESSIONS") return json({ error: "There are no remaining sessions to replan." }, 409);
-      if (m === "GOAL_NOT_FOUND_OR_NOT_ACTIVE") return json({ error: "This goal is no longer active. Refresh your goals and try again." }, 404);
-      if (m === "PLAN_VERSION_CONFLICT") return json({ error: "This goal changed while VOW was replanning it. Refresh the goal and try again." }, 409);
-      if (m === "INVALID_REPLAN_OUTPUT") return json({ error: "VOW could not produce a complete, safe revision. Your existing plan was left unchanged. Please try again." }, 503);
-      return json({ error: "VOW could not safely apply the revised remaining plan. Your existing sessions were left unchanged. Please try again." }, 503);
+      if (m === "NO_REMAINING_SESSIONS") return fail("There are no remaining sessions to replan.", 409);
+      if (m === "GOAL_NOT_FOUND_OR_NOT_ACTIVE") return fail("This goal is no longer active. Refresh your goals and try again.", 404);
+      if (m === "PLAN_VERSION_CONFLICT") return fail("This goal changed while VOW was replanning it. Refresh the goal and try again.", 409);
+      if (m === "INVALID_REPLAN_OUTPUT") return fail("VOW could not produce a complete, safe revision. Your existing plan was left unchanged. Please try again.", 503);
+      return fail("VOW could not safely apply the revised remaining plan. Your existing sessions were left unchanged. Please try again.", 503);
     }
     if (
       m === "GROQ_API_KEY_MISSING" ||
       m === "MISTRAL_API_KEY_MISSING" ||
-      m === "AI_PROVIDER_UNAVAILABLE"
+      m === "AI_PROVIDER_UNAVAILABLE" ||
+      providerFailure
     )
-      return json({ error: "VOW AI is temporarily unavailable." }, 503);
-    return json(
-      {
-        error:
-          "VOW AI could not complete that request right now. Please try again.",
-      },
-      500
-    );
+      return fail("VOW AI is temporarily unavailable.", 503);
+    return fail("VOW AI could not complete that request right now. Please try again.", 500);
   }
 });

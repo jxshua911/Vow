@@ -8,6 +8,14 @@ const errorMap: Record<string, string> = {
   PURCHASE_ALREADY_LINKED: 'This purchase is already linked to another VOW account.',
   PREMIUM_CONFIG_MISSING: 'Premium purchases are temporarily unavailable. Please try again later.',
   AI_CONCURRENCY_LIMIT: 'VOW is already working on another AI request. Give it a moment, then try again.',
+  AI_PROVIDER_UNAVAILABLE: 'VOW could not reach its planning service. Your answers are saved; wait a moment and try once more.',
+  AI_PROVIDER_FAILED: 'VOW’s planning service returned an error. Your answers are saved; try once more, and share the support code if it happens again.',
+  AI_NETWORK_ERROR: 'VOW could not connect to its planning service. Check your connection; your goal draft is still saved.',
+  AI_RESPONSE_INCOMPLETE: 'VOW did not receive a complete plan. Your answers are saved; try once more rather than starting over.',
+  PLAN_VALIDATION_FAILED: 'VOW generated a plan but could not verify that it met the required quality checks. Your answers are saved; try a shorter duration or fewer session days.',
+  PLAN_MILESTONES_MISSING: 'VOW could not create the required milestones for this plan. Your answers are saved; try adjusting the duration or goal details.',
+  AI_REQUEST_FAILED: 'VOW could not complete the planning request. Your answers are saved; try once more and share the support code if it repeats.',
+  AI_COOLDOWN_ACTIVE: 'VOW is still processing a recent request. Wait for the short cooldown to finish, then try again.',
   AI_USER_DAILY_LIMIT: "You’ve reached today’s AI usage limit. Try again tomorrow.",
   AI_USER_MONTHLY_LIMIT: 'You’ve reached this month’s AI usage limit.',
   AI_GLOBAL_DAILY_BUDGET: 'AI planning is temporarily paused while VOW manages its daily capacity. Please try again later.',
@@ -44,7 +52,10 @@ const errorMap: Record<string, string> = {
 export function userFacingError(error: unknown, fallback = 'Something went wrong. Please try again.') {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
   if (!raw) return fallback;
-  const code = raw.split(':')[0];
+  const diagnosticCode = error && typeof error === 'object' && 'diagnosticCode' in error
+    ? String((error as { diagnosticCode?: unknown }).diagnosticCode || '')
+    : '';
+  const code = diagnosticCode || raw.split(':')[0];
   if (errorMap[code]) return errorMap[code];
   if (/temporarily busy|rate limit|too many requests|provider capacity/i.test(raw)) {
     return 'VOW is at capacity right now. Your goal has not been lost. Wait a moment and try again.';
