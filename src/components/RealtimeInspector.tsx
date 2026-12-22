@@ -1,3 +1,4 @@
+import { getIntlLocale } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { subscribeRealtimeInspector, type RealtimeInspectorEvent } from '@/lib/realtimeInspector';
 
@@ -26,7 +27,7 @@ export function RealtimeInspector() {
     </div>
     <div className="max-h-[58vh] overflow-y-auto divide-y divide-vow-border">
       {events.length === 0 ? <p className="px-4 py-6 text-xs text-vow-muted">Waiting for Realtime activity...</p> : events.map((item) => <div key={item.id} className="px-4 py-3 text-xs">
-        <div className="flex justify-between gap-3"><span className="font-medium text-vow-ink">{item.type}{item.event ? ' · ' + item.event : ''}</span><span className="text-vow-muted">{new Date(item.at).toLocaleTimeString()}</span></div>
+        <div className="flex justify-between gap-3"><span className="font-medium text-vow-ink">{item.type}{item.event ? ' · ' + item.event : ''}</span><span className="text-vow-muted">{new Date(item.at).toLocaleTimeString(getIntlLocale())}</span></div>
         <p className="mt-1 text-vow-muted">{item.channel || 'VOW'}{item.table ? ' · ' + item.table : ''}{item.message ? ' · ' + item.message : ''}</p>
         {item.payload !== undefined && <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap text-[10px] text-vow-muted">{JSON.stringify(item.payload, null, 2)}</pre>}
       </div>)}

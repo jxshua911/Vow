@@ -1,3 +1,4 @@
+import { getIntlLocale } from '@/lib/i18n';
 import { useState } from 'react';
 
 type Props = {
@@ -11,7 +12,7 @@ export function AccountDeletionPendingPage({ expiresAt, onRestore, onSignOut }: 
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const expiryLabel = expiresAt && Number.isFinite(Date.parse(expiresAt))
-    ? new Date(expiresAt).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
+    ? new Date(expiresAt).toLocaleString(getIntlLocale(), { dateStyle: 'long', timeStyle: 'short' })
     : 'the end of your 14-day grace period';
 
   async function restore() {

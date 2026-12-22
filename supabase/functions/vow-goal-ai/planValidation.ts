@@ -53,6 +53,41 @@ export function assessGoalScope(
 const MEASURE_UNITS =
   "(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|km|kilomet(?:er|re)s?|miles?|reps?|sets?|pages?|words?|items?|sessions?|days?|weeks?|months?|points?|kg|lbs?|grams?|g|ml|millilit(?:er|re)s?|lit(?:er|re)s?|chapters?|questions?|problems?|customers?|calls?|orders?|lessons?|visits?|kilograms?)";
 
+/** Expand a compact sequence of week/phase focus statements across the full horizon. */
+export function expandWeeklyFocus(
+  focus: unknown,
+  durationWeeks: number,
+  milestones: unknown[] = [],
+  outcome = '',
+): string[] {
+  const weeks = Math.max(1, Math.min(52, Math.floor(Number(durationWeeks) || 1)));
+  const supplied = Array.isArray(focus)
+    ? focus.map((item) => typeof item === 'string' ? item.trim().slice(0, 350) : '').filter(Boolean).slice(0, weeks)
+    : [];
+  const cleanMilestones = Array.isArray(milestones)
+    ? milestones.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    : [];
+  return Array.from({ length: weeks }, (_, index) => {
+    if (supplied.length === weeks) return supplied[index];
+    if (supplied.length) {
+      const phaseIndex = Math.min(supplied.length - 1, Math.floor((index * supplied.length) / weeks));
+      return `Week ${index + 1}: ${supplied[phaseIndex]}`.slice(0, 350);
+    }
+    const weekNumber = index + 1;
+    const milestone = cleanMilestones.reduce<Record<string, unknown> | null>((closest, item) => {
+      if (!closest) return item;
+      return Math.abs(Number(item.week || 1) - weekNumber) <
+        Math.abs(Number(closest.week || 1) - weekNumber) ? item : closest;
+    }, null);
+    if (milestone) {
+      const title = String(milestone.title || 'Progress checkpoint').trim();
+      const description = String(milestone.description || '').trim();
+      return `Week ${weekNumber}: ${title}${description ? ` — ${description}` : ''}`.slice(0, 350);
+    }
+    return `Week ${weekNumber}: make measurable progress toward ${String(outcome || 'the goal').trim()}`.slice(0, 350);
+  });
+}
+
 export function hasMeasurableEvidence(task: string): boolean {
   if (typeof task !== "string" || !task.trim()) return false;
   const value = task.normalize("NFKC").replace(/,/g, "");

@@ -27,7 +27,7 @@ import { NativeCalendarSync } from '@/components/NativeCalendarSync';
 import { cancelAllVowNotifications, clearCloudPushRegistration, getNotificationPermission, requestNotificationPermission, setNotificationPreferences, isRemotePushConfigured, setupCloudPushActionListener, setupCloudPushNotifications, syncUserUpcomingSessionNotifications } from '@/lib/notifications';
 import type { UserSettings } from '@/types/database';
 import { BrandLogo } from '@/components/BrandLogo';
-import { LanguageContext } from '@/lib/i18n';
+import { getLanguageDirection, getStoredLanguage, installUiLocalization, isSupportedLanguage, LanguageContext, setActiveLanguage, type SupportedLanguage } from '@/lib/i18n';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { ProductTour } from '@/components/ProductTour';
 import { VOW_BUILD_TIER } from '@/lib/buildTier';
@@ -42,6 +42,7 @@ function SplashOverlay({ fadingOut }: { fadingOut: boolean }) { const { theme } 
 function AppContent() {
   const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [appLanguage, setAppLanguage] = useState<SupportedLanguage>(() => getStoredLanguage());
   const [accountSuspended, setAccountSuspended] = useState(false);
   const [accountDeletionPending, setAccountDeletionPending] = useState(false);
   const [deletionExpiresAt, setDeletionExpiresAt] = useState<string | null>(null);
@@ -406,11 +407,14 @@ function AppContent() {
     return () => { listener.then((handle) => handle.remove()); };
   }, [session, termsAccepted]);
 
+  function handleLanguagePreview(nextLanguage: string) {
+    if (isSupportedLanguage(nextLanguage)) setAppLanguage(nextLanguage);
+  }
+
   async function handleLanguageChange(nextLanguage: string) {
     if (!session) throw new Error('Sign in to change your language preference.');
-    // Only English is advertised until all app surfaces have complete translations.
-    if (nextLanguage !== 'en') throw new Error('That language is not fully supported yet.');
-    const language = 'en';
+    if (!isSupportedLanguage(nextLanguage)) throw new Error('Choose one of VOW’s supported languages.');
+    const language = nextLanguage;
     if ((settings?.preferred_language || 'en') === language) {
       try { localStorage.setItem('vow:language', language); } catch { /* best-effort preference cache */ }
       return;
@@ -422,6 +426,7 @@ function AppContent() {
     }, { onConflict: 'user_id' });
     if (error) throw error;
     try { localStorage.setItem('vow:language', language); } catch { /* best-effort preference cache */ }
+    setAppLanguage(language);
     setSettings((current) => current ? { ...current, preferred_language: language } : current);
   }
 
@@ -440,10 +445,27 @@ function AppContent() {
     setSettingsLoading(false);
   }
 
-  const appLanguage = 'en';
+  useEffect(() => {
+    if (!session) {
+      setAppLanguage(getStoredLanguage());
+      return;
+    }
+    if (!settingsLoading) {
+      const savedLanguage = settings?.preferred_language;
+      setAppLanguage(isSupportedLanguage(savedLanguage) ? savedLanguage : 'en');
+      if (isSupportedLanguage(savedLanguage)) {
+        try { localStorage.setItem('vow:language', savedLanguage); } catch { /* best-effort preference cache */ }
+      }
+    }
+  }, [session, settings?.preferred_language, settingsLoading]);
+
   useEffect(() => {
     document.documentElement.lang = appLanguage;
-    document.documentElement.dir = 'ltr';
+    document.documentElement.dir = getLanguageDirection(appLanguage);
+    setActiveLanguage(appLanguage);
+    const root = document.getElementById('root');
+    if (!root) return;
+    return installUiLocalization(root, appLanguage);
   }, [appLanguage]);
 
   const contentReady = !loading && !settingsLoading && !termsLoading;
@@ -506,7 +528,7 @@ function AppContent() {
       {!termsAccepted ? (
         <TermsAcceptance userId={session.user.id} onAccepted={() => setTermsAccepted(true)} />
       ) : !settings || !settings.onboarding_complete ? (
-        <Onboarding userId={session.user.id} onComplete={handleOnboardingComplete} />
+        <Onboarding userId={session.user.id} initialLanguage={appLanguage} onLanguagePreview={handleLanguagePreview} onComplete={handleOnboardingComplete} />
       ) : view === 'legal' ? (
         <LegalPage onBack={goBack} />
       ) : view === 'support' ? (

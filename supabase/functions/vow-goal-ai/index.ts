@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { assessGoalScope, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +10,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
 };
-const MAX = { plan: 4500, planRetry: 3200, clarify: 1200, chat: 700 };
+const MAX = { plan: 10000, planRetry: 7000, clarify: 1200, chat: 700 };
 const MAX_BODY_BYTES = 128 * 1024;
 const json = (x: unknown, s = 200, e: Record<string, string> = {}) =>
   new Response(JSON.stringify(x), { status: s, headers: { ...CORS, ...e } });
@@ -876,94 +876,97 @@ function meaningfulTokens(text: string) {
   );
 }
 
-function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "") {
+function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "", language = "en") {
   const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
-  const focus = Array.isArray(b?.weekly_focus) ? b.weekly_focus : [];
   const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
   if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
 
-  // Some provider responses omit one or more weekly_focus entries even when
-  // they contain a complete, concrete week-by-week session plan. Derive the
-  // missing focus from that week's actual sessions (or its nearest milestone)
-  // instead of rejecting an otherwise usable plan.
-  if (focus.length < w) {
-    const sortedMilestones = [...milestones].sort(
-      (a: any, b: any) => Number(a?.week || 1) - Number(b?.week || 1)
-    );
-    b.weekly_focus = Array.from({ length: w }, (_, index) => {
-      const existing = str(focus[index], 350);
-      if (existing) return existing;
-      const weekNumber = index + 1;
-      const weekPlan = weekly.find((item: any) => Number(item?.week) === weekNumber);
-      const tasks = Array.isArray(weekPlan?.sessions)
-        ? weekPlan.sessions.map((item: any) => str(item?.task, 160)).filter(Boolean)
-        : [];
-      if (tasks.length) return `Week ${weekNumber}: ${tasks.join("; ")}`.slice(0, 350);
-      const milestone = sortedMilestones.reduce((closest: any, item: any) => {
-        if (!closest) return item;
-        return Math.abs(Number(item?.week || 1) - weekNumber) <
-          Math.abs(Number(closest?.week || 1) - weekNumber) ? item : closest;
-      }, null);
-      if (milestone) {
-        return `Week ${weekNumber}: ${str(milestone.title, 160)} — ${str(milestone.description, 180)}`.slice(0, 350);
-      }
-      return `Week ${weekNumber}: make measurable progress toward ${str(b?.outcome, 250) || str(goalContext, 250)}`.slice(0, 350);
-    });
+  // The model writes two detailed weeks, then reusable day templates.
+  // This bounds output size while keeping later weeks executable and progressive.
+  const detailedWeeks = Math.min(w, 2);
+  const explicitWeeks = new Set(weekly.map((item: any) => Math.round(Number(item?.week) || 0)));
+  for (let week = 1; week <= detailedWeeks; week++) {
+    if (!explicitWeeks.has(week)) return "INCOMPLETE_WEEKLY_TEMPLATES";
   }
-  if (w <= 16 && weekly.length < w) return "INSUFFICIENT_WEEKLY_SESSIONS";
 
+  const templates = Array.isArray(b?.session_templates) ? b.session_templates : [];
+  const templatesByDay = new Map<string, any>();
+  for (const template of templates) {
+    const day = canonDayName(template?.day);
+    if (day && !templatesByDay.has(day)) templatesByDay.set(day, template);
+  }
+  if (ds.some((day) => !templatesByDay.has(day))) return "INCOMPLETE_SESSION_TEMPLATES";
+  if (ds.some((day) => !hasCompleteActionTree(templatesByDay.get(day)?.actions))) {
+    return "INSUFFICIENT_ACTION_TREE";
+  }
+
+  b.weekly_focus = expandWeeklyFocus(b?.weekly_focus, w, milestones, str(b?.outcome, 250) || str(goalContext, 250));
   const planned = schedule(b, w, ds, str(b?.start_date) || new Date().toISOString().slice(0, 10), scheduleTimesEnabled);
   if (planned.length !== w * ds.length) return "INCOMPLETE_SCHEDULE";
   if (planned.some((item: any) => !hasCompleteActionTree(item.actions))) return "INSUFFICIENT_ACTION_TREE";
 
-  const tasks = planned.map((x: any) => str(x.task, 350).toLowerCase()).filter(Boolean);
-  const unique = new Set(tasks);
-  if (tasks.length >= 8 && unique.size / tasks.length < 0.55) return "REPETITIVE_SCHEDULE";
-
-  const generic = /^(work on|make progress on|continue working on|review your goal|do your task|practice more|practise more|keep practicing|keep practising|spend (some )?time|focus on improving|work through|learn more about|study the topic|practice the basics|practise the basics)\b/i;
-  const vague = /^(do|work|practice|practise|study|learn|review|focus)\s+(this|that|it|more|better|the goal|your goal|the topic)\b/i;
-  if (planned.some((x: any) => {
-    const task = str(x.task, 350);
-    return generic.test(task) || vague.test(task) || task.split(/\s+/).filter(Boolean).length < 4;
-  })) return "GENERIC_SESSION_TASK";
-
-  const contextTokens = meaningfulTokens([
-    goalContext,
-    ...focus.map((x: any) => str(x, 350)),
-    str(b?.outcome, 500),
-    str(b?.success_metric, 350),
-  ].join(" "));
-  let weakSpecificity = 0;
-  for (const item of planned) {
-    const task = str(item.task, 350);
-    const taskTokens = meaningfulTokens(task);
-    const overlapsContext = [...taskTokens].some((token) => contextTokens.has(token));
-    // Sets x reps notation ("4x30s", "5x4", "6x2") is a genuine measure even
-    // though no unit word follows the numbers.
-    const hasMeasure = hasMeasurableEvidence(task);
-    const hasConcreteVerb = /\b(analy[sz]e|build|calculate|complete|create|draft|edit|film|identify|measure|mix|outline|perform|record|solve|write|draw|bake|knead|shape|letter|paint|run|cycle|swim|lift|code|debug|test|revise|compare|read|summari[sz]e|translate|memorise|memorize|recite|drill|trace|copy|compose|schedule|plan|track|time|score|review|hold|holds|land|lands|landing|attempt|attempts|stretch|stretches|rehearse|spar|shadowbox|warm|cool|make|makes|making|cook|cooks|cooking|boil|boils|boiling|chop|chops|chopping|dice|dices|dicing|simmer|simmers|simmering|stir|stirs|stirring|season|seasons|seasoning|drain|drains|toss|tosses|taste|tastes|plate|plates|serve|serves|prepare|prepares|preparing|saute|sauté|roast|roasts|grill|grills|whisk|whisks|combine|combines|peel|peels|grate|grates|fold|folds|blend|blends|pour|pours|heat|heats|rinse|rinses|shred|shreds)\b/i.test(task);
-    if (!overlapsContext && !hasMeasure) weakSpecificity++;
-    else if (!hasConcreteVerb && !hasMeasure) weakSpecificity++;
+  // Reusable daily templates are intentionally repeated after the detailed
+  // block. Measure repetition only where the model was required to author
+  // distinct session plans, not across the whole expanded horizon.
+  const detailedTasks = planned
+    .filter((item: any) => Number(item.week) <= detailedWeeks)
+    .map((item: any) => str(item.task, 350).toLowerCase())
+    .filter(Boolean);
+  const uniqueDetailedTasks = new Set(detailedTasks);
+  if (detailedTasks.length >= 8 && uniqueDetailedTasks.size / detailedTasks.length < 0.55) {
+    return "REPETITIVE_SCHEDULE";
   }
-  if (planned.length && weakSpecificity / planned.length > 0.6) return "GENERIC_SESSION_TASK";
 
-  // A valid-looking schedule must still contain actions from the goal's domain.
-  const normalizedCategory = String(category || b?.category || "").toLowerCase();
-  const detailText = planned.map((item: any) => [
-    str(item?.task, 350),
-    str(item?.purpose, 250),
-    ...(Array.isArray(item?.substeps) ? item.substeps.map((step: any) => str(step, 250)) : []),
-    ...(Array.isArray(item?.actions) ? item.actions.flatMap((action: any) => {
-      const collectActionText = (node: any, depth = 0): string[] => depth > 5 || !node || typeof node !== "object" ? [] : [
-        str(node.title, 160), str(node.instructions, 500),
-        ...(Array.isArray(node.substeps) ? node.substeps.map((step: any) => str(step, 250)) : []),
-        ...(Array.isArray(node.children) ? node.children.flatMap((child: any) => collectActionText(child, depth + 1)) : []),
-      ];
-      return collectActionText(action);
-    }) : []),
-  ].join(" ")).join(" ").toLowerCase();
-  const categoryValidationError = validateCategorySpecificDetail(normalizedCategory, detailText, planned.length);
-  if (categoryValidationError) return categoryValidationError;
+  // Deterministic lexical heuristics are English-specific. For Swahili,
+  // French, Arabic and Spanish, keep structural and schedule validation, and
+  // rely on the language-specific planning prompt for semantic quality.
+  if (language === "en") {
+    const generic = /^(work on|make progress on|continue working on|review your goal|do your task|practice more|practise more|keep practicing|keep practising|spend (some )?time|focus on improving|work through|learn more about|study the topic|practice the basics|practise the basics)\b/i;
+    const vague = /^(do|work|practice|practise|study|learn|review|focus)\s+(this|that|it|more|better|the goal|your goal|the topic)\b/i;
+    if (planned.some((x: any) => {
+      const task = str(x.task, 350);
+      return generic.test(task) || vague.test(task) || task.split(/\s+/).filter(Boolean).length < 4;
+    })) return "GENERIC_SESSION_TASK";
+
+    const contextTokens = meaningfulTokens([
+      goalContext,
+      ...(Array.isArray(b?.weekly_focus) ? b.weekly_focus.map((x: any) => str(x, 350)) : []),
+      str(b?.outcome, 500),
+      str(b?.success_metric, 350),
+    ].join(" "));
+    let weakSpecificity = 0;
+    for (const item of planned) {
+      const task = str(item.task, 350);
+      const taskTokens = meaningfulTokens(task);
+      const overlapsContext = [...taskTokens].some((token) => contextTokens.has(token));
+      // Sets x reps notation ("4x30s", "5x4", "6x2") is a genuine measure even
+      // though no unit word follows the numbers.
+      const hasMeasure = hasMeasurableEvidence(task);
+      const hasConcreteVerb = /\b(analy[sz]e|build|calculate|complete|create|draft|edit|film|identify|measure|mix|outline|perform|record|solve|write|draw|bake|knead|shape|letter|paint|run|cycle|swim|lift|code|debug|test|revise|compare|read|summari[sz]e|translate|memorise|memorize|recite|drill|trace|copy|compose|schedule|plan|track|time|score|review|hold|holds|land|lands|landing|attempt|attempts|stretch|stretches|rehearse|spar|shadowbox|warm|cool|make|makes|making|cook|cooks|cooking|boil|boils|boiling|chop|chops|chopping|dice|dices|dicing|simmer|simmers|simmering|stir|stirs|stirring|season|seasons|seasoning|drain|drains|toss|tosses|taste|tastes|plate|plates|serve|serves|prepare|prepares|preparing|saute|sauté|roast|roasts|grill|grills|whisk|whisks|combine|combines|peel|peels|grate|grates|fold|folds|blend|blends|pour|pours|heat|heats|rinse|rinses|shred|shreds)\b/i.test(task);
+      if (!overlapsContext && !hasMeasure) weakSpecificity++;
+      else if (!hasConcreteVerb && !hasMeasure) weakSpecificity++;
+    }
+    if (planned.length && weakSpecificity / planned.length > 0.6) return "GENERIC_SESSION_TASK";
+
+    // A valid-looking schedule must still contain actions from the goal's domain.
+    const normalizedCategory = String(category || b?.category || "").toLowerCase();
+    const detailText = planned.map((item: any) => [
+      str(item?.task, 350),
+      str(item?.purpose, 250),
+      ...(Array.isArray(item?.substeps) ? item.substeps.map((step: any) => str(step, 250)) : []),
+      ...(Array.isArray(item?.actions) ? item.actions.flatMap((action: any) => {
+        const collectActionText = (node: any, depth = 0): string[] => depth > 5 || !node || typeof node !== "object" ? [] : [
+          str(node.title, 160), str(node.instructions, 500),
+          ...(Array.isArray(node.substeps) ? node.substeps.map((step: any) => str(step, 250)) : []),
+          ...(Array.isArray(node.children) ? node.children.flatMap((child: any) => collectActionText(child, depth + 1)) : []),
+        ];
+        return collectActionText(action);
+      }) : []),
+    ].join(" ")).join(" ").toLowerCase();
+    const categoryValidationError = validateCategorySpecificDetail(normalizedCategory, detailText, planned.length);
+    if (categoryValidationError) return categoryValidationError;
+  }
+
   return null;
 }
 
@@ -1118,9 +1121,17 @@ Deno.serve(async (req) => {
         : "chat";
     const g = p?.goal || {};
     const domain = g?.domain && typeof g.domain === "object" ? g.domain : {};
-    // Only English is fully translated across the app at this release stage.
-    // Do not generate a non-English plan while the surrounding UI remains English.
-    const preferredLanguage = "en";
+    const { data: languageSettings, error: languageSettingsError } = await db()
+      .from("user_settings")
+      .select("preferred_language")
+      .eq("user_id", uid)
+      .maybeSingle();
+    if (languageSettingsError) {
+      console.warn("[VOW AI] Could not load the saved app language; defaulting to English.", languageSettingsError.message);
+    }
+    const supportedLanguages = new Set(["en", "sw", "fr", "ar", "es"]);
+    const savedLanguage = str(languageSettings?.preferred_language, 8).toLowerCase();
+    const preferredLanguage = supportedLanguages.has(savedLanguage) ? savedLanguage : "en";
     const rawTitle = typeof g?.title === "string" ? g.title.trim() : typeof g?.outcome === "string" ? g.outcome.trim() : "";
     const rawWhy = typeof g?.why_it_matters === "string" ? g.why_it_matters.trim() : "";
     const rawMessage = typeof p?.message === "string" ? p.message : "";
@@ -1447,7 +1458,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           [
             {
               role: "system",
-              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
             },
             {
               role: "system",
@@ -1522,9 +1533,9 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
               role: "system",
               content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. First assess what is achievable within the selected duration, the user's current level, selected days, and session lengths. If the full ambition is too broad for this timeframe, do not reject the goal or pretend the full outcome is achievable. Preserve the original ambition in the goal title, define a concrete and achievable near-term outcome in outcome and success_metric, and provide a concise scope_adjustment explaining what this plan can realistically achieve and what remains a longer-term aim. Make the progression useful rather than trivial, and never promise fluency, mastery, exam passes, revenue, or performance results that the timeframe cannot support. The VOW knowledge base, domain profile, prior goals, and research results are core references: use relevant entries to ground methodology, actions, metrics and cautions before using web research. Use real-time web search and visit authoritative sources when current or specialist information can improve the plan. Use the supplied research results when available. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use prior goals as personal context only when relevant, but never assume that past goals must continue. Journal entries are private and must not be accessed or used for goal planning. Never fill missing personal context with boilerplate. Verify resource URLs with web_search: when suitable, include one direct, genuinely relevant YouTube video and one authoritative website for this exact goal and level. Do not invent titles or URLs; omit an unavailable resource rather than fabricate it. The app may add clearly labelled YouTube searches and app suggestions separately. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
                 ", "
-              )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with outcome, success_metric, scope_adjustment (a concise explanation when the requested ambition is broader than this timeframe, otherwise null), baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (one object per week, each containing week and sessions; sessions must contain one concrete, distinct session for each selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions (for every week, 3-6 meaningful objects with type,title,instructions,substeps (2-5 ordered concrete strings), and optional children for nested domain-specific groups/actions; type must be category for a grouping with children, exercise for an individual physical exercise, task for other executable work, or rest for an explicit break; every rest action must include duration_seconds as a positive integer and a clear title, and may omit instructions/substeps; children use the same recursive structure to a maximum depth of 5; use sets,reps,rest_seconds only when relevant and duration_minutes only when useful; include measurable completion criteria in instructions or target_metric; later weeks must remain equally executable, not become vague outlines)), session_templates (fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions), weekly_focus (exactly one string per week), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-4 objects with url,title,resource_type). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
+              )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with outcome, success_metric, scope_adjustment (a concise explanation when the requested ambition is broader than this timeframe, otherwise null), baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (detailed entries only for weeks 1 through min(duration_weeks, 2); each entry contains week and one concrete, distinct session for every selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions; each detailed session must contain 3-5 meaningful domain-specific actions with type,title,instructions,2-3 ordered substeps, and optional nested children; use category for groups, exercise for physical exercises, task for executable work, or rest for a break; every rest action needs a positive duration_seconds), session_templates (one complete reusable fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions; include at least 3 meaningful actions with clear instructions and 2-3 ordered substeps), weekly_focus (one distinct focus string per week for horizons up to 8 weeks; for longer horizons provide 8 sequential phase-focus strings that VOW expands across the full duration), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-4 objects with url,title,resource_type). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
 
-CORE EXECUTION-STRUCTURE RULE: Do NOT use one generic action recipe for every goal. First infer the actual work system implied by the goal, then build each session around that system. A session is an executable work block, not a motivational theme. Its task/title must tell the user what they are doing today; its purpose explains why it matters; its actions and ordered substeps describe exactly what to do; its target_metric defines observable completion. Use meaningful domain-native groupings (for example, concepts and question types for study, project phases and deliverables for product work, muscle groups for training, recipe stages for cooking, transactions and savings calculations for finance, techniques and finished artefacts for creative practice). Do not force irrelevant labels such as muscle groups, sets/reps, or study questions into unrelated domains.
+DETAIL-BUDGET RULE: Fully detail only the first two weeks in weekly_session_templates. For all later weeks, supply useful per-day session_templates and distinct sequential phase-focus strings so the schedule can progress without duplicating full action trees for every week. Do not return weekly_session_templates beyond week two. The reusable templates must still be specific enough to execute; later phase-focus text must explain how the task changes or becomes more demanding, not merely repeat the goal title. CORE EXECUTION-STRUCTURE RULE: Do NOT use one generic action recipe for every goal. First infer the actual work system implied by the goal, then build each session around that system. A session is an executable work block, not a motivational theme. Its task/title must tell the user what they are doing today; its purpose explains why it matters; its actions and ordered substeps describe exactly what to do; its target_metric defines observable completion. Use meaningful domain-native groupings (for example, concepts and question types for study, project phases and deliverables for product work, muscle groups for training, recipe stages for cooking, transactions and savings calculations for finance, techniques and finished artefacts for creative practice). Do not force irrelevant labels such as muscle groups, sets/reps, or study questions into unrelated domains.
 
 CATEGORY-SPECIFIC EXECUTION BLUEPRINTS — choose the matching blueprint from the actual goal, not merely a broad category label, and adapt it to the user's level, constraints, answers, research and desired outcome:
 • FITNESS / SPORT / PHYSICAL SKILLS: organise by relevant muscle group, skill, training quality, or sport phase. Name each exercise/drill; provide sets × reps, rounds, distance, pace, duration or intensity as appropriate; rest/recovery; technique cues; equipment; warm-up/cool-down where relevant; and an observable finish condition. Place rest where it belongs. Progress volume, difficulty and skill over weeks responsibly.
@@ -1540,7 +1551,7 @@ CATEGORY-SPECIFIC EXECUTION BLUEPRINTS — choose the matching blueprint from th
 
 ACTION DETAIL RULES: In weeks 1–4, the 3–6 action objects must represent the meaningful work units for THAT session, not interchangeable filler. Populate the existing fields according to the domain: title is a clear action name; instructions explain how to execute it; sets/reps are only for countable repetitions; duration_minutes is for timed work; rest_seconds is only when relevant; substeps are 2–5 ordered, specific steps with inputs, counts, constraints or technique cues and a clear finish condition. For non-fitness tasks, do not fake sets/reps or rest. If a category needs a grouping, express it clearly in the session task and action titles so related actions remain visibly grouped; keep each action specific enough to execute independently. Use a measurable target_metric for the session as a whole. Do not invent exact values when evidence is unavailable: label assumptions and make them adjustable.
 
-Each week's sessions must advance that week's focus rather than repeating the same task. Across the schedule, include the relevant preparation, execution, checking/feedback and progression steps. For skill-based physical activities, specify named drills and sub-steps, sets and repetitions or rounds, rest periods where appropriate, technique cues, and a clear finish condition. For beginner martial arts, progress from stance, balance, footwork and basic techniques to controlled combinations; prioritise qualified instructor feedback and supervised practice, never prescribe unsupervised sparring or guarantee formal belt readiness by a deadline. For cooking goals, specify actual recipe actions such as preparing ingredients, boiling and timing pasta, simmering sauce, tasting, or plating instead of vague cooking tasks. Every week must meaningfully progress toward the outcome.`,
+Each detailed week's sessions must advance that week's focus rather than repeating the same task. For later weeks, use the corresponding phase focus to adapt the reusable day templates progressively. Across the schedule, include the relevant preparation, execution, checking/feedback and progression steps. For skill-based physical activities, specify named drills and sub-steps, sets and repetitions or rounds, rest periods where appropriate, technique cues, and a clear finish condition. For beginner martial arts, progress from stance, balance, footwork and basic techniques to controlled combinations; prioritise qualified instructor feedback and supervised practice, never prescribe unsupervised sparring or guarantee formal belt readiness by a deadline. For cooking goals, specify actual recipe actions such as preparing ingredients, boiling and timing pasta, simmering sauce, tasting, or plating instead of vague cooking tasks. Every week must meaningfully progress toward the outcome.`,
             },
             { role: "user", content: JSON.stringify({ message, ...context }) },
           ];
@@ -1584,7 +1595,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
         .join(" ");
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase(), preferredLanguage);
       if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
         validationError = "MISSING_SCOPE_ADJUSTMENT";
       }
@@ -1596,6 +1607,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
         validationError === "INSUFFICIENT_ACTION_TREE" ||
         validationError === "INSUFFICIENT_MILESTONES" ||
         validationError === "INSUFFICIENT_WEEKLY_SESSIONS" ||
+        validationError === "INCOMPLETE_WEEKLY_TEMPLATES" ||
+        validationError === "INCOMPLETE_SESSION_TEMPLATES" ||
         validationError === "INCOMPLETE_SCHEDULE" ||
         validationError === "MISSING_SCOPE_ADJUSTMENT"
       )) {
@@ -1623,7 +1636,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
           ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
-            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase());
+            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase(), preferredLanguage);
             if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
               validationError = "MISSING_SCOPE_ADJUSTMENT";
             }
@@ -1669,6 +1682,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             : validationError === "INSUFFICIENT_ACTION_TREE"
             ? "action_tree_blocked"
             : "plan_quality_blocked";
+        await record(uid, requestId, "goal-plan", "error", Date.now() - startedAt, validationError);
         await recordQualityAlert(
           uid,
           typeof p?.goal_id === "string" ? p.goal_id : null,
@@ -1708,6 +1722,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
             .filter((m: any) => m.title)
         : [];
       if (!milestones.length) {
+        await record(uid, requestId, "goal-plan", "error", Date.now() - startedAt, "PLAN_MILESTONES_MISSING");
         await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
         return json(
@@ -1773,7 +1788,7 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       await releasePlanningEntitlement(uid, entitlementReservationId);
       entitlementReservationId = null;
     }
-    const m = e instanceof Error ? e.message : String(e);
+    const m = e instanceof SyntaxError ? "INVALID_AI_JSON" : e instanceof Error ? e.message : String(e);
     const telemetryMode = mode === "goal-replan"
       ? "goal-plan"
       : mode === "goal-clarify" || mode === "goal-plan" || mode === "chat"
@@ -1829,6 +1844,8 @@ Each week's sessions must advance that week's focus rather than repeating the sa
       json({ error: message, code: telemetryCode, request_id: requestId }, status, headers);
     if (m === "GROQ_429" || m === "MISTRAL_429")
       return fail("VOW AI is temporarily busy. Please try again shortly.", 429, { "Retry-After": "30" });
+    if (m === "INVALID_AI_JSON")
+      return fail("VOW AI returned an incomplete plan response. Please try again.", 502);
     if (m === "AI_USAGE_CHECK_FAILED")
       return fail("VOW AI could not check availability. Please try again.", 503);
     if (m === "AI_GUARDRAIL_CHECK_FAILED")

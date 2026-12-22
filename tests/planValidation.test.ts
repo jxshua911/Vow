@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessGoalScope, ensureCompleteActionTree, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
+import { assessGoalScope, ensureCompleteActionTree, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
 
 const task = (title: string) => ({
   type: 'task',
@@ -190,4 +190,30 @@ test('does not flag a suitably narrow one-week language goal', () => {
 test('flags broad non-language mastery goals on very short timelines', () => {
   assert.ok(assessGoalScope('Master every aspect of digital photography', 2, 'Creative Skills'));
   assert.equal(assessGoalScope('Build a basic personal portfolio website', 2, 'Technology/Projects'), null);
+});
+
+
+test('expands compact phase focus into a complete 52-week sequence', () => {
+  const phases = ['Build foundations', 'Increase difficulty', 'Apply the skill', 'Review and consolidate'];
+  const expanded = expandWeeklyFocus(phases, 52);
+  assert.equal(expanded.length, 52);
+  assert.match(expanded[0], /Week 1: Build foundations/);
+  assert.match(expanded[13], /Increase difficulty/);
+  assert.match(expanded[26], /Apply the skill/);
+  assert.match(expanded[39], /Review and consolidate/);
+  assert.match(expanded[51], /Review and consolidate/);
+});
+
+test('keeps one focus statement per week unchanged for short plans', () => {
+  const weekly = ['Set a baseline', 'Practise the core skill', 'Apply it independently', 'Review the result'];
+  assert.deepEqual(expandWeeklyFocus(weekly, 4), weekly);
+});
+
+test('uses milestones when the model omits all focus statements', () => {
+  const expanded = expandWeeklyFocus([], 2, [
+    { title: 'First checkpoint', description: 'Verify the basics', week: 1 },
+    { title: 'Final checkpoint', description: 'Demonstrate the outcome', week: 2 },
+  ]);
+  assert.match(expanded[0], /First checkpoint/);
+  assert.match(expanded[1], /Final checkpoint/);
 });
