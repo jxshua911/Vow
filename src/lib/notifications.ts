@@ -433,6 +433,7 @@ async function clearStoredPushToken(): Promise<void> {
 export function setupCloudPushNotifications(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return Promise.resolve();
   if (!getNotificationPreferences().enabled) return Promise.resolve();
+  if (getNotificationPreferences().quietHoursEnabled) return Promise.resolve();
   if (!isRemotePushConfigured()) return Promise.reject(new Error('REMOTE_PUSH_NOT_CONFIGURED'));
   if (cloudPushSetupPromise) return cloudPushSetupPromise;
   cloudPushSetupPromise = registerCloudPushNotifications().then(async () => {
