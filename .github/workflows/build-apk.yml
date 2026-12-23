@@ -224,6 +224,18 @@ jobs:
         run: npm run build
       - name: Sync Capacitor Android
         run: npx cap sync android
+      - name: Run VOW Android emulator smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: |
+            chmod +x gradlew
+            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
       - name: Run Android release lint and unit tests
         working-directory: android
         run: |
