@@ -29,9 +29,9 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.7.0
       - name: Sync remote push credentials when repository secrets are configured
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -55,7 +55,7 @@ jobs:
           SUPABASE_YES=1 supabase secrets set \
             "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
             "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
-            --project-ref "$SUPABASE_PROJECT_REF"
+            --remote "$SUPABASE_PROJECT_REF"
           echo "Remote push credentials synced to Supabase without printing their values."
 
       - name: Deploy changed Edge Functions
@@ -106,10 +106,10 @@ jobs:
             exit 0
           elif [ "$VERIFY_SECRETS" = "true" ]; then
             echo "Deployed Edge Functions:"
-            supabase functions list --project-ref "$SUPABASE_PROJECT_REF"
+            supabase functions list --remote "$SUPABASE_PROJECT_REF"
 
             echo "Checking required Edge Function secret names (values are never displayed):"
-            secret_names="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
+            secret_names="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
             missing=0
             required_secrets=(
               GROQ_API_KEY
@@ -280,8 +280,8 @@ jobs:
             # google-calendar-auth validates JWTs itself for POST actions; GET is
             # the provider callback and is authenticated by its single-use OAuth state.
             if [ "$function" = "vow-blind-benchmark" ] || [ "$function" = "google-calendar-auth" ]; then
-              supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+              supabase functions deploy "$function" --remote "$SUPABASE_PROJECT_REF" --no-verify-jwt
             else
-              supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF"
+              supabase functions deploy "$function" --remote "$SUPABASE_PROJECT_REF"
             fi
           done
