@@ -118,6 +118,26 @@ jobs:
           else
             echo "QA mode selected. This build is not suitable for external tester distribution or seamless updates."
           fi
+      - name: Audit critical Supabase runtime secret names
+        if: always()
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "Supabase runtime secret audit=UNKNOWN (SUPABASE_ACCESS_TOKEN is unavailable to this workflow)"
+            exit 0
+          fi
+          if ! secret_json="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json 2>/dev/null)"; then
+            echo "Supabase runtime secret audit=UNAVAILABLE (Management API/CLI request failed)"
+            exit 0
+          fi
+          secret_names="$(jq -r '.[].name' <<< "$secret_json")"
+          for secret in FIREBASE_SERVICE_ACCOUNT_JSON VOW_PUSH_INTERNAL_SECRET GOOGLE_CALENDAR_CLIENT_ID GOOGLE_CALENDAR_CLIENT_SECRET GOOGLE_CALENDAR_REDIRECT_URI; do
+            if grep -Fxq "$secret" <<< "$secret_names"; then echo "$secret=SET"; else echo "$secret=MISSING"; fi
+          done
+
       - name: Verify remote push backend secrets for email distribution
         if: github.event.inputs.release_mode == 'email_distribution'
         env:
