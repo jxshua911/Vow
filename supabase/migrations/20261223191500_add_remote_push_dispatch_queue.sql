@@ -56,6 +56,7 @@ BEGIN
          locked_at = NULL,
          updated_at = pg_catalog.now()
    WHERE queue.session_id = NEW.id
+     AND queue.kind = 'session'
      AND queue.status IN ('pending', 'processing');
 
   IF NEW.status = 'scheduled'
@@ -97,6 +98,13 @@ BEGIN
      WHERE queue.session_id = NEW.id
        AND queue.kind = 'action'
        AND queue.status IN ('pending', 'processing');
+  ELSIF TG_OP = 'UPDATE' AND OLD.title IS DISTINCT FROM NEW.title THEN
+    UPDATE public.vow_push_dispatch_queue AS queue
+       SET body = 'Action for ' || NEW.title,
+           updated_at = pg_catalog.now()
+     WHERE queue.session_id = NEW.id
+       AND queue.kind = 'action'
+       AND queue.status = 'pending';
   END IF;
 
   RETURN NEW;
