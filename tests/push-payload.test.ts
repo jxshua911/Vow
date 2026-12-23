@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parsePushRequest } from '../supabase/functions/_shared/pushPayload.ts';
+import { parsePushRequest } from '../supabase/functions/vow-send-push/pushPayload.ts';
 
 const userId = '123e4567-e89b-42d3-a456-426614174000';
 
