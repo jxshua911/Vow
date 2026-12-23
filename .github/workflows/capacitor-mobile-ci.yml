@@ -79,6 +79,18 @@ jobs:
           }));
           console.log(JSON.stringify({ totals: audit.metadata?.vulnerabilities, vulnerabilities }, null, 2));
           NODE
+      - name: Verify patched plist parser and native-run compatibility
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const plist = require('plist');
+          const xml = '<?xml version="1.0"?><plist version="1.0"><dict><key>name</key><string>VOW</string></dict></plist>';
+          if (plist.parse(xml).name !== 'VOW') throw new Error('plist parser smoke test failed');
+          require('native-run');
+          require('simple-plist');
+          console.log('Patched plist and native-run dependency compatibility verified.');
+          NODE
+      - name: Block high and critical npm vulnerabilities
+        run: npm audit --audit-level=high
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
