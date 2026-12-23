@@ -1,3 +1,6 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 function parseObject(value, label) {
   let parsed = value;
   if (typeof value === 'string') {
@@ -54,7 +57,7 @@ export function validateFirebaseProjectPair(serviceAccountValue, androidConfigVa
 
 const isDirectExecution =
   typeof process.argv[1] === 'string' &&
-  new URL(import.meta.url).pathname === new URL(`file://${process.argv[1]}`).pathname;
+  fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 
 if (isDirectExecution) {
   try {
