@@ -19,6 +19,7 @@ import { GoalsJournalWorkspace } from '@/components/GoalsJournalWorkspace';
 import { ReviewPage } from '@/components/WeeklyReview';
 import { ReviewEntitlementBanner } from '@/components/ReviewEntitlementBanner';
 import { ProfilePage } from '@/components/Profile';
+import { ConnectPage } from '@/components/Connect';
 import { CalendarPage } from '@/components/Calendar';
 import { LegalPage } from '@/components/Legal';
 import { SupportPage } from '@/components/Support';
@@ -548,6 +549,7 @@ function AppContent() {
           {view === 'goals' && <GoalsJournalWorkspace><GoalHistoryActions /></GoalsJournalWorkspace>}
           {view === 'review' && <><ReviewEntitlementBanner /><ReviewPage /></>}
           {view === 'profile' && <ProfilePage onLegal={() => void openLegalWebsite()} preferredLanguage={settings?.preferred_language || 'en'} onLanguageChange={handleLanguageChange} />}
+          {view === 'connect' && <ConnectPage onBack={goBack} />}
           {view === 'upgrade' && <UpgradePage />}
         </AppShell>
       )}
