@@ -115,7 +115,10 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
           p_channel_id: channelId(next),
         });
         setPushRegistrationActive(!error);
-        if (error) console.warn('[VOW] Could not sync push notification channel:', error.message);
+        if (error) {
+          console.warn('[VOW] Could not sync push notification channel:', error.message);
+          await clearCloudPushRegistration();
+        }
       } else {
         await setupCloudPushNotifications().catch((error) => {
           setPushRegistrationActive(false);
@@ -441,8 +444,9 @@ export function setupCloudPushNotifications(): Promise<void> {
     if (await shouldUseRemotePush()) {
       await syncCurrentUserUpcomingSessionNotifications();
     }
-  }).catch((error) => {
+  }).catch(async (error) => {
     setPushRegistrationActive(false);
+    await clearCloudPushRegistration();
     throw error;
   });
   return cloudPushSetupPromise.finally(() => {
