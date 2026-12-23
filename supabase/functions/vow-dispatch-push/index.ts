@@ -49,7 +49,6 @@ async function deliverJob(
   supabaseUrl: string,
   serviceRoleKey: string,
   pushSecret: string,
-  admin: ReturnType<typeof createClient>,
 ): Promise<"sent" | "no_devices" | "retry" | "failed"> {
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/vow-send-push`, {
@@ -71,7 +70,7 @@ async function deliverJob(
 
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = `Push sender returned HTTP ${response.status}`;
+      console.warn("[VOW Push Dispatcher] Sender rejected a delivery:", response.status);
       return response.status >= 500 ? "retry" : "failed";
     }
     if (result.no_devices === true) return "no_devices";
@@ -123,7 +122,7 @@ Deno.serve(async (req) => {
     for (let offset = 0; offset < jobs.length; offset += 10) {
       const batch = jobs.slice(offset, offset + 10);
       await Promise.all(batch.map(async (job) => {
-        const outcome = await deliverJob(job, supabaseUrl, serviceRoleKey, expectedSecret, admin);
+        const outcome = await deliverJob(job, supabaseUrl, serviceRoleKey, expectedSecret);
         await finishJob(
           admin,
           job.id,
