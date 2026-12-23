@@ -139,6 +139,7 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
           ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
@@ -156,8 +157,10 @@ jobs:
           secret_names="$(jq -r '.[].name' <<< "$secret_json")"
           push_ready=false
           if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ] &&
+             [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ] &&
              grep -Fxq "FIREBASE_SERVICE_ACCOUNT_JSON" <<< "$secret_names" &&
              grep -Fxq "VOW_PUSH_INTERNAL_SECRET" <<< "$secret_names"; then
+            node scripts/validate-firebase-projects.mjs
             function_json="$(supabase functions list --remote="$SUPABASE_PROJECT_REF" --output json 2>/dev/null || echo '[]')"
             if jq -e 'any(.. | objects; (.slug? == "vow-send-push") or (.name? == "vow-send-push")) and any(.. | objects; (.slug? == "vow-dispatch-push") or (.name? == "vow-dispatch-push"))' <<< "$function_json" >/dev/null; then
               cron_sql="select exists(select 1 from cron.job where jobname = 'vow-push-dispatch-every-minute' and active = true) as cron_active"
