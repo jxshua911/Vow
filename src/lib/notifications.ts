@@ -107,22 +107,20 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
       // scheduling is required or the server-side push service is unavailable.
       await clearCloudPushRegistration();
     } else if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
-      {
-        const token = await getStoredPushToken();
-        if (token) {
-          const { error } = await supabase.rpc('vow_touch_push_device', {
-            p_token: token,
-            p_build_tier: VOW_BUILD_TIER,
-            p_channel_id: channelId(next),
-          });
-          setPushRegistrationActive(!error);
-          if (error) console.warn('[VOW] Could not sync push notification channel:', error.message);
-        } else {
-          await setupCloudPushNotifications().catch((error) => {
-            setPushRegistrationActive(false);
-            console.warn('[VOW] Could not register cloud push after enabling notifications:', error);
-          });
-        }
+      const token = await getStoredPushToken();
+      if (token) {
+        const { error } = await supabase.rpc('vow_touch_push_device', {
+          p_token: token,
+          p_build_tier: VOW_BUILD_TIER,
+          p_channel_id: channelId(next),
+        });
+        setPushRegistrationActive(!error);
+        if (error) console.warn('[VOW] Could not sync push notification channel:', error.message);
+      } else {
+        await setupCloudPushNotifications().catch((error) => {
+          setPushRegistrationActive(false);
+          console.warn('[VOW] Could not register cloud push after enabling notifications:', error);
+        });
       }
     }
     await syncCurrentUserUpcomingSessionNotifications();
