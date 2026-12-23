@@ -254,7 +254,7 @@ AS $function$
            locked_at = NULL,
            last_error = 'Notification expired before delivery',
            updated_at = pg_catalog.now()
-     WHERE queue.status = 'pending'
+     WHERE queue.status IN ('pending', 'processing')
        AND queue.scheduled_at < pg_catalog.now() - interval '10 minutes'
   ),
   candidates AS (
