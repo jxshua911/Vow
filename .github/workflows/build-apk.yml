@@ -61,7 +61,22 @@ jobs:
         run: |
           if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
-            node -e "JSON.parse(require('fs').readFileSync('android/app/google-services.json', 'utf8'))"
+            node <<'NODE'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('android/app/google-services.json', 'utf8'));
+          const projectId = config.project_info?.project_id;
+          const clients = Array.isArray(config.client) ? config.client : [];
+          const hasVowClient = clients.some(
+            (client) => client.client_info?.android_client_info?.package_name === 'com.vow.app',
+          );
+          if (typeof projectId !== 'string' || !projectId.trim()) {
+            throw new Error('Firebase Android configuration is missing project_info.project_id.');
+          }
+          if (!hasVowClient) {
+            throw new Error('Firebase Android configuration does not contain the com.vow.app client.');
+          }
+          console.log('Firebase Android configuration validated for com.vow.app.');
+          NODE
             echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=true" >> "$GITHUB_ENV"
           else
             echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=false" >> "$GITHUB_ENV"
@@ -206,6 +221,11 @@ jobs:
         run: npm run build
       - name: Sync Capacitor Android
         run: npx cap sync android
+      - name: Run Android release lint and unit tests
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew lintRelease testReleaseUnitTest --no-daemon --stacktrace
       - name: Build Android debug APK (npm run build:android)
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
