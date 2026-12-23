@@ -155,10 +155,10 @@ jobs:
             exit 0
           elif [ "$VERIFY_SECRETS" = "true" ]; then
             echo "Deployed Edge Functions:"
-            supabase functions list --remote "$SUPABASE_PROJECT_REF"
+            supabase functions list --remote="$SUPABASE_PROJECT_REF"
 
             echo "Checking required Edge Function secret names (values are never displayed):"
-            secret_names="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
+            secret_names="$(supabase secrets list --remote="$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
             missing=0
             required_secrets=(
               GROQ_API_KEY
@@ -332,9 +332,9 @@ jobs:
             # the provider callback and is authenticated by its single-use OAuth state.
             if [ "$function" = "vow-blind-benchmark" ] || [ "$function" = "google-calendar-auth" ] || [ "$function" = "vow-send-push" ] || [ "$function" = "vow-dispatch-push" ]; then
               # These functions validate their own narrowly scoped one-time/internal secrets.
-              supabase functions deploy "$function" --remote "$SUPABASE_PROJECT_REF" --no-verify-jwt
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt
             else
-              supabase functions deploy "$function" --remote "$SUPABASE_PROJECT_REF"
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF"
             fi
           done
 
@@ -372,7 +372,7 @@ jobs:
           SUPABASE_YES=1 supabase secrets set \
             "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
             "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
-            --remote "$SUPABASE_PROJECT_REF"
+            --remote="$SUPABASE_PROJECT_REF"
 
           # Keep the same high-entropy dispatcher secret in Vault so pg_cron can
           # call the Edge Function. Neither the secret nor its encoded form is printed.
