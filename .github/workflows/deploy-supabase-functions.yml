@@ -32,6 +32,31 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: latest
+      - name: Sync remote push credentials when repository secrets are configured
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          VOW_PUSH_INTERNAL_SECRET: ${{ secrets.VOW_PUSH_INTERNAL_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] && [ -z "$VOW_PUSH_INTERNAL_SECRET" ]; then
+            echo "Push credentials were not supplied; Supabase runtime secrets were left unchanged."
+            exit 0
+          fi
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$VOW_PUSH_INTERNAL_SECRET" ]; then
+            echo "::error::Both Firebase service-account JSON and the internal push secret are required together."
+            exit 1
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to update Edge Function secrets."
+            exit 1
+          fi
+          SUPABASE_YES=1 supabase secrets set \
+            "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
+            "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
+            --project-ref "$SUPABASE_PROJECT_REF"
+          echo "Remote push credentials synced to Supabase without printing their values."
 
       - name: Deploy changed Edge Functions
         env:
@@ -102,6 +127,8 @@ jobs:
               GOOGLE_CALENDAR_CLIENT_ID
               GOOGLE_CALENDAR_CLIENT_SECRET
               GOOGLE_CALENDAR_REDIRECT_URI
+              FIREBASE_SERVICE_ACCOUNT_JSON
+              VOW_PUSH_INTERNAL_SECRET
             )
             optional_secrets=(OPENAI_API_KEY MISTRAL_API_KEY DASHSCOPE_API_KEY AWS_BEARER_TOKEN_BEDROCK VOW_PREMIUM_YEARLY_PRODUCT_ID)
             for secret in "${required_secrets[@]}"; do
