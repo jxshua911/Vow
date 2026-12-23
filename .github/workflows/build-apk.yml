@@ -123,17 +123,31 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
             echo "Supabase runtime secret audit=UNKNOWN (SUPABASE_ACCESS_TOKEN is unavailable to this workflow)"
+            echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=false" >> "$GITHUB_ENV"
+            echo "Remote push disabled for this build; local reminders remain enabled."
             exit 0
           fi
           if ! secret_json="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json 2>/dev/null)"; then
             echo "Supabase runtime secret audit=UNAVAILABLE (Management API/CLI request failed)"
+            echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=false" >> "$GITHUB_ENV"
+            echo "Remote push disabled for this build; local reminders remain enabled."
             exit 0
           fi
           secret_names="$(jq -r '.[].name' <<< "$secret_json")"
+          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ] &&
+             grep -Fxq "FIREBASE_SERVICE_ACCOUNT_JSON" <<< "$secret_names" &&
+             grep -Fxq "VOW_PUSH_INTERNAL_SECRET" <<< "$secret_names"; then
+            echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=true" >> "$GITHUB_ENV"
+            echo "Remote push client enabled; Firebase client and backend secrets are present."
+          else
+            echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=false" >> "$GITHUB_ENV"
+            echo "Remote push disabled for this build; local reminders remain enabled."
+          fi
           for secret in FIREBASE_SERVICE_ACCOUNT_JSON VOW_PUSH_INTERNAL_SECRET GOOGLE_CALENDAR_CLIENT_ID GOOGLE_CALENDAR_CLIENT_SECRET GOOGLE_CALENDAR_REDIRECT_URI; do
             if grep -Fxq "$secret" <<< "$secret_names"; then echo "$secret=SET"; else echo "$secret=MISSING"; fi
           done
