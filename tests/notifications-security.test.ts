@@ -41,6 +41,10 @@ test('Android uses one reminder delivery channel and preserves local quiet-hours
   assert.match(notifications, /if \(getNotificationPreferences\(\)\.quietHoursEnabled\) return Promise\.resolve\(\)/);
   assert.match(notifications, /if \(next\.quietHoursEnabled\)\s*\{[\s\S]*?await clearCloudPushRegistration\(\)/);
   assert.match(notifications, /Once FCM registration is confirmed, server reminders replace local/);
+  assert.match(notifications, /next\.quietHoursEnabled \|\| !isRemotePushConfigured\(\)/);
+  assert.match(notifications, /await clearCloudPushRegistration\(\)/);
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /return clearCloudPushRegistration\(\)/);
 });
 
 test('push device registration includes the user notification channel preference', async () => {
