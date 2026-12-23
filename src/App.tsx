@@ -349,12 +349,10 @@ function AppContent() {
         // later manual opt-outs are respected because this prompt runs once.
         if (permission === 'granted') {
           try {
+            // setNotificationPreferences performs the single remote-push
+            // registration after saving the enabled preference. Do not register
+            // again here; duplicate calls can trigger redundant FCM token refreshes.
             await setNotificationPreferences({ enabled: true });
-            if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
-              await setupCloudPushNotifications().catch((pushError) => {
-                console.warn('[VOW] Cloud push setup after first-run grant failed:', pushError);
-              });
-            }
           } catch (preferenceError) {
             console.warn('[VOW] Notification permission was granted, but the reminder preference could not be enabled:', preferenceError);
           }
