@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 export function resolveAndroidVersionMetadata(packageVersion, gradleBuildFile) {
   const versionNameMatch = gradleBuildFile.match(
-    /def\\s+vowVersionName\\s*=\\s*System\\.getenv\\(["']VOW_VERSION_NAME["']\\)\\s*\\?:\\s*["']([^"']+)["']/,
+    /def\s+vowVersionName\s*=\s*System\.getenv\(["']VOW_VERSION_NAME["']\)\s*\?:\s*["']([^"']+)["']/,
   );
   const versionCodeMatch = gradleBuildFile.match(
-    /def\\s+vowVersionCode\\s*=\\s*System\\.getenv\\(["']VOW_VERSION_CODE["']\\)\\s*\\?:\\s*["'](\\d+)["']/,
+    /def\s+vowVersionCode\s*=\s*System\.getenv\(["']VOW_VERSION_CODE["']\)\s*\?:\s*["'](\d+)["']/,
   );
 
   if (!versionNameMatch || !versionCodeMatch) {
@@ -47,21 +47,21 @@ if (isDirectExecution) {
       }
       appendFileSync(
         process.env.GITHUB_ENV,
-        `VOW_VERSION_NAME=${metadata.versionName}\\nVOW_VERSION_CODE=${metadata.versionCode}\\n`,
+        `VOW_VERSION_NAME=${metadata.versionName}\nVOW_VERSION_CODE=${metadata.versionCode}\n`,
       );
       if (process.env.GITHUB_OUTPUT) {
         appendFileSync(
           process.env.GITHUB_OUTPUT,
-          `version_name=${metadata.versionName}\\nversion_code=${metadata.versionCode}\\n`,
+          `version_name=${metadata.versionName}\nversion_code=${metadata.versionCode}\n`,
         );
       }
     } else {
       process.stdout.write(
-        `Android version metadata verified: ${metadata.versionName} (${metadata.versionCode}).\\n`,
+        `Android version metadata verified: ${metadata.versionName} (${metadata.versionCode}).\n`,
       );
     }
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : 'Android version validation failed.'}\\n`);
+    process.stderr.write(`${error instanceof Error ? error.message : 'Android version validation failed.'}\n`);
     process.exitCode = 1;
   }
 }
