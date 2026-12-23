@@ -49,6 +49,12 @@ if (isDirectExecution) {
         process.env.GITHUB_ENV,
         `VOW_VERSION_NAME=${metadata.versionName}\\nVOW_VERSION_CODE=${metadata.versionCode}\\n`,
       );
+      if (process.env.GITHUB_OUTPUT) {
+        appendFileSync(
+          process.env.GITHUB_OUTPUT,
+          `version_name=${metadata.versionName}\\nversion_code=${metadata.versionCode}\\n`,
+        );
+      }
     } else {
       process.stdout.write(
         `Android version metadata verified: ${metadata.versionName} (${metadata.versionCode}).\\n`,
