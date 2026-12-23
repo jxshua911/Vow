@@ -54,7 +54,7 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             base="${GITHUB_SHA}^"
           fi
-          migration="supabase/migrations/20261223191500_add_remote_push_dispatch_queue.sql"
+          migration="supabase/migrations/20261223193706_add_remote_push_dispatch_queue.sql"
           if ! git diff --name-only "$base" "$GITHUB_SHA" -- "$migration" | grep -Fxq "$migration"; then
             echo "Remote push queue migration unchanged; skipping."
             exit 0
@@ -68,9 +68,9 @@ jobs:
           sql="BEGIN;
           $migration_sql
           INSERT INTO supabase_migrations.schema_migrations (version, name, created_by)
-          SELECT '20261223191500', 'add_remote_push_dispatch_queue', 'github-actions'
+          SELECT '20261223193706', 'add_remote_push_dispatch_queue', 'github-actions'
           WHERE NOT EXISTS (
-            SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223191500'
+            SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223193706'
           );
           COMMIT;"
           payload="$(jq -n --arg query "$sql" '{query: $query}')"
@@ -87,7 +87,7 @@ jobs:
             to_regprocedure('public.vow_finish_push_job(uuid,text,integer,text)') is not null as finish_rpc_exists,
             exists(select 1 from pg_trigger where tgname = 'vow_queue_session_push' and not tgisinternal) as session_trigger_exists,
             exists(select 1 from pg_trigger where tgname = 'vow_queue_session_action_push' and not tgisinternal) as action_trigger_exists,
-            exists(select 1 from supabase_migrations.schema_migrations where version = '20261223191500') as migration_recorded"
+            exists(select 1 from supabase_migrations.schema_migrations where version = '20261223193706') as migration_recorded"
           verify_payload="$(jq -n --arg query "$verify_sql" '{query: $query}')"
           verify_result="$(curl --fail-with-body --silent --show-error \
             --request POST \
