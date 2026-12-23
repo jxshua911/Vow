@@ -269,6 +269,12 @@ jobs:
           if [ "$signing_ready" = "true" ]; then
             echo "$VOW_RELEASE_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/vow-release.keystore"
             test -s "$RUNNER_TEMP/vow-release.keystore"
+            if ! keytool -list -keystore "$RUNNER_TEMP/vow-release.keystore" \
+              -storepass "$VOW_RELEASE_KEYSTORE_PASSWORD_SECRET" \
+              -alias "$VOW_RELEASE_KEY_ALIAS_SECRET" >/dev/null 2>&1; then
+              echo "::error::The permanent Android keystore password or alias is invalid."
+              exit 1
+            fi
             {
               echo "VOW_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/vow-release.keystore"
               echo "VOW_RELEASE_KEYSTORE_PASSWORD=$VOW_RELEASE_KEYSTORE_PASSWORD_SECRET"
@@ -284,6 +290,8 @@ jobs:
             echo "Permanent signing is not configured; generating a QA-only seven-day signing key."
             keytool -genkeypair -v -keystore "$RUNNER_TEMP/vow-ci-release.keystore" -storepass "vow-ci-only" -keypass "vow-ci-only" -alias "vow-ci" -keyalg RSA -keysize 2048 -validity 7 -dname "CN=VOW CI, OU=QA, O=VOW, L=CI, ST=CI, C=GB"
             test -s "$RUNNER_TEMP/vow-ci-release.keystore"
+            keytool -list -keystore "$RUNNER_TEMP/vow-ci-release.keystore" \
+              -storepass "vow-ci-only" -alias "vow-ci" >/dev/null
             {
               echo "VOW_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/vow-ci-release.keystore"
               echo "VOW_RELEASE_KEYSTORE_PASSWORD=vow-ci-only"
@@ -321,7 +329,13 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$SDK_ROOT"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$AAPT"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          if [ "$RELEASE_MODE" != "email_distribution" ]; then
+            jarsigner -verify -certs "$AAB" >/dev/null
+          fi
           BADGING="$("$AAPT" dump badging "$APK")"
           EXPECTED_VERSION="$(node -p "require('./package.json').version")"
           EXPECTED_VERSION_CODE="$(sed -n 's/def vowVersionCode = .*?: "\([0-9][0-9]*\)"/\1/p' android/app/build.gradle)"
