@@ -132,7 +132,7 @@ jobs:
             echo "Remote push disabled for this build; local reminders remain enabled."
             exit 0
           fi
-          if ! secret_json="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json 2>/dev/null)"; then
+          if ! secret_json="$(supabase secrets list --remote="$SUPABASE_PROJECT_REF" --output json 2>/dev/null)"; then
             echo "Supabase runtime secret audit=UNAVAILABLE (Management API/CLI request failed)"
             echo "VITE_ANDROID_REMOTE_NOTIFICATIONS=false" >> "$GITHUB_ENV"
             echo "Remote push disabled for this build; local reminders remain enabled."
@@ -143,7 +143,7 @@ jobs:
           if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ] &&
              grep -Fxq "FIREBASE_SERVICE_ACCOUNT_JSON" <<< "$secret_names" &&
              grep -Fxq "VOW_PUSH_INTERNAL_SECRET" <<< "$secret_names"; then
-            function_json="$(supabase functions list --remote "$SUPABASE_PROJECT_REF" --output json 2>/dev/null || echo '[]')"
+            function_json="$(supabase functions list --remote="$SUPABASE_PROJECT_REF" --output json 2>/dev/null || echo '[]')"
             if jq -e 'any(.. | objects; (.slug? == "vow-send-push") or (.name? == "vow-send-push")) and any(.. | objects; (.slug? == "vow-dispatch-push") or (.name? == "vow-dispatch-push"))' <<< "$function_json" >/dev/null; then
               cron_sql="select exists(select 1 from cron.job where jobname = 'vow-push-dispatch-every-minute' and active = true) as cron_active"
               cron_payload="$(jq -n --arg query "$cron_sql" '{query: $query}')"
@@ -185,7 +185,7 @@ jobs:
             echo "::error::SUPABASE_ACCESS_TOKEN is required to verify backend push secrets."
             exit 1
           fi
-          names="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
+          names="$(supabase secrets list --remote="$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
           missing=0
           for secret in FIREBASE_SERVICE_ACCOUNT_JSON VOW_PUSH_INTERNAL_SECRET; do
             if grep -Fxq "$secret" <<< "$names"; then echo "$secret=SET"; else echo "$secret=MISSING"; missing=1; fi
