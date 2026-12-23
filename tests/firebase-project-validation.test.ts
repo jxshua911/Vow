@@ -57,7 +57,8 @@ test('rejects Android configuration without the VOW package name', () => {
 });
 
 test('rejects service accounts without a private key', () => {
-  const { private_key: _privateKey, ...invalid } = serviceAccount;
+  const invalid = { ...serviceAccount };
+  delete invalid.private_key;
   assert.throws(() => validateFirebaseServiceAccount(invalid), /missing a valid private key/);
 });
 
