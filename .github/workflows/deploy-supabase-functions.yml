@@ -339,7 +339,6 @@ jobs:
               GOOGLE_CALENDAR_CLIENT_SECRET
               GOOGLE_CALENDAR_REDIRECT_URI
               FIREBASE_SERVICE_ACCOUNT_JSON
-              VOW_PUSH_INTERNAL_SECRET
             )
             optional_secrets=(OPENAI_API_KEY MISTRAL_API_KEY DASHSCOPE_API_KEY AWS_BEARER_TOKEN_BEDROCK VOW_PREMIUM_YEARLY_PRODUCT_ID)
             for secret in "${required_secrets[@]}"; do
@@ -357,6 +356,16 @@ jobs:
                 echo "$secret=NOT_SET (optional provider)"
               fi
             done
+            # This internal dispatcher credential is generated and stored in Vault
+            # by the deployment workflow when Firebase push credentials are supplied.
+            if grep -Fxq "VOW_PUSH_INTERNAL_SECRET" <<< "$secret_names"; then
+              echo "VOW_PUSH_INTERNAL_SECRET=SET (workflow-managed)"
+            elif grep -Fxq "FIREBASE_SERVICE_ACCOUNT_JSON" <<< "$secret_names"; then
+              echo "VOW_PUSH_INTERNAL_SECRET=MISSING (expected after Firebase sync)"
+              missing=1
+            else
+              echo "VOW_PUSH_INTERNAL_SECRET=NOT_SET (generated after Firebase setup)"
+            fi
             exit "$missing"
 
           elif [ "$DEPLOY_PUSH_STACK" = "true" ]; then
