@@ -1,7 +1,7 @@
 {
   "name": "vow",
   "private": true,
-  "version": "2.0.5",
+  "version": "2.0.6",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,12 +14,12 @@
     "build:android": "npm run build && cap sync android && node scripts/build-android.mjs"
   },
   "dependencies": {
-    "@capacitor/android": "^8.5.0",
+    "@capacitor/android": "^8.7.2",
     "@capacitor/app": "^8.1.1",
     "@capacitor/browser": "^8.0.4",
-    "@capacitor/core": "^8.5.0",
+    "@capacitor/core": "^8.7.2",
     "@capacitor/haptics": "^8.0.1",
-    "@capacitor/ios": "^8.5.0",
+    "@capacitor/ios": "^8.7.2",
     "@capacitor/keyboard": "^8.0.5",
     "@capacitor/local-notifications": "^8.3.0",
     "@capacitor/splash-screen": "^8.0.2",
@@ -32,7 +32,7 @@
     "@capacitor/push-notifications": "^8.1.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.4.3",
+    "@capacitor/cli": "8.7.2",
     "@eslint/js": "^9.9.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
