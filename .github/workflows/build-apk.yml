@@ -129,7 +129,7 @@ jobs:
             echo "::error::SUPABASE_ACCESS_TOKEN is required to verify backend push secrets."
             exit 1
           fi
-          names="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
+          names="$(supabase secrets list --remote "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
           missing=0
           for secret in FIREBASE_SERVICE_ACCOUNT_JSON VOW_PUSH_INTERNAL_SECRET; do
             if grep -Fxq "$secret" <<< "$names"; then echo "$secret=SET"; else echo "$secret=MISSING"; missing=1; fi
