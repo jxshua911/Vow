@@ -22,6 +22,20 @@ allprojects {
         google()
         mavenCentral()
     }
+
+    // Kotlin 1.8 merged the JDK 7/8 extension classes into kotlin-stdlib.
+    // Keep older transitive plugin requests aligned with the selected 1.8.22
+    // stdlib so legacy jdk7/jdk8 artifacts do not reintroduce duplicate classes.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == "org.jetbrains.kotlin" &&
+                (details.requested.name == "kotlin-stdlib-jdk7" ||
+                 details.requested.name == "kotlin-stdlib-jdk8")) {
+                details.useVersion "1.8.22"
+                details.because "Align Kotlin JDK variants with kotlin-stdlib to prevent duplicate classes"
+            }
+        }
+    }
 }
 
 task clean(type: Delete) {
