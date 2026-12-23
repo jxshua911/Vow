@@ -31,6 +31,18 @@ test('Profile notification toggle delegates FCM registration to the preference s
   assert.match(notifications, /await setupCloudPushNotifications\(\)\.catch/);
 });
 
+test('Android uses one reminder delivery channel and preserves local quiet-hours behavior', async () => {
+  const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
+
+  assert.match(notifications, /PUSH_REGISTRATION_ACTIVE_KEY/);
+  assert.match(notifications, /async function shouldUseRemotePush/);
+  assert.match(notifications, /preferences\.quietHoursEnabled\) return false/);
+  assert.match(notifications, /if \(await shouldUseRemotePush\(preferences\)\)\s*\{\s*await cancelAllVowNotifications\(\);\s*return;/);
+  assert.match(notifications, /if \(getNotificationPreferences\(\)\.quietHoursEnabled\) return Promise\.resolve\(\)/);
+  assert.match(notifications, /if \(next\.quietHoursEnabled\)\s*\{[\s\S]*?await clearCloudPushRegistration\(\)/);
+  assert.match(notifications, /Once FCM registration is confirmed, server reminders replace local/);
+});
+
 test('push device registration includes the user notification channel preference', async () => {
   const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
   assert.match(notifications, /vow_touch_push_device[\s\S]*p_channel_id:/);
