@@ -29,12 +29,13 @@ test('push device registration includes the user notification channel preference
   assert.match(notifications, /syncSessionActionReminders\(session\.id, session\.title\)/);
 });
 
-test('Android FCM and local notifications resolve valid monochrome icons and register on first-run grant', async () => {
+test('Android FCM and local notifications resolve valid monochrome icons and register once after first-run grant', async () => {
   const manifest = await readFile(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
   const capConfig = await readFile(new URL('../capacitor.config.ts', import.meta.url), 'utf8');
   const monochromeIcon = await readFile(new URL('../android/app/src/main/res/drawable/ic_vow_monochrome.xml', import.meta.url), 'utf8');
   const sendPush = await readFile(new URL('../supabase/functions/vow-send-push/index.ts', import.meta.url), 'utf8');
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
 
   assert.match(sendPush, /icon:\s*"ic_vow_monochrome"/);
   assert.match(monochromeIcon, /<vector[\s\S]*#FFFFFFFF/);
@@ -42,5 +43,13 @@ test('Android FCM and local notifications resolve valid monochrome icons and reg
   assert.match(manifest, /@drawable\/ic_vow_monochrome/);
   assert.match(manifest, /com\.google\.firebase\.messaging\.default_notification_channel_id/);
   assert.match(capConfig, /LocalNotifications:\s*\{[\s\S]*smallIcon:\s*'ic_stat_vow'/);
-  assert.match(app, /await setNotificationPreferences\(\{ enabled: true \}\);\s*if \(Capacitor\.getPlatform\(\) === 'android' && isRemotePushConfigured\(\)\)/);
+
+  const promptStart = app.indexOf('const promptKey = `vow:notification-permission-prompted:');
+  const promptEnd = app.indexOf('  }, [session, termsAccepted]);', promptStart);
+  assert.ok(promptStart >= 0 && promptEnd > promptStart);
+  const firstRunFlow = app.slice(promptStart, promptEnd);
+  assert.match(firstRunFlow, /await setNotificationPreferences\(\{ enabled: true \}\)/);
+  assert.doesNotMatch(firstRunFlow, /setupCloudPushNotifications\(/);
+  assert.match(notifications, /if \(Capacitor\.getPlatform\(\) === 'android' && isRemotePushConfigured\(\)\)/);
+  assert.match(notifications, /await setupCloudPushNotifications\(\)\.catch/);
 });
