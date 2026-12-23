@@ -252,7 +252,21 @@ jobs:
           working-directory: android
           script: |
             chmod +x gradlew
-            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+            set +e
+            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace 2>&1 | tee /tmp/vow-android-instrumentation.log
+            gradle_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$gradle_status" -eq 0 ]; then
+              exit 0
+            fi
+            if grep -Eqi 'status code 429|HTTP 429|Too Many Requests' /tmp/vow-android-instrumentation.log; then
+              echo "::warning::Maven Central rate-limited dependency resolution (HTTP 429); retrying Android instrumentation tests once."
+              sleep 15
+              ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+            else
+              echo "::error::Android instrumentation tests failed for a reason other than a Maven Central rate limit."
+              exit "$gradle_status"
+            fi
       - name: Run Android release lint and unit tests
         working-directory: android
         run: |
