@@ -1,8 +1,19 @@
 name: Deploy Supabase Edge Functions
 
 on:
+  push:
+    branches:
+      - capacitor-mobile
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/deploy-supabase-functions.yml'
   workflow_dispatch:
     inputs:
+      deploy_push_stack:
+        description: 'Deploy the remote push sender and dispatcher together'
+        required: false
+        default: false
+        type: boolean
       function:
         description: 'Optional function name to deploy explicitly'
         required: false
@@ -32,95 +43,12 @@ jobs:
         uses: supabase/setup-cli@v3
         with:
           version: 3.7.0
-      - name: Sync remote push credentials when repository secrets are configured
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          VOW_PUSH_INTERNAL_SECRET: ${{ secrets.VOW_PUSH_INTERNAL_SECRET }}
-        run: |
-          set -euo pipefail
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] && [ -z "$VOW_PUSH_INTERNAL_SECRET" ]; then
-            echo "Push credentials were not supplied; Supabase runtime secrets were left unchanged."
-            exit 0
-          fi
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$VOW_PUSH_INTERNAL_SECRET" ]; then
-            echo "::error::Both Firebase service-account JSON and the internal push secret are required together."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
-            echo "::error::SUPABASE_ACCESS_TOKEN is required to update Edge Function secrets."
-            exit 1
-          fi
-          if [ "${#VOW_PUSH_INTERNAL_SECRET}" -lt 32 ]; then
-            echo "::error::VOW_PUSH_INTERNAL_SECRET must be at least 32 characters."
-            exit 1
-          fi
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" | jq -e '
-            (.project_id | type == "string" and length >= 4) and
-            (.client_email | type == "string" and endswith(".gserviceaccount.com")) and
-            (.private_key | type == "string" and startswith("-----BEGIN PRIVATE KEY-----"))
-          ' >/dev/null
-
-          SUPABASE_YES=1 supabase secrets set \
-            "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
-            "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
-            --remote "$SUPABASE_PROJECT_REF"
-
-          # Keep the same high-entropy dispatcher secret in Vault so pg_cron can
-          # call the Edge Function. Neither the secret nor its encoded form is printed.
-          encoded_secret="$(printf '%s' "$VOW_PUSH_INTERNAL_SECRET" | base64 | tr -d '\n')"
-          vault_sql="DO \$vault\$
-          DECLARE
-            secret_id uuid;
-            secret_value text := convert_from(decode('$encoded_secret', 'base64'), 'UTF8');
-          BEGIN
-            SELECT id INTO secret_id
-              FROM vault.decrypted_secrets
-             WHERE name = 'vow_push_internal_secret'
-             LIMIT 1;
-            IF secret_id IS NULL THEN
-              PERFORM vault.create_secret(secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
-            ELSE
-              PERFORM vault.update_secret(secret_id, secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
-            END IF;
-            IF NOT EXISTS (
-              SELECT 1 FROM cron.job WHERE jobname = 'vow-push-dispatch-every-minute'
-            ) THEN
-              PERFORM cron.schedule(
-                'vow-push-dispatch-every-minute',
-                '* * * * *',
-                \$command\$
-                  SELECT net.http_post(
-                    url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-dispatch-push',
-                    headers := jsonb_build_object(
-                      'Content-Type', 'application/json',
-                      'x-vow-push-secret',
-                      (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'vow_push_internal_secret')
-                    ),
-                    body := '{}'::jsonb,
-                    timeout_milliseconds := 10000
-                  );
-                \$command\$ 
-              );
-            END IF;
-          END
-          \$vault\$;"
-          vault_payload="$(jq -n --arg query "$vault_sql" '{query: $query}')"
-          curl --fail-with-body --silent --show-error \
-            --request POST \
-            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
-            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data "$vault_payload" >/dev/null
-
-          echo "Remote push secrets synced; Vault secret stored and the scheduled dispatcher enabled."
-
       - name: Deploy changed Edge Functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
           DEPLOY_FUNCTION: ${{ inputs.function }}
+          DEPLOY_PUSH_STACK: ${{ inputs.deploy_push_stack }}
           VERIFY_SECRETS: ${{ inputs.verify_secrets }}
           RESTORE_AI_RPC_GRANTS: ${{ inputs.restore_ai_rpc_grants }}
         run: |
@@ -206,6 +134,8 @@ jobs:
             done
             exit "$missing"
 
+          elif [ "$DEPLOY_PUSH_STACK" = "true" ]; then
+            functions=(vow-send-push vow-dispatch-push)
           elif [ -n "$DEPLOY_FUNCTION" ]; then
             if [[ ! "$DEPLOY_FUNCTION" =~ ^[a-z0-9-]+$ ]] || [ ! -d "supabase/functions/$DEPLOY_FUNCTION" ]; then
               echo "Invalid or unknown Edge Function: $DEPLOY_FUNCTION" >&2
@@ -344,3 +274,94 @@ jobs:
               supabase functions deploy "$function" --remote "$SUPABASE_PROJECT_REF"
             fi
           done
+
+      - name: Sync remote push credentials after both functions are deployed
+        if: ${{ !inputs.verify_secrets && !inputs.restore_ai_rpc_grants }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          VOW_PUSH_INTERNAL_SECRET: ${{ secrets.VOW_PUSH_INTERNAL_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] && [ -z "$VOW_PUSH_INTERNAL_SECRET" ]; then
+            echo "Push credentials were not supplied; Supabase runtime secrets were left unchanged."
+            exit 0
+          fi
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$VOW_PUSH_INTERNAL_SECRET" ]; then
+            echo "::error::Both Firebase service-account JSON and the internal push secret are required together."
+            exit 1
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to update Edge Function secrets."
+            exit 1
+          fi
+          if [ "${#VOW_PUSH_INTERNAL_SECRET}" -lt 32 ]; then
+            echo "::error::VOW_PUSH_INTERNAL_SECRET must be at least 32 characters."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" | jq -e '
+            (.project_id | type == "string" and length >= 4) and
+            (.client_email | type == "string" and endswith(".gserviceaccount.com")) and
+            (.private_key | type == "string" and startswith("-----BEGIN PRIVATE KEY-----"))
+          ' >/dev/null
+
+          SUPABASE_YES=1 supabase secrets set \
+            "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
+            "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
+            --remote "$SUPABASE_PROJECT_REF"
+
+          # Keep the same high-entropy dispatcher secret in Vault so pg_cron can
+          # call the Edge Function. Neither the secret nor its encoded form is printed.
+          encoded_secret="$(printf '%s' "$VOW_PUSH_INTERNAL_SECRET" | base64 | tr -d '\n')"
+          vault_sql="DO \$vault\$
+          DECLARE
+            secret_id uuid;
+            secret_value text := convert_from(decode('$encoded_secret', 'base64'), 'UTF8');
+          BEGIN
+            IF to_regclass('public.vow_push_dispatch_queue') IS NULL
+               OR to_regprocedure('public.vow_claim_push_jobs(integer)') IS NULL
+               OR to_regprocedure('public.vow_finish_push_job(uuid,text,integer,text)') IS NULL THEN
+              RAISE EXCEPTION 'Apply the remote push queue migration before enabling the dispatcher';
+            END IF;
+            SELECT id INTO secret_id
+              FROM vault.decrypted_secrets
+             WHERE name = 'vow_push_internal_secret'
+             LIMIT 1;
+            IF secret_id IS NULL THEN
+              PERFORM vault.create_secret(secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
+            ELSE
+              PERFORM vault.update_secret(secret_id, secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM cron.job WHERE jobname = 'vow-push-dispatch-every-minute'
+            ) THEN
+              PERFORM cron.schedule(
+                'vow-push-dispatch-every-minute',
+                '* * * * *',
+                \$command\$
+                  SELECT net.http_post(
+                    url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-dispatch-push',
+                    headers := jsonb_build_object(
+                      'Content-Type', 'application/json',
+                      'x-vow-push-secret',
+                      (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'vow_push_internal_secret')
+                    ),
+                    body := '{}'::jsonb,
+                    timeout_milliseconds := 10000
+                  );
+                \$command\$ 
+              );
+            END IF;
+          END
+          \$vault\$;"
+          vault_payload="$(jq -n --arg query "$vault_sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$vault_payload" >/dev/null
+
+          echo "Remote push secrets synced; Vault secret stored and the scheduled dispatcher enabled."
+
