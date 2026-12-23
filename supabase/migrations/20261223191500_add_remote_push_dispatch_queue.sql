@@ -282,32 +282,6 @@ GRANT EXECUTE ON FUNCTION public.vow_claim_push_jobs(integer) TO service_role;
 REVOKE ALL ON FUNCTION public.vow_finish_push_job(uuid, text, integer, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.vow_finish_push_job(uuid, text, integer, text) TO service_role;
 
--- Provision the recurring job but keep it inactive until Vault has the same
--- VOW_PUSH_INTERNAL_SECRET used by both Edge Functions.
-DO $cron$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'vow-push-dispatch-every-minute') THEN
-    PERFORM cron.schedule(
-      'vow-push-dispatch-every-minute',
-      '* * * * *',
-      $command$
-        SELECT net.http_post(
-          url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-dispatch-push',
-          headers := jsonb_build_object(
-            'Content-Type', 'application/json',
-            'x-vow-push-secret',
-            (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'vow_push_internal_secret')
-          ),
-          body := '{}'::jsonb,
-          timeout_milliseconds := 10000
-        );
-      $command$
-    );
-  END IF;
-  UPDATE cron.job
-     SET active = false
-   WHERE jobname = 'vow-push-dispatch-every-minute';
-END;
-$cron$;
+-- The deployment workflow schedules the dispatcher only after Vault is populated.
 
 NOTIFY pgrst, 'reload schema';
