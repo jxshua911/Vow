@@ -34,3 +34,6 @@ supabase/.temp/
 .gradle/
 **/.gradle/
 
+
+# Android SDK paths are machine-specific.
+/android/local.properties
