@@ -45,7 +45,7 @@ test('rejects configured secrets that are too short', () => {
 
 test('rejects Vault values containing line breaks', () => {
   assert.throws(
-    () => resolvePushInternalSecret({ vaultSecret: 'a'.repeat(32) + String.fromCharCode(10) }),
+    () => resolvePushInternalSecret({ vaultSecret: 'a'.repeat(16) + String.fromCharCode(10) + 'b'.repeat(16) }),
     /no line breaks/,
   );
 });
