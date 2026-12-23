@@ -71,7 +71,7 @@ BEGIN
       NEW.id,
       'session',
       'Your VOW session is starting',
-      'It is time for: ' || NEW.title,
+      pg_catalog.left('It is time for: ' || NEW.title, 1000),
       pg_catalog.jsonb_build_object('kind', 'session', 'sessionId', NEW.id::text),
       NEW.scheduled_at
     )
@@ -156,7 +156,7 @@ BEGIN
       NEW.id,
       'action',
       'VOW · ' || pg_catalog.left(NEW.title, 48),
-      'Action for ' || parent_title,
+      pg_catalog.left('Action for ' || parent_title, 1000),
       pg_catalog.jsonb_build_object(
         'kind', 'action',
         'sessionId', NEW.session_id::text,
@@ -194,6 +194,53 @@ DROP TRIGGER IF EXISTS vow_queue_session_action_push ON public.session_actions;
 CREATE TRIGGER vow_queue_session_action_push
 AFTER INSERT OR UPDATE OF status, scheduled_at, title, session_id ON public.session_actions
 FOR EACH ROW EXECUTE FUNCTION private.vow_queue_session_action_push();
+
+-- Backfill already-scheduled upcoming reminders so the dispatcher covers
+-- sessions and actions created before this queue migration was installed.
+INSERT INTO public.vow_push_dispatch_queue (
+  event_key, user_id, session_id, kind, title, body, data, scheduled_at
+)
+SELECT
+  'session:' || s.id::text || ':' || extract(epoch FROM s.scheduled_at)::bigint::text,
+  s.user_id,
+  s.id,
+  'session',
+  'Your VOW session is starting',
+  pg_catalog.left('It is time for: ' || s.title, 1000),
+  pg_catalog.jsonb_build_object('kind', 'session', 'sessionId', s.id::text),
+  s.scheduled_at
+FROM public.sessions AS s
+WHERE s.status = 'scheduled'
+  AND s.scheduled_at IS NOT NULL
+  AND s.scheduled_at > pg_catalog.now()
+ON CONFLICT (event_key) DO NOTHING;
+
+INSERT INTO public.vow_push_dispatch_queue (
+  event_key, user_id, session_id, action_id, kind, title, body, data, scheduled_at
+)
+SELECT
+  'action:' || action.id::text || ':' || extract(epoch FROM action.scheduled_at)::bigint::text,
+  action.user_id,
+  action.session_id,
+  action.id,
+  'action',
+  'VOW · ' || pg_catalog.left(action.title, 48),
+  pg_catalog.left('Action for ' || session_row.title, 1000),
+  pg_catalog.jsonb_build_object(
+    'kind', 'action',
+    'sessionId', action.session_id::text,
+    'actionId', action.id::text
+  ),
+  action.scheduled_at
+FROM public.session_actions AS action
+JOIN public.sessions AS session_row
+  ON session_row.id = action.session_id
+ AND session_row.user_id = action.user_id
+WHERE action.status = 'pending'
+  AND action.scheduled_at IS NOT NULL
+  AND action.scheduled_at > pg_catalog.now()
+  AND session_row.status = 'scheduled'
+ON CONFLICT (event_key) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION public.vow_claim_push_jobs(p_limit integer DEFAULT 50)
 RETURNS SETOF public.vow_push_dispatch_queue
