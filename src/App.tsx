@@ -85,6 +85,16 @@ function AppContent() {
 
   useEffect(() => { viewHistoryRef.current = viewHistory; }, [viewHistory]);
   useEffect(() => {
+    if (loading || settingsLoading || termsLoading || !session || !termsAccepted) return;
+    try {
+      if (localStorage.getItem('vow:open-connect-after-oauth') !== 'true') return;
+      localStorage.removeItem('vow:open-connect-after-oauth');
+      navigate('connect');
+    } catch {
+      /* OAuth callback navigation is best-effort when browser storage is unavailable. */
+    }
+  }, [session, loading, settingsLoading, termsLoading, termsAccepted, navigate]);
+  useEffect(() => {
     const listener = CapacitorApp.addListener('backButton', () => {
       // Give nested planner/detail screens first chance to consume Android back.
       const backEvent = new CustomEvent('vow:hardware-back', { cancelable: true });
