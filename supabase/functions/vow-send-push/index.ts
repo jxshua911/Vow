@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { parsePushRequest } from "../_shared/pushPayload.ts";
+import { parsePushRequest } from "./pushPayload.ts";
 
 const MAX_REQUEST_BYTES = 16 * 1024;
 const MAX_REGISTERED_DEVICES = 100;
