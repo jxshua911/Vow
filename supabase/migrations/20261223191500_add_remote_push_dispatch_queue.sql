@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.vow_push_dispatch_queue (
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   scheduled_at timestamptz NOT NULL,
   status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'processing', 'sent', 'no_devices', 'failed', 'cancelled')),
+    CHECK (status IN ('pending', 'processing', 'sent', 'no_devices', 'failed', 'cancelled', 'expired')),
   attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
   available_at timestamptz NOT NULL DEFAULT now(),
   locked_at timestamptz,
@@ -65,7 +65,7 @@ BEGIN
       event_key, user_id, session_id, kind, title, body, data, scheduled_at
     )
     VALUES (
-      'session:' || NEW.id::text || ':' || pg_catalog.extract(epoch FROM NEW.scheduled_at)::bigint::text,
+      'session:' || NEW.id::text || ':' || extract(epoch FROM NEW.scheduled_at)::bigint::text,
       NEW.user_id,
       NEW.id,
       'session',
@@ -142,7 +142,7 @@ BEGIN
       event_key, user_id, session_id, action_id, kind, title, body, data, scheduled_at
     )
     VALUES (
-      'action:' || NEW.id::text || ':' || pg_catalog.extract(epoch FROM NEW.scheduled_at)::bigint::text,
+      'action:' || NEW.id::text || ':' || extract(epoch FROM NEW.scheduled_at)::bigint::text,
       NEW.user_id,
       NEW.session_id,
       NEW.id,
@@ -193,7 +193,16 @@ LANGUAGE sql
 SECURITY DEFINER
 SET search_path = ''
 AS $function$
-  WITH candidates AS (
+  WITH expired AS (
+    UPDATE public.vow_push_dispatch_queue AS queue
+       SET status = 'expired',
+           locked_at = NULL,
+           last_error = 'Notification expired before delivery',
+           updated_at = pg_catalog.now()
+     WHERE queue.status = 'pending'
+       AND queue.scheduled_at < pg_catalog.now() - interval '10 minutes'
+  ),
+  candidates AS (
     SELECT queue.id
       FROM public.vow_push_dispatch_queue AS queue
      WHERE queue.attempt_count < 4
@@ -231,7 +240,7 @@ AS $function$
 DECLARE
   updated_count integer;
 BEGIN
-  IF p_outcome NOT IN ('sent', 'no_devices', 'retry') THEN
+  IF p_outcome NOT IN ('sent', 'no_devices', 'retry', 'failed') THEN
     RAISE EXCEPTION 'Invalid push job outcome';
   END IF;
 
@@ -239,7 +248,7 @@ BEGIN
      SET status = CASE
            WHEN p_outcome = 'sent' THEN 'sent'
            WHEN p_outcome = 'no_devices' THEN 'no_devices'
-           WHEN queue.attempt_count >= 4 THEN 'failed'
+           WHEN p_outcome = 'failed' OR queue.attempt_count >= 4 THEN 'failed'
            ELSE 'pending'
          END,
          available_at = CASE
@@ -249,7 +258,7 @@ BEGIN
          END,
          locked_at = NULL,
          sent_at = CASE WHEN p_outcome IN ('sent', 'no_devices') THEN pg_catalog.now() ELSE NULL END,
-         last_error = CASE WHEN p_outcome = 'retry' THEN pg_catalog.left(COALESCE(p_error, 'Push delivery failed'), 1000) ELSE NULL END,
+         last_error = CASE WHEN p_error IS NOT NULL THEN pg_catalog.left(p_error, 1000) ELSE NULL END,
          updated_at = pg_catalog.now()
    WHERE queue.id = p_job_id
      AND queue.status = 'processing';
