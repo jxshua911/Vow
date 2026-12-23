@@ -56,7 +56,58 @@ jobs:
             "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
             "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
             --remote "$SUPABASE_PROJECT_REF"
-          echo "Remote push credentials synced to Supabase without printing their values."
+          if [ "${#VOW_PUSH_INTERNAL_SECRET}" -lt 32 ]; then
+            echo "::error::VOW_PUSH_INTERNAL_SECRET must be at least 32 characters."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" | jq -e '
+            (.project_id | type == "string" and length >= 4) and
+            (.client_email | type == "string" and endswith(".gserviceaccount.com")) and
+            (.private_key | type == "string" and startswith("-----BEGIN PRIVATE KEY-----"))
+          ' >/dev/null
+
+          SUPABASE_YES=1 supabase secrets set \
+            "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
+            "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
+            --remote "$SUPABASE_PROJECT_REF"
+
+          # Keep the same high-entropy dispatcher secret in Vault so pg_cron can
+          # call the Edge Function. Only its base64 representation is passed in
+          # the SQL request; neither form is printed to the workflow log.
+          encoded_secret="$(printf '%s' "$VOW_PUSH_INTERNAL_SECRET" | base64 | tr -d '\\n')"
+          vault_sql="DO \\\$vault\\\$
+          DECLARE
+            secret_id uuid;
+            secret_value text := convert_from(decode('$encoded_secret', 'base64'), 'UTF8');
+            activated integer;
+          BEGIN
+            SELECT id INTO secret_id
+              FROM vault.decrypted_secrets
+             WHERE name = 'vow_push_internal_secret'
+             LIMIT 1;
+            IF secret_id IS NULL THEN
+              PERFORM vault.create_secret(secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
+            ELSE
+              PERFORM vault.update_secret(secret_id, secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
+            END IF;
+            UPDATE cron.job
+               SET active = true
+             WHERE jobname = 'vow-push-dispatch-every-minute';
+            GET DIAGNOSTICS activated = ROW_COUNT;
+            IF activated <> 1 THEN
+              RAISE EXCEPTION 'VOW push cron job is missing; apply the remote push queue migration first';
+            END IF;
+          END
+          \\\$vault\\\$;"
+          vault_payload="$(jq -n --arg query "$vault_sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \\
+            --request POST \\
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \\
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \\
+            --header "Content-Type: application/json" \\
+            --data "$vault_payload" >/dev/null
+
+          echo "Remote push secrets synced; Vault secret stored and the scheduled dispatcher enabled."
 
       - name: Deploy changed Edge Functions
         env:
