@@ -10,6 +10,19 @@ type PushJob = {
   attempt_count: number;
 };
 
+// The RPCs are introduced by SQL migrations rather than the generated client
+// schema. Keep the runtime client typed to this narrow RPC surface so Deno's
+// checker does not infer an impossible `undefined` argument type.
+type PushAdminClient = {
+  rpc: (
+    functionName: string,
+    args?: Record<string, unknown>,
+  ) => Promise<{
+    data: unknown;
+    error: { message: string } | null;
+  }>;
+};
+
 const MAX_JOBS_PER_RUN = 50;
 const REQUEST_TIMEOUT_MS = 20_000;
 
@@ -27,7 +40,7 @@ function retryDelaySeconds(attempt: number): number {
 }
 
 async function finishJob(
-  admin: ReturnType<typeof createClient>,
+  admin: PushAdminClient,
   jobId: string,
   outcome: "sent" | "no_devices" | "retry" | "failed",
   attempt: number,
@@ -110,7 +123,8 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await admin.rpc("vow_claim_push_jobs", {
+    const pushAdmin = admin as unknown as PushAdminClient;
+    const { data, error } = await pushAdmin.rpc("vow_claim_push_jobs", {
       p_limit: MAX_JOBS_PER_RUN,
     });
     if (error) throw new Error("Unable to claim scheduled push jobs");
@@ -124,7 +138,7 @@ Deno.serve(async (req) => {
       await Promise.all(batch.map(async (job) => {
         const outcome = await deliverJob(job, supabaseUrl, serviceRoleKey, expectedSecret);
         await finishJob(
-          admin,
+          pushAdmin,
           job.id,
           outcome,
           Number.isInteger(job.attempt_count) ? job.attempt_count : 1,
