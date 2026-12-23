@@ -74,7 +74,6 @@ jobs:
           DECLARE
             secret_id uuid;
             secret_value text := convert_from(decode('$encoded_secret', 'base64'), 'UTF8');
-            activated integer;
           BEGIN
             SELECT id INTO secret_id
               FROM vault.decrypted_secrets
@@ -85,12 +84,25 @@ jobs:
             ELSE
               PERFORM vault.update_secret(secret_id, secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
             END IF;
-            UPDATE cron.job
-               SET active = true
-             WHERE jobname = 'vow-push-dispatch-every-minute';
-            GET DIAGNOSTICS activated = ROW_COUNT;
-            IF activated <> 1 THEN
-              RAISE EXCEPTION 'VOW push cron job is missing; apply the remote push queue migration first';
+            IF NOT EXISTS (
+              SELECT 1 FROM cron.job WHERE jobname = 'vow-push-dispatch-every-minute'
+            ) THEN
+              PERFORM cron.schedule(
+                'vow-push-dispatch-every-minute',
+                '* * * * *',
+                \$command\$
+                  SELECT net.http_post(
+                    url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-dispatch-push',
+                    headers := jsonb_build_object(
+                      'Content-Type', 'application/json',
+                      'x-vow-push-secret',
+                      (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'vow_push_internal_secret')
+                    ),
+                    body := '{}'::jsonb,
+                    timeout_milliseconds := 10000
+                  );
+                \$command\$ 
+              );
             END IF;
           END
           \$vault\$;"
