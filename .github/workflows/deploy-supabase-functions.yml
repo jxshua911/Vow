@@ -264,7 +264,7 @@ jobs:
             changed_files="$(git diff --name-only "$base" "$GITHUB_SHA" -- 'supabase/functions/*')"
             mapfile -t functions < <(
               printf '%s\n' "$changed_files" |
-                awk -F/ 'NF >= 3 {print $3}' |
+                awk -F/ 'NF >= 4 && $3 != "_shared" {print $3}' |
                 sort -u
             )
           fi
