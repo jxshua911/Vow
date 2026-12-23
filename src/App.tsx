@@ -388,6 +388,10 @@ function AppContent() {
         if (permission === 'granted' && isRemotePushConfigured()) {
           return setupCloudPushNotifications();
         }
+        // Remove stale remote registrations when this build is local-only or
+        // Android notification permission has been revoked. Local reminders
+        // remain the fallback when the OS permits them.
+        return clearCloudPushRegistration();
       })
       .catch((err) => {
         console.warn('[VOW] Cloud push setup failed:', err);
