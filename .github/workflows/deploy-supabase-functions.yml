@@ -52,7 +52,7 @@ jobs:
             echo "::error::SUPABASE_ACCESS_TOKEN is required to update Edge Function secrets."
             exit 1
           fi
-          if [ "\${#VOW_PUSH_INTERNAL_SECRET}" -lt 32 ]; then
+          if [ "${#VOW_PUSH_INTERNAL_SECRET}" -lt 32 ]; then
             echo "::error::VOW_PUSH_INTERNAL_SECRET must be at least 32 characters."
             exit 1
           fi
