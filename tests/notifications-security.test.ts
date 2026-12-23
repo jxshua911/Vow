@@ -22,6 +22,15 @@ test('push-device cleanup is scoped to the signed-in account before session tear
   assert.ok(appCleanup >= 0 && suspendedSignOut > appCleanup);
 });
 
+test('Profile notification toggle delegates FCM registration to the preference setter', async () => {
+  const profile = await readFile(new URL('../src/components/Profile.tsx', import.meta.url), 'utf8');
+  const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
+  assert.match(profile, /await setNotificationPreferences\(\{ enabled: true \}\)/);
+  assert.doesNotMatch(profile, /setupCloudPushNotifications\(/);
+  assert.match(notifications, /if \(Capacitor\.getPlatform\(\) === 'android' && isRemotePushConfigured\(\)\)/);
+  assert.match(notifications, /await setupCloudPushNotifications\(\)\.catch/);
+});
+
 test('push device registration includes the user notification channel preference', async () => {
   const notifications = await readFile(new URL('../src/lib/notifications.ts', import.meta.url), 'utf8');
   assert.match(notifications, /vow_touch_push_device[\s\S]*p_channel_id:/);
