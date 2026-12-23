@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -34,7 +36,7 @@ export function resolvePushInternalSecret({
 
 const isDirectExecution =
   typeof process.argv[1] === 'string' &&
-  new URL(import.meta.url).pathname === new URL(`file://${process.argv[1]}`).pathname;
+  fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 
 if (isDirectExecution) {
   try {
