@@ -44,9 +44,9 @@ jobs:
         with:
           node-version: 22
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.7.0
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Test
