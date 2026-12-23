@@ -207,6 +207,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
       - name: Build VOW Play App Bundle
+        if: github.event.inputs.release_mode != 'email_distribution'
         working-directory: android
         env:
           VOW_VERSION_CODE: "34"
@@ -224,7 +225,9 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK"
-          test -s "$AAB"
+          if [ "$RELEASE_MODE" != "email_distribution" ]; then
+            test -s "$AAB"
+          fi
           grep -q '<string name="app_name">VOW</string>' android/app/src/main/res/values/strings.xml
           grep -q 'android:label="@string/app_name"' android/app/src/main/AndroidManifest.xml
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
