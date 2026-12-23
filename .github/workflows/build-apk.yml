@@ -49,6 +49,9 @@ jobs:
           version: 3.7.0
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Resolve Android version metadata
+        id: android_version
+        run: node scripts/verify-android-version.mjs --github-env
       - name: Test
         run: npm test
       - name: Typecheck
@@ -291,18 +294,12 @@ jobs:
           fi
       - name: Assemble VOW production release APK
         working-directory: android
-        env:
-          VOW_VERSION_CODE: "34"
-          VOW_VERSION_NAME: "2.0.6"
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
       - name: Build VOW Play App Bundle
         if: github.event.inputs.release_mode != 'email_distribution'
         working-directory: android
-        env:
-          VOW_VERSION_CODE: "34"
-          VOW_VERSION_NAME: "2.0.6"
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease --no-daemon --stacktrace
@@ -333,7 +330,7 @@ jobs:
         if: github.event.inputs.release_mode == 'email_distribution'
         uses: actions/upload-artifact@v4
         with:
-          name: VOW Android 2.0.6 Email Testing
+          name: VOW Android ${{ steps.android_version.outputs.version_name }} Email Testing
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -342,7 +339,7 @@ jobs:
         if: github.event.inputs.release_mode != 'email_distribution'
         uses: actions/upload-artifact@v4
         with:
-          name: VOW Android 2.0.6 ${{ github.event.inputs.release_mode == 'production' && 'Production Release' || 'QA' }}
+          name: VOW Android ${{ steps.android_version.outputs.version_name }} ${{ github.event.inputs.release_mode == 'production' && 'Production Release' || 'QA' }}
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
