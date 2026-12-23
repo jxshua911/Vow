@@ -522,22 +522,7 @@ jobs:
             exit 1
           fi
 
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" | jq -e '
-            (.project_id | type == "string" and length >= 4) and
-            (.client_email | type == "string" and endswith(".gserviceaccount.com")) and
-            (.private_key | type == "string" and startswith("-----BEGIN PRIVATE KEY-----"))
-          ' >/dev/null
-          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" | jq -e '
-            (.project_info.project_id | type == "string" and length >= 4) and
-            any(.client[]?; .client_info.android_client_info.package_name == "com.vow.app")
-          ' >/dev/null
-
-          server_firebase_project="$(printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" | jq -r '.project_id')"
-          android_firebase_project="$(printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" | jq -r '.project_info.project_id')"
-          if [ "$server_firebase_project" != "$android_firebase_project" ]; then
-            echo "::error::Firebase server service account and Android google-services.json belong to different projects."
-            exit 1
-          fi
+          node scripts/validate-firebase-projects.mjs
 
           # Reuse the Vault value unless an explicit GitHub secret overrides it.
           # This avoids rotating the dispatcher credential on every deploy.
