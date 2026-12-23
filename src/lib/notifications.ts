@@ -102,13 +102,12 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
 
   if (await getNotificationPermission() === 'granted') {
     await setupNotifications(next);
-    if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
-      if (next.quietHoursEnabled) {
-        // Remote delivery cannot honour a device-local quiet-hours schedule.
-        // Unregister this device so it falls back to local reminders, which are
-        // deferred until the configured quiet-hours end.
-        await clearCloudPushRegistration();
-      } else {
+    if (Capacitor.getPlatform() === 'android' && (next.quietHoursEnabled || !isRemotePushConfigured())) {
+      // Keep the device out of the remote queue when local quiet-hours
+      // scheduling is required or the server-side push service is unavailable.
+      await clearCloudPushRegistration();
+    } else if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
+      {
         const token = await getStoredPushToken();
         if (token) {
           const { error } = await supabase.rpc('vow_touch_push_device', {
@@ -432,9 +431,10 @@ async function clearStoredPushToken(): Promise<void> {
 
 export function setupCloudPushNotifications(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return Promise.resolve();
-  if (!getNotificationPreferences().enabled) return Promise.resolve();
-  if (getNotificationPreferences().quietHoursEnabled) return Promise.resolve();
-  if (!isRemotePushConfigured()) return Promise.reject(new Error('REMOTE_PUSH_NOT_CONFIGURED'));
+  const preferences = getNotificationPreferences();
+  if (!preferences.enabled || preferences.quietHoursEnabled || !isRemotePushConfigured()) {
+    return clearCloudPushRegistration().then(() => undefined);
+  }
   if (cloudPushSetupPromise) return cloudPushSetupPromise;
   cloudPushSetupPromise = registerCloudPushNotifications().then(async () => {
     setPushRegistrationActive(true);
