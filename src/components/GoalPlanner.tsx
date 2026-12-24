@@ -77,7 +77,7 @@ type PlanItem = {
 type PlanReference = {
   url: string;
   title: string | null;
-  resource_type: 'youtube' | 'instagram' | 'image' | 'video' | 'link';
+  resource_type: 'youtube' | 'instagram' | 'image' | 'video' | 'podcast' | 'link';
 };
 type Plan = {
   category: GoalCategory;
@@ -311,7 +311,7 @@ function normalizePlan(
         title: reference?.title ? String(reference.title).trim().slice(0, 200) : null,
         resource_type: isYoutubeUrl(url)
           ? 'youtube'
-          : (['instagram', 'image', 'video', 'link'].includes(resourceType || '')
+          : (['instagram', 'image', 'video', 'podcast', 'link'].includes(resourceType || '')
             ? resourceType
             : 'link') as PlanReference['resource_type'],
       };
@@ -329,7 +329,7 @@ function normalizePlan(
   );
   // Never fabricate a fallback YouTube search or promote an app homepage as if
   // it were a goal-specific resource. Keep only direct, researched references.
-  const references: PlanReference[] = directReferences.slice(0, 4);
+  const references: PlanReference[] = directReferences.slice(0, 5);
   return {
     ...raw,
     category: domain.category,
