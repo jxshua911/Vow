@@ -3,6 +3,8 @@ set -eu
 
 LOG_FILE="${TMPDIR:-/tmp}/vow-android-instrumentation.log"
 
+chmod +x ./gradlew
+
 if ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace > "$LOG_FILE" 2>&1; then
   cat "$LOG_FILE"
   exit 0
