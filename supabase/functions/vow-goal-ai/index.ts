@@ -1429,11 +1429,74 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
             .filter((r: any) => /^https?:\/\//i.test(r.url))
         : [],
       message = message0;
+    const titleForResearch = str(g?.title || g?.outcome, 300);
+    const hasNamedEntity = /(?:^|\s)[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*(?=$|\s)/.test(titleForResearch.split(/\s+/).slice(1).join(" "));
+    const researchRequired =
+      domain?.needs_ai_research === true ||
+      detectAmbiguousTerms(message) ||
+      detectAmbiguousTerms(g?.outcome || "") ||
+      hasNamedEntity ||
+      /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
+    console.log("[VOW AI] Initial domain.category:", domain?.category);
+    let fallbackCategory = plannerCategory(domain?.category);
+    domain.category = fallbackCategory;
+    domain.sector = plannerSector(domain?.sector, str(domain?.goal_type, 100) || "Unclassified");
+    console.log("[VOW AI] Initial open-world domain:", {
+      category: domain.category,
+      sector: domain.sector,
+      goal_type: domain.goal_type,
+    });
+    // Every goal receives specialist-sector classification. The deterministic
+    // catalogue is a useful starting signal, never proof that the goal belongs
+    // to a complete list of known sectors.
+    if (mode === "goal-clarify" || !domain?.sector || domain.sector === "Unclassified" || !str(domain?.goal_type, 100)) {
+      try {
+        console.log("[VOW AI] Classifying an uncatalogued goal sector...");
+        const classResult = await ai(req, uid, requestId, [
+          {
+            role: "system",
+            content: `You are VOW's open-world goal-domain classifier. There is no exhaustive sector list. Identify the exact real-world sector or field implied by the user's goal, including unfamiliar, niche, interdisciplinary, emerging or future-facing fields. Never force a goal into the nearest example or replace an unknown field with personal development. Return ONLY JSON with: category (one broad compatibility bucket from fitness, learning, career, creative, mindfulness, relationship, health, personal, money, home, general), sector (the specific field/industry/domain, up to 100 characters), goal_type (the exact specialist activity or outcome, up to 100 characters), confidence (0 to 1). The sector is open vocabulary; examples such as agriculture, engineering, law, science, maritime, public service, caregiving, manufacturing, hospitality, environment, arts, logistics, finance and education are examples only, not a closed list. Do not return a broad compatibility category such as "fitness", "career", "learning" or "personal" as the sector. Identify the specific applied discipline, profession, practice, industry or field indicated by the actual goal. A specific activity label is acceptable when that is the most accurate level (for example, endurance running, conversational Spanish, marine conservation, contract law, or embedded systems engineering). Use the supplied goal and context to classify accurately. The subsequent research pass will use this classification to retrieve sector-specific evidence. If the user's meaning is genuinely unclear, preserve the most likely sector and a low confidence rather than inventing a different one.`
+          },
+          { role: "user", content: JSON.stringify({
+            goal: str(g?.title || g?.outcome, 300),
+            context: str(g?.why_it_matters, 500),
+            research_retrieval: "Runs after classification using the resolved specialist sector.",
+            current_domain: domain,
+          }) }
+        ], "clarify", researchRequired, usageLedger);
+        const modelCategory = plannerCategory(classResult?.category);
+        const modelSector = plannerSector(classResult?.sector, domain.sector);
+        const modelGoalType = plannerSector(classResult?.goal_type, str(g?.title || g?.outcome, 100));
+        const modelConfidence = Number(classResult?.confidence);
+        fallbackCategory = modelCategory;
+        domain.category = modelCategory;
+        domain.sector = modelSector;
+        domain.goal_type = modelGoalType;
+        domain.confidence = Number.isFinite(modelConfidence)
+          ? Math.max(0, Math.min(1, modelConfidence))
+          : 0.65;
+        console.log("[VOW AI] Open-world domain classification:", {
+          category: domain.category, sector: domain.sector,
+          goal_type: domain.goal_type, confidence: domain.confidence,
+        });
+      } catch (e) {
+        console.warn("[VOW AI] Open-world classification failed; retaining the user's actual goal wording.", e);
+        fallbackCategory = "general";
+        domain.category = "general";
+        domain.sector = plannerSector(domain.sector, "Unclassified");
+        domain.goal_type = plannerSector(domain.goal_type, str(g?.title || g?.outcome, 100));
+        domain.confidence = 0.25;
+      }
+    }
+    console.log("[VOW AI] Final open-world domain:", {
+      category: fallbackCategory, sector: domain.sector, goal_type: domain.goal_type,
+    });
     const scopeAssessment = assessGoalScope(
       str(g?.title || g?.outcome, 300),
       w,
-      str(domain?.category, 80),
+      str(domain?.sector || domain?.category, 80),
     );
+
     const clean = answers.map((item: any) => String(item.answer ?? "").trim());
     const unknown = /^(i\s*(don['']?t|do not)\s*know|not sure|unsure|unknown|n\/a)$/i;
     const isUnanswered = (a: string) => !a || unknown.test(a);
@@ -1447,14 +1510,6 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
     ]
       .filter(Boolean)
       .join(" ");
-    const titleForResearch = str(g?.title || g?.outcome, 300);
-    const hasNamedEntity = /(?:^|\s)[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*(?=$|\s)/.test(titleForResearch.split(/\s+/).slice(1).join(" "));
-    const researchRequired =
-      domain?.needs_ai_research === true ||
-      detectAmbiguousTerms(message) ||
-      detectAmbiguousTerms(g?.outcome || "") ||
-      hasNamedEntity ||
-      /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
     const sectorForResearch = plannerSpecialistSector(
       domain?.sector,
       domain?.goal_type,
