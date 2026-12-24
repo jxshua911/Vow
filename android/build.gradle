@@ -4,6 +4,9 @@ buildscript {
     
     repositories {
         google()
+        // Google-hosted Maven Central mirror reduces exposure to transient
+        // 429 rate limits from repo.maven.apache.org in ephemeral CI runners.
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
         mavenCentral()
     }
     dependencies {
@@ -20,6 +23,9 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Google-hosted Maven Central mirror reduces exposure to transient
+        // 429 rate limits from repo.maven.apache.org in ephemeral CI runners.
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
         mavenCentral()
     }
 
