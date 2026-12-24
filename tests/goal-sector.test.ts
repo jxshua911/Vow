@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
-import { plannerCategory, plannerSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
+import { plannerCategory, plannerSector, plannerSpecialistSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
+import { inferGoalResourceType } from '../src/lib/goalResources.ts';
 import { parseDiscoveredGoalTool } from '../src/lib/integrations/catalog.ts';
 import { validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
 
@@ -114,4 +115,20 @@ test('plan validation does not force unfamiliar sectors through unrelated catego
 test('known goal sectors retain their relevant detail checks', () => {
   assert.equal(validateCategorySpecificDetail('Sports', 'Complete a 5 km running session and log the result.', 4), null);
   assert.equal(validateCategorySpecificDetail('business', 'Run 5 km and record the result.', 4), 'CATEGORY_DETAIL_BUSINESS');
+});
+
+test('every clarification and plan output retains a specialist sector, not a broad category bucket', () => {
+  assert.equal(plannerSpecialistSector('fitness', 'Endurance running', 'Run a first 10K'), 'Endurance running');
+  assert.equal(plannerSpecialistSector('Sports', 'Football coaching', 'Improve coaching practice'), 'Football coaching');
+  assert.equal(plannerSpecialistSector('career', 'Contract law', 'Prepare a case brief'), 'Contract law');
+  assert.equal(plannerSpecialistSector('marine conservation', 'Coastal habitat restoration', 'Marine conservation'), 'marine conservation');
+  assert.equal(plannerSpecialistSector('general', 'Specialist goal', 'Learn traditional boatbuilding'), 'Learn traditional boatbuilding');
+});
+
+test('goal resources identify direct podcast pages as podcasts', () => {
+  assert.equal(inferGoalResourceType('https://open.spotify.com/episode/123'), 'podcast');
+  assert.equal(inferGoalResourceType('https://podcasts.apple.com/us/podcast/example/id123'), 'podcast');
+  assert.equal(inferGoalResourceType('https://www.podbean.com/e/example'), 'podcast');
+  assert.equal(inferGoalResourceType('https://www.youtube.com/watch?v=123'), 'youtube');
+  assert.equal(inferGoalResourceType('https://example.org/research/article'), 'link');
 });
