@@ -45,7 +45,7 @@ export function ProgressPage() {
         if (awardError && awardError.code !== '23505' && !/duplicate|unique/i.test(awardError.message)) throw awardError;
       }
 
-      const currentWeek = next.recent_weeks[next.recent_weeks.length - 1];
+      const currentWeek = next.recent_weeks.find((week) => week.week_start === currentWeekStart);
       if (currentWeek) {
         const { error: snapshotError } = await supabase.from('raven_weekly_snapshots').upsert({ user_id: session.user.id, week_start: currentWeek.week_start, week_end: currentWeek.week_end, score: next.score, completion_pct: currentWeek.completion_pct, snapshot: next }, { onConflict: 'user_id,week_start' });
         if (snapshotError) throw snapshotError;
