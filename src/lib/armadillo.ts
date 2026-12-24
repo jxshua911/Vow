@@ -187,6 +187,7 @@ export function analyseGoalForEvidence(input: {
 
   return {
     category: match.category,
+    sector: match.category,
     goal_type: match.goal_type,
     metric: match.metric,
     evidence: match.evidence,
