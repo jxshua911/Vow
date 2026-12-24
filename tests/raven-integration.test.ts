@@ -23,8 +23,8 @@ test('Weekly Review uses Raven signals and persists weekly snapshots and awards 
   const review = readFileSync(new URL('../src/components/WeeklyReview.tsx', import.meta.url), 'utf8');
   assert.match(review, /calculateRavenSnapshot\(allSessions, previousRavenSnapshot\)/);
   assert.match(review, /Raven progress signal:/);
-  assert.match(review, /raven_weekly_snapshots'\.upsert/);
+  assert.match(review, /\.from\(['"]raven_weekly_snapshots['"]\)\s*\.upsert\(/);
   assert.match(review, /onConflict: 'user_id,week_start'/);
-  assert.match(review, /raven_awards'\.upsert/);
+  assert.match(review, /\.from\(['"]raven_awards['"]\)\s*\.upsert\(/);
   assert.match(review, /onConflict: 'user_id,award_key', ignoreDuplicates: true/);
 });
