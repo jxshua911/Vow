@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
 import { plannerCategory, plannerSector, plannerSpecialistSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
 import { inferGoalResourceType } from '../src/lib/goalResources.ts';
@@ -133,3 +134,13 @@ test('goal resources identify direct podcast pages as podcasts', () => {
   assert.equal(inferGoalResourceType('https://example.org/research/article'), 'link');
 });
 
+
+test('database accepts podcast resources while preserving every existing goal resource type', () => {
+  const migration = readFileSync(
+    new URL('../supabase/migrations/20261224123000_add_podcast_goal_resource_type.sql', import.meta.url),
+    'utf8',
+  );
+  for (const resourceType of ['youtube', 'instagram', 'image', 'video', 'podcast', 'link']) {
+    assert.match(migration, new RegExp(`'\\\\${resourceType}'`));
+  }
+});
