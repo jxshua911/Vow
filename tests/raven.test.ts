@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRavenWeeks, calculateRavenSnapshot, calculateStreaks, getRavenAwards } from '../src/lib/raven.ts';
+import type { Session } from '../src/types/database.ts';
 
-function session(overrides: Record<string, unknown> = {}) {
+function session(overrides: Partial<Session> = {}): Session {
   return {
     id: 'session-1',
     goal_id: 'goal-1',
@@ -21,7 +22,7 @@ function session(overrides: Record<string, unknown> = {}) {
     created_at: '2026-12-01T00:00:00.000Z',
     updated_at: '2026-12-01T00:00:00.000Z',
     ...overrides,
-  } as any;
+  } as Session;
 }
 
 test('completed flexible-day sessions are counted using completed_at', () => {
