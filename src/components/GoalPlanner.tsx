@@ -554,9 +554,10 @@ export function GoalPlanner({
           }
           if (savedDraft.plan && Array.isArray(savedDraft.plan.schedule) && Array.isArray(savedDraft.plan.milestones)) {
             const savedPlan = savedDraft.plan as Plan & { sector?: unknown };
+            const savedDomainForPlan = savedDraft.domain as Partial<GoalDomain> | undefined;
             setPlan({
               ...savedPlan,
-              sector: normalizeSpecialistGoalSector(savedPlan.sector, savedDomain?.sector, savedDomain?.goal_type, savedPlan.goal_type, savedDraft.rawInput),
+              sector: normalizeSpecialistGoalSector(savedPlan.sector, savedDomainForPlan?.sector, savedDomainForPlan?.goal_type, savedPlan.goal_type, savedDraft.rawInput),
             });
           }
           if (savedDraft.draftGoalId) setDraftGoalId(savedDraft.draftGoalId);
@@ -594,9 +595,10 @@ export function GoalPlanner({
           // or reopening the app does not force the user to regenerate it.
           const storedPlan = goal.plan_json as Partial<Plan> | null;
           if (storedPlan && Array.isArray(storedPlan.schedule) && Array.isArray(storedPlan.milestones)) {
+            const restoredDomain = goal.plan_json as { category?: unknown; sector?: unknown; goal_type?: unknown } | null;
             const restoredPlan = {
               ...storedPlan,
-              sector: normalizeSpecialistGoalSector(storedPlan.sector, storedDomain?.sector, storedDomain?.goal_type, storedPlan.goal_type, goal.title),
+              sector: normalizeSpecialistGoalSector(storedPlan.sector, restoredDomain?.sector, restoredDomain?.goal_type, storedPlan.goal_type, goal.title),
             } as Plan;
             setPlan(restoredPlan);
             if (Number.isFinite(Number(restoredPlan.duration_weeks)) && Number(restoredPlan.duration_weeks) > 0) {
