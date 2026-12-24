@@ -1570,6 +1570,15 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       r.category = plannerCategory(r.category || fallbackCategory);
       r.sector = plannerSector(r.sector, plannerSector(domain?.sector, "Unclassified"));
       r.goal_type = plannerSector(r.goal_type, str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal");
+      const broadSectorLabels = new Set([
+        "fitness", "learning", "career", "creative", "mindfulness",
+        "relationship", "health", "personal", "money", "home", "general",
+      ]);
+      if (broadSectorLabels.has(r.sector.toLowerCase())) {
+        // Never save a broad compatibility bucket as though it were the user's
+        // specialist sector. Prefer the more specific activity/goal label.
+        r.sector = plannerSector(r.goal_type, "Unclassified");
+      }
       const classificationConfidence = Number(r.classification_confidence);
       const domainConfidence = Number(domain?.confidence);
       r.classification_confidence = Number.isFinite(classificationConfidence)
