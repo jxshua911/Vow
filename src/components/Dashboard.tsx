@@ -7,6 +7,8 @@ import { formatTime, formatRelative, dayName } from '@/lib/dates';
 import { getIntlLocale } from '@/lib/i18n';
 import { isFlexibleUpcomingSession, isSessionInCurrentPlanWeek } from '@/lib/dashboardSessions';
 import { PageHeader } from './AppShell';
+import { calculateRavenSnapshot, type RavenSnapshot } from '@/lib/raven';
+import { startOfWeek, toDateString } from '@/lib/dates';
 import type { View } from './AppShell';
 
 
@@ -18,15 +20,21 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [entitlement, setEntitlement] = useState<EntitlementSnapshot | null>(null);
+  const [progressSnapshot, setProgressSnapshot] = useState<RavenSnapshot | null>(null);
 
   const load = useCallback(async () => {
     if (!session) return;
-    const [goalsRes, sessionsRes] = await Promise.all([
+    const currentWeekStart = toDateString(startOfWeek());
+    const [goalsRes, sessionsRes, previousSnapshotRes] = await Promise.all([
       supabase.from('goals').select('*').eq('user_id', session.user.id).order('created_at', { ascending: false }),
       supabase.from('sessions').select('*').eq('user_id', session.user.id).order('scheduled_at', { ascending: true }),
+      supabase.from('raven_weekly_snapshots').select('snapshot').eq('user_id', session.user.id).lt('week_start', currentWeekStart).order('week_start', { ascending: false }).limit(1).maybeSingle(),
     ]);
-    setGoals(goalsRes.data || []);
-    setSessions(sessionsRes.data || []);
+    const allGoals = (goalsRes.data || []) as Goal[];
+    const allSessions = (sessionsRes.data || []) as Session[];
+    setGoals(allGoals);
+    setSessions(allSessions);
+    setProgressSnapshot(calculateRavenSnapshot(allSessions, previousSnapshotRes.data?.snapshot as RavenSnapshot | null));
     setLoading(false);
   }, [session]);
 
@@ -77,6 +85,15 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
     <PageHeader title={`Welcome back, ${displayName}`} subtitle={`${dayName(new Date().toISOString())} — ${new Date().toLocaleDateString(getIntlLocale(), { month: 'long', day: 'numeric' })}`} />
     <div className="grid min-w-0 grid-cols-2 md:grid-cols-4 gap-px bg-vow-border mb-4 md:mb-5 border border-vow-border [&>*]:min-w-0"><StatCell label="Active goals" value={activeGoals.length} /><StatCell label="Sessions this week" value={`${completedThisWeek.length}/${thisWeekSessions.length}`} subtitle={`${completionPct}% completed`} /><StatCell label="Sessions completed" value={completedSessions} subtitle="All time" /><StatCell label="Upcoming sessions" value={allUpcoming.length} subtitle="Scheduled" /></div>
+    {progressSnapshot && progressSnapshot.total_sessions > 0 && <section className="border border-vow-border p-4 md:p-5 mb-5" aria-label="Raven progress snapshot">
+      <div className="flex items-start justify-between gap-4">
+        <div><p className="vow-label mb-1">Raven progress</p><p className="vow-heading text-3xl text-vow-ink">{progressSnapshot.score}<span className="text-sm text-vow-muted font-normal"> / 100</span></p><p className="text-xs text-vow-muted mt-1">{progressSnapshot.trend === 'new' ? 'Building your baseline' : progressSnapshot.trend === 'up' ? 'Consistency improving' : progressSnapshot.trend === 'down' ? 'Consistency needs a closer look' : 'Consistency holding steady'}</p></div>
+        <div className="text-right"><p className="vow-label mb-1">Current streak</p><p className="vow-heading text-2xl text-vow-ink">{progressSnapshot.current_streak}<span className="text-xs text-vow-muted font-normal"> days</span></p><p className="text-xs text-vow-muted mt-1">Best {progressSnapshot.best_streak} days</p></div>
+      </div>
+      <div className="h-1 bg-vow-border mt-4"><div className="h-full bg-vow-ink" style={{ width: `${progressSnapshot.score}%` }} /></div>
+      {progressSnapshot.signals.slice(0, 2).map((signal) => <p key={signal} className="text-xs text-vow-muted mt-3">{signal}</p>)}
+      <button type="button" onClick={() => onNavigate('progress')} className="text-xs text-vow-ink font-medium border-b border-vow-ink pb-0.5 mt-4">View progress</button>
+    </section>}
     {entitlement?.plan !== 'premium' && <div className="grid grid-cols-2 gap-2.5 mb-4"><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Planning actions</p><p className="text-lg font-medium text-vow-ink">{entitlement?.planning_used ?? 0}/{planningLimit}</p>{(entitlement?.planning_reserved ?? 0) > 0 && <p className="text-[11px] text-vow-muted mt-1">{entitlement?.planning_reserved} plan{entitlement?.planning_reserved === 1 ? '' : 's'} pending</p>}{entitlement?.momentum_reward_granted && <p className="text-[11px] text-vow-muted mt-1">Momentum Reward · +1 action this month</p>}<div className="h-1 bg-vow-surface mt-2 overflow-hidden"><div className="h-full bg-vow-ink" style={{ width: `${Math.min(100, Math.round(((entitlement?.planning_used ?? 0) / planningLimit) * 100))}%` }} /></div></div><div className="border border-vow-border rounded-xl p-3"><p className="text-xs text-vow-muted mb-1">Weekly review</p><p className="text-lg font-medium text-vow-ink">{entitlement?.advanced_reviews_used ?? 0}/{entitlement?.advanced_reviews_limit ?? 1}</p></div></div>}
     <div data-vow-tour="dashboard-progress" className="grid min-w-0 md:grid-cols-2 gap-4 md:gap-8">
       <div>
