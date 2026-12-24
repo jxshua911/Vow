@@ -2,7 +2,7 @@
 // deliberately open-ended so no finite list can exclude a legitimate goal.
 const PLANNER_CATEGORIES = new Set([
   "fitness", "learning", "career", "creative", "mindfulness",
-  "relationship", "health", "personal", "money", "home", "general",
+  "relationship", "health", "personal", "money", "home", "business", "general",
 ]);
 
 function safeText(value: unknown, limit: number): string {
@@ -17,7 +17,7 @@ export function plannerCategory(value: unknown): string {
     practical_skills: "learning", academic: "learning", research: "learning",
     finance: "money", financial: "money", savings: "money", budgeting: "money",
     investing: "money", accounting: "money", property: "money", real_estate: "money",
-    business: "career", technology: "career", engineering: "career", professional: "career",
+    business: "business", technology: "career", engineering: "career", professional: "career",
     career_projects: "career", technology_projects: "career", manufacturing: "career",
     construction: "career", architecture: "career", law: "career", legal: "career",
     public_service: "career", government: "career", policy: "career", logistics: "career",
