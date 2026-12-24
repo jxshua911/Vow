@@ -1495,7 +1495,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
     const scopeAssessment = assessGoalScope(
       str(g?.title || g?.outcome, 300),
       w,
-      str(domain?.sector || domain?.category, 80),
+      [domain?.sector, domain?.category].map((value) => str(value, 80)).filter(Boolean).join(" "),
     );
 
     const clean = answers.map((item: any) => String(item.answer ?? "").trim());
