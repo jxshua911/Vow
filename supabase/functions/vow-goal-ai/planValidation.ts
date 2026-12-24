@@ -126,7 +126,7 @@ const CATEGORY_ALIASES: Record<string, string> = {
 };
 
 const CATEGORY_SIGNALS: Record<string, RegExp> = {
-  fitness: /\b(?:run|walk|cycle|swim|lift|squat|push.?up|pull.?up|plank|workout|training|mobility|stretch|strength|cardio|technique|warm.?up|cool.?down|interval|drill|pace|distance|exercise|recovery|rowing|rowing machine|sport|football|sailing|tennis|basketball)\b/i,
+  fitness: /\b(?:run(?:ning)?|jog(?:ging)?|walk(?:ing)?|cycl(?:e|ing)|swim(?:ming)?|lift(?:ing)?|squat|push.?up|pull.?up|plank|workout|training|mobility|stretch|strength|cardio|technique|warm.?up|cool.?down|interval|drill|pace|distance|exercise|recovery|rowing|rowing machine|sport|football|sailing|tennis|basketball)\b/i,
   study: /\b(?:solve|problem|read|chapter|revise|revision|recall|flashcards?|quiz|test|essay|summari[sz]e|explain|derive|calculate|practice|practise|questions?|notes?|worked example|mark scheme|vocabulary|grammar|concept|formula|lecture|lesson|topic|exam|course|textbook|comprehension)\b/i,
   financial: /\b(?:budget|save|saving|expense|spend|income|cost|price|money|deposit|transfer|debt|payment|transaction|invest|currency|contribution|balance|quote|purchase|cash.?flow|statement|allocation|bank|interest|repayment|subscription|savings)\b/i,
   business: /\b(?:customer|client|market|competitor|offer|product|service|sales?|revenue|interview|validate|prototype|launch|distribution|audience|conversion|pitch|outreach|feature|acceptance criteria|deliverable|test case|deploy|ship|pricing|retention|user research|roadmap|release|business model|customer support)\b/i,
