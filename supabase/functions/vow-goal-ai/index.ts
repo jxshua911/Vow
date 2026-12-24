@@ -951,7 +951,7 @@ function meaningfulTokens(text: string) {
   );
 }
 
-function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, sector = "", language = "en") {
+function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, sector = "", language = "en", compatibilityCategory = "") {
   const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
   const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
   if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
@@ -1040,7 +1040,7 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
         return collectActionText(action);
       }) : []),
     ].join(" ")).join(" ").toLowerCase();
-    const sectorValidationError = validateCategorySpecificDetail(normalizedSector, detailText, planned.length);
+    const sectorValidationError = validateCategorySpecificDetail(normalizedSector, detailText, planned.length, compatibilityCategory);
     if (sectorValidationError) return sectorValidationError;
   }
 
@@ -1717,7 +1717,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
         .join(" ");
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage);
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.category || g?.category || b?.category));
       if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
         validationError = "MISSING_SCOPE_ADJUSTMENT";
       }
@@ -1759,7 +1759,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
-            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage);
+            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.category || g?.category || b?.category));
             if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
               validationError = "MISSING_SCOPE_ADJUSTMENT";
             }
