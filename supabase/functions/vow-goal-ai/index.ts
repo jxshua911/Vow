@@ -1179,7 +1179,7 @@ async function moderateGoalPayload(req: Request, payload: Record<string, unknown
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const response = await fetch(baseUrl.replace(/\\/+$/, "") + "/functions/v1/vow-content-safety", {
+    const response = await fetch(baseUrl.replace(/\/+$/, "") + "/functions/v1/vow-content-safety", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
