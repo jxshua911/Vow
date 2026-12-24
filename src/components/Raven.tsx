@@ -4,6 +4,7 @@ import { useAuth } from '@/lib/auth';
 import type { Goal, Session } from '@/types/database';
 import { calculateRavenSnapshot, getRavenAwards, goalProgress, type RavenAward, type RavenSnapshot } from '@/lib/raven';
 import { PageHeader } from './AppShell';
+import { startOfWeek, toDateString } from '@/lib/dates';
 
 export function ProgressPage() {
   const { session } = useAuth();
@@ -19,11 +20,12 @@ export function ProgressPage() {
     setLoading(true);
     setError('');
     try {
+      const currentWeekStart = toDateString(startOfWeek());
       const [sessionsRes, goalsRes, awardsRes, snapshotRes] = await Promise.all([
         supabase.from('sessions').select('*').eq('user_id', session.user.id).order('scheduled_at', { ascending: true }),
         supabase.from('goals').select('*').eq('user_id', session.user.id).in('status', ['active', 'locked', 'completed', 'abandoned']),
         supabase.from('raven_awards').select('*').eq('user_id', session.user.id).order('earned_at', { ascending: false }),
-        supabase.from('raven_weekly_snapshots').select('*').eq('user_id', session.user.id).order('week_start', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('raven_weekly_snapshots').select('*').eq('user_id', session.user.id).lt('week_start', currentWeekStart).order('week_start', { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (sessionsRes.error) throw sessionsRes.error;
       if (goalsRes.error) throw goalsRes.error;
