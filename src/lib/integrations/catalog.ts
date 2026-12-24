@@ -1,10 +1,13 @@
-export type IntegrationCategory = 'fitness' | 'health' | 'education' | 'productivity' | 'reading' | 'mindfulness' | 'faith';
+// Sector labels are intentionally open-ended. This catalogue contains verified connectors;
+// goal planning may recommend additional sector-specific tools from researched resources.
+export type IntegrationCategory = string;
 export type IntegrationStatus = 'available' | 'setup-required';
 
 export interface IntegrationDefinition {
   id: string;
   name: string;
   category: IntegrationCategory;
+  sector?: string;
   description: string;
   evidence: string[];
   status: IntegrationStatus;
