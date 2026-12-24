@@ -1668,6 +1668,10 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           },
         });
       }
+      b.category = plannerCategory(b?.category || domain?.category);
+      b.sector = plannerSector(b?.sector, plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)));
+      b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
+
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
         .join(" ");
@@ -1695,7 +1699,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           const retry = await ai(req, uid, requestId, [
             {
               role: "system",
-              content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the original ambition, duration, selected days, required fields, and supported references. Repair the stated validation error directly. Assess feasibility against the timeframe and available sessions: if the full ambition is too broad, keep it as the original goal title, narrow outcome and success_metric to an achievable first phase, and explain the boundary in scope_adjustment instead of rejecting the plan. Do not promise mastery or results that the available time cannot support. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
+              content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the original ambition, exact sector, specialist goal type, broad category, duration, selected days, required fields, and research-backed direct references. Repair the stated validation error directly. Assess feasibility against the timeframe and available sessions: if the full ambition is too broad, keep it as the original goal title, narrow outcome and success_metric to an achievable first phase, and explain the boundary in scope_adjustment instead of rejecting the plan. Do not promise mastery or results that the available time cannot support. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
             },
             {
               role: "user",
@@ -1786,6 +1790,39 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           502
         );
       }
+
+      // Build the resource shelf only from direct URLs returned by the live
+      // sector-specific research step. Never save search-result pages or model-
+      // invented URLs as if they were verified recommendations.
+      const researchRows = Array.isArray(research) ? research as Array<{ source?: string; title?: string; summary?: string; url?: string }> : [];
+      const researchReferences: Array<{ url: string; title: string; resource_type: string }> = [];
+      const addResearchReference = (row: { title?: string; url?: string } | undefined, resourceType: "youtube" | "link", titlePrefix = "") => {
+        if (!row?.url || !row?.title) return;
+        try {
+          const parsed = new URL(row.url);
+          if (parsed.protocol !== "https:") return;
+          if (researchReferences.some((item) => item.url === parsed.toString())) return;
+          researchReferences.push({
+            url: parsed.toString(),
+            title: (titlePrefix + str(row.title, 160)).slice(0, 200),
+            resource_type: resourceType,
+          });
+        } catch {
+          // Invalid or non-HTTPS results are excluded.
+        }
+      };
+      const directVideo = researchRows.find((row) => row.source === "Goal-specific video");
+      const directWebsite = researchRows.find((row) => row.source === "Goal-specific website") ||
+        researchRows.find((row) => ["Open Library", "Wikipedia"].includes(String(row.source)));
+      addResearchReference(directVideo, "youtube");
+      addResearchReference(directWebsite, "link");
+      for (const row of researchRows.filter((item) => item.source === "Goal-specific tool").slice(0, 2)) {
+        addResearchReference(row, "link", "Suggested tool: ");
+      }
+      b.category = plannerCategory(b?.category || domain?.category);
+      b.sector = plannerSector(b?.sector, plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)));
+      b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
+      b.references = researchReferences;
 
       const milestones = Array.isArray(b?.milestones)
         ? b.milestones
