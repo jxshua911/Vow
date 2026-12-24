@@ -554,7 +554,11 @@ export function GoalPlanner({
             });
           }
           if (savedDraft.plan && Array.isArray(savedDraft.plan.schedule) && Array.isArray(savedDraft.plan.milestones)) {
-            setPlan(savedDraft.plan);
+            const savedPlan = savedDraft.plan as Plan & { sector?: unknown };
+            setPlan({
+              ...savedPlan,
+              sector: normalizeGoalSector(savedPlan.sector, savedPlan.goal_type || 'General'),
+            });
           }
           if (savedDraft.draftGoalId) setDraftGoalId(savedDraft.draftGoalId);
         }
@@ -591,7 +595,10 @@ export function GoalPlanner({
           // or reopening the app does not force the user to regenerate it.
           const storedPlan = goal.plan_json as Partial<Plan> | null;
           if (storedPlan && Array.isArray(storedPlan.schedule) && Array.isArray(storedPlan.milestones)) {
-            const restoredPlan = storedPlan as Plan;
+            const restoredPlan = {
+              ...storedPlan,
+              sector: normalizeGoalSector(storedPlan.sector, storedPlan.goal_type || 'General'),
+            } as Plan;
             setPlan(restoredPlan);
             if (Number.isFinite(Number(restoredPlan.duration_weeks)) && Number(restoredPlan.duration_weeks) > 0) {
               setDurationWeeks(Math.max(1, Math.min(52, Number(restoredPlan.duration_weeks))));
