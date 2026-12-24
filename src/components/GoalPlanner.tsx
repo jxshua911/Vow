@@ -26,7 +26,7 @@ type Clarification = {
   classification_confidence?: unknown;
   sector?: unknown;
 };
-type GoalDomain = { category: GoalCategory; sector: string; goal_type: string };
+type GoalDomain = { category: GoalCategory; compatibility_category?: string; sector: string; goal_type: string };
 type SavedPlannerDraft = {
   rawInput?: string;
   why?: string;
@@ -548,6 +548,7 @@ export function GoalPlanner({
             const savedGoalType = normalizeGoalSector(savedDomain.goal_type, 'Personal goal');
             setDomain({
               category: savedCategory,
+              compatibility_category: typeof savedDomain.compatibility_category === 'string' ? savedDomain.compatibility_category : String(savedDomain.category || savedCategory),
               sector: normalizeSpecialistGoalSector(savedDomain.sector, savedGoalType, savedDraft.rawInput),
               goal_type: savedGoalType,
             });
@@ -583,11 +584,11 @@ export function GoalPlanner({
             setSessionTimes({});
             setClarification(null);
             setAnswers([]);
-            const storedDomain = goal.plan_json as { category?: unknown; sector?: unknown; goal_type?: unknown } | null;
+            const storedDomain = goal.plan_json as { category?: unknown; compatibility_category?: unknown; sector?: unknown; goal_type?: unknown } | null;
             const category = normalizeGoalCategory(storedDomain?.category);
             const goalType = typeof storedDomain?.goal_type === 'string' ? storedDomain.goal_type.trim() : '';
             const sector = normalizeSpecialistGoalSector(storedDomain?.sector, goalType, goal.title);
-            setDomain(category && goalType ? { category, sector, goal_type: goalType } : null);
+            setDomain(category && goalType ? { category, compatibility_category: typeof storedDomain?.compatibility_category === 'string' ? storedDomain.compatibility_category : String(storedDomain?.category || category), sector, goal_type: goalType } : null);
           }
           setDraftGoalId(goal.id);
 
@@ -740,7 +741,7 @@ export function GoalPlanner({
         duration: `${selectedDurationWeeks || 1}w`,
         status: 'draft',
         weekly_commitment_target: availableDays.length,
-        plan_json: { category: goalDomain.category, sector: goalDomain.sector, goal_type: goalDomain.goal_type },
+        plan_json: { category: goalDomain.category, compatibility_category: goalDomain.compatibility_category || goalDomain.category, sector: goalDomain.sector, goal_type: goalDomain.goal_type },
       })
       .select('id')
       .single();
@@ -867,7 +868,7 @@ export function GoalPlanner({
       if (!Array.isArray(next.questions) || next.questions.length === 0)
         throw new Error('VOW AI returned no follow-up questions.');
       const filteredQuestions = removeQuestionsAnsweredByPlanner(next.questions);
-      const goalDomain = { category, sector, goal_type: goalType };
+      const goalDomain = { category, compatibility_category: typeof next.category === 'string' ? next.category.trim().toLowerCase() : category, sector, goal_type: goalType };
       const questions = filteredQuestions.length ? filteredQuestions : [
         'What is your current starting point for this goal?',
         'What measurable result would show meaningful progress toward this goal?',
