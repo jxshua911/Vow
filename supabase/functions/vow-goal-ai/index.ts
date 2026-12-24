@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
 import { plannerCategory, plannerSector, plannerSpecialistSector } from "./goalDomain.ts";
 import { selectCrossDomainKnowledgeFoundations } from "./knowledgeFallback.ts";
+import { collectGoalSafetyText } from "./inputSafety.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1155,6 +1156,68 @@ function schedule(b: any, w: number, ds: string[], startDate: string, scheduleTi
   return out;
 }
 
+
+async function moderateGoalPayload(req: Request, payload: Record<string, unknown>, userId: string, requestId: string, mode: string) {
+  const text = collectGoalSafetyText(payload);
+  if (!text) return { allowed: true as const };
+
+  const apiKey = req.headers.get("apikey") ||
+    Deno.env.get("SUPABASE_ANON_KEY") ||
+    (() => {
+      try {
+        return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}").default || "";
+      } catch {
+        return "";
+      }
+    })();
+  const baseUrl = Deno.env.get("SUPABASE_URL");
+  if (!baseUrl || !apiKey) {
+    await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "error", 0, "CONTENT_SAFETY_UNAVAILABLE");
+    return { allowed: false as const, response: json({ error: "VOW could not complete its safety check. Please try again.", code: "CONTENT_SAFETY_UNAVAILABLE" }, 503) };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const response = await fetch(baseUrl.replace(/\\/+$/, "") + "/functions/v1/vow-content-safety", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: req.headers.get("Authorization") || "",
+        apikey: apiKey,
+      },
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || typeof result.status !== "string") {
+      await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "error", 0, "CONTENT_SAFETY_UNAVAILABLE");
+      return { allowed: false as const, response: json({ error: "VOW could not complete its safety check. Please try again.", code: "CONTENT_SAFETY_UNAVAILABLE" }, 503) };
+    }
+
+    if (result.status !== "safe") {
+      const code = "CONTENT_SAFETY_" + String(result.status).toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 24);
+      await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "blocked", 0, code);
+      return {
+        allowed: false as const,
+        response: json({
+          error: typeof result.message === "string" && result.message
+            ? result.message
+            : "Please revise this request before continuing.",
+          code,
+          safety_status: result.status,
+        }, 403),
+      };
+    }
+    return { allowed: true as const };
+  } catch {
+    await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "error", 0, "CONTENT_SAFETY_UNAVAILABLE");
+    return { allowed: false as const, response: json({ error: "VOW could not complete its safety check. Please try again.", code: "CONTENT_SAFETY_UNAVAILABLE" }, 503) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -1215,6 +1278,8 @@ Deno.serve(async (req) => {
     if (rawTitle.length > 300 || rawWhy.length > 500 || rawMessage.length > 3000)
       return json({ error: "One or more planning inputs are too long." }, 413);
     const message0 = str(rawMessage, 3000);
+    const safety = await moderateGoalPayload(req, p as Record<string, unknown>, uid, requestId, mode);
+    if (!safety.allowed) return safety.response;
     if (mode !== "chat" && !str(g?.title || g?.outcome, 300))
       return json(
         { error: "A goal description is required for planning." },
