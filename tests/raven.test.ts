@@ -37,7 +37,7 @@ test('completed flexible-day sessions are counted using completed_at', () => {
   assert.equal(weeks[0].completion_pct, 100);
 });
 
-test('a completion is attributed to its actual completion week rather than an old scheduled week', () => {
+test('scheduled work remains in its committed week even when completed later', () => {
   const weeks = buildRavenWeeks([
     session({
       scheduled_at: '2026-12-14T09:00:00.000Z',
@@ -46,8 +46,11 @@ test('a completion is attributed to its actual completion week rather than an ol
   ], new Date('2026-12-24T18:00:00.000Z'));
 
   assert.equal(weeks.length, 1);
-  assert.equal(weeks[0].week_start, '2026-12-21');
+  assert.equal(weeks[0].week_start, '2026-12-14');
   assert.equal(weeks[0].completed, 1);
+  assert.deepEqual(calculateStreaks([
+    session({ scheduled_at: '2026-12-14T09:00:00.000Z', completed_at: '2026-12-22T09:00:00.000Z' }),
+  ], new Date('2026-12-24T18:00:00.000Z')), { current: 0, best: 1 });
 });
 
 test('future scheduled work and future-dated completions do not inflate progress', () => {
