@@ -124,6 +124,9 @@ test('every clarification and plan output retains a specialist sector, not a bro
   assert.equal(plannerSpecialistSector('career', 'Contract law', 'Prepare a case brief'), 'Contract law');
   assert.equal(plannerSpecialistSector('marine conservation', 'Coastal habitat restoration', 'Marine conservation'), 'marine conservation');
   assert.equal(plannerSpecialistSector('general', 'Specialist goal', 'Learn traditional boatbuilding'), 'Learn traditional boatbuilding');
+  assert.equal(plannerSpecialistSector('Unclassified', 'Specialist goal', 'Learn traditional boatbuilding'), 'Learn traditional boatbuilding');
+  assert.equal(plannerSpecialistSector('unknown', 'Unclassified', 'Aerospace systems engineering'), 'Aerospace systems engineering');
+  assert.equal(plannerSpecialistSector('general', 'personal development', 'Build a low-cost water-quality sensor'), 'Build a low-cost water-quality sensor');
 });
 
 test('goal resources identify direct podcast pages as podcasts', () => {
