@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
 import { plannerCategory, plannerSector, plannerSpecialistSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
 import { inferGoalResourceType } from '../src/lib/goalResources.ts';
+import { analyseGoalForEvidence } from '../src/lib/armadillo.ts';
 import { parseDiscoveredGoalTool } from '../src/lib/integrations/catalog.ts';
 import { validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
 
@@ -131,4 +132,14 @@ test('goal resources identify direct podcast pages as podcasts', () => {
   assert.equal(inferGoalResourceType('https://www.podbean.com/e/example'), 'podcast');
   assert.equal(inferGoalResourceType('https://www.youtube.com/watch?v=123'), 'youtube');
   assert.equal(inferGoalResourceType('https://example.org/research/article'), 'link');
+});
+
+test('deterministic specialist hints do not put broad compatibility buckets in the sector field', () => {
+  const running = analyseGoalForEvidence({ title: 'Run a first 10K' });
+  assert.equal(running.category, 'Sports');
+  assert.equal(running.sector, 'Running');
+  assert.equal(running.goal_type, 'Running');
+
+  const language = analyseGoalForEvidence({ title: 'Learn conversational Spanish' });
+  assert.equal(language.sector, 'Language Learning');
 });
