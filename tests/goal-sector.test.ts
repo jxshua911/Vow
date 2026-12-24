@@ -141,6 +141,6 @@ test('database accepts podcast resources while preserving every existing goal re
     'utf8',
   );
   for (const resourceType of ['youtube', 'instagram', 'image', 'video', 'podcast', 'link']) {
-    assert.match(migration, new RegExp(`'\\\\${resourceType}'`));
+    assert.ok(migration.includes(`'${resourceType}'`), `missing ${resourceType} resource type`);
   }
 });
