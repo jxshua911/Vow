@@ -90,6 +90,14 @@ test('the integrations catalogue parses sector-tagged external tools without tre
 
 test('plan validation does not force unfamiliar sectors through unrelated category rules', () => {
   assert.equal(
+    validateCategorySpecificDetail('Career', 'Rewrite the CV and prepare for four role interviews.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Technology', 'Build a sensor prototype and test its readings.', 4),
+    null,
+  );
+  assert.equal(
     validateCategorySpecificDetail('Marine conservation', 'Survey two coastal sites and record water-quality observations.', 4),
     null,
   );
