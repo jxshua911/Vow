@@ -10,6 +10,7 @@ import { ArrowRight } from '@/lib/ui-icons';
 import { syncUpcomingSessionNotifications } from '@/lib/notifications';
 import { getEntitlementSnapshot, refreshEntitlementSnapshot, type EntitlementResult } from '@/lib/entitlements';
 import { UpgradePrompt } from './UpgradePrompt';
+import { calculateRavenSnapshot, getRavenAwards, type RavenAward, type RavenSnapshot } from '@/lib/raven';
 
 export function ReviewPage() {
   const { session } = useAuth();
@@ -97,10 +98,12 @@ export function ReviewPage() {
       const weekStart = toDateString(start);
       const weekEnd = toDateString(end);
 
-      const [sessionsRes, goalsRes, settingsRes] = await Promise.all([
+      const [sessionsRes, goalsRes, settingsRes, previousRavenRes, ravenAwardsRes] = await Promise.all([
         supabase.from('sessions').select('*').eq('user_id', session.user.id).order('scheduled_at', { ascending: true }),
         supabase.from('goals').select('*').eq('user_id', session.user.id).in('status', ['active', 'locked', 'completed', 'abandoned']),
         supabase.from('user_settings').select('*').eq('user_id', session.user.id).maybeSingle(),
+        supabase.from('raven_weekly_snapshots').select('snapshot').eq('user_id', session.user.id).lt('week_start', weekStart).order('week_start', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('raven_awards').select('*').eq('user_id', session.user.id),
       ]);
       const moveHistoryRes = await supabase
         .from('vow_session_moves')
@@ -109,7 +112,7 @@ export function ReviewPage() {
         .gte('moved_at', start.toISOString())
         .lte('moved_at', end.toISOString());
 
-      const queryError = sessionsRes.error || goalsRes.error || settingsRes.error;
+      const queryError = sessionsRes.error || goalsRes.error || settingsRes.error || previousRavenRes.error || ravenAwardsRes.error;
       if (queryError) throw queryError;
       if (moveHistoryRes.error) throw moveHistoryRes.error;
 
@@ -135,7 +138,19 @@ export function ReviewPage() {
 
       const primaryGoal = goals.find((g) => g.status === 'active') || goals[0];
       const whyItMatters = primaryGoal?.why_it_matters || null;
-      const coachingText = allSessions.length === 0 ? "" : buildCoachingText(weekSessions, patterns, settings, whyItMatters);
+      const previousRavenSnapshot = previousRavenRes.data?.snapshot as RavenSnapshot | null;
+      const ravenSnapshot = calculateRavenSnapshot(allSessions, previousRavenSnapshot);
+      const storedRavenAwards = ((ravenAwardsRes.data || []) as Array<RavenAward & { award_key?: string }>)
+        .map((award) => ({ ...award, key: award.award_key || award.key }));
+      const earnedRavenAwards = getRavenAwards(ravenSnapshot, storedRavenAwards);
+      const ravenWeek = ravenSnapshot.recent_weeks.find((week) => week.week_start === weekStart);
+      const ravenSummary = ravenWeek ? [
+        `Raven progress signal: ${ravenSnapshot.score}/100 (${ravenSnapshot.trend === 'new' ? 'new baseline' : ravenSnapshot.trend === 'up' ? 'improving' : ravenSnapshot.trend === 'down' ? 'needs attention' : 'holding steady'}).`,
+        `Consistency: ${ravenWeek.completed} of ${ravenWeek.committed} observed sessions completed; current streak ${ravenSnapshot.current_streak} days.`,
+        ...ravenSnapshot.signals.slice(0, 3),
+      ].join('\\n') : 'Raven progress signal: no completed or due sessions have been recorded for this week yet.';
+      const baseCoachingText = allSessions.length === 0 ? "" : buildCoachingText(weekSessions, patterns, settings, whyItMatters);
+      const coachingText = [baseCoachingText, ravenSummary].filter(Boolean).join('\\n\\n');
 
       const recommendations = patterns.map((p) => ({
         title: p.description,
@@ -194,6 +209,36 @@ export function ReviewPage() {
         savedReview = data;
       }
       if (!savedReview) throw new Error('Review save returned no row.');
+      if (ravenWeek && ravenWeek.committed > 0) {
+        const { error: ravenSnapshotError } = await supabase.from('raven_weekly_snapshots').upsert({
+          user_id: session.user.id,
+          week_start: ravenWeek.week_start,
+          week_end: ravenWeek.week_end,
+          score: ravenSnapshot.score,
+          completion_pct: ravenWeek.completion_pct,
+          snapshot: ravenSnapshot,
+        }, { onConflict: 'user_id,week_start' });
+        if (ravenSnapshotError) {
+          console.warn('[VOW] Raven weekly snapshot could not be saved from Weekly Review:', ravenSnapshotError.message);
+          setActionError('Your weekly review was saved, but VOW could not update the progress snapshot. Open Progress and refresh to retry.');
+        }
+      }
+      if (earnedRavenAwards.length > 0) {
+        const { error: ravenAwardError } = await supabase.from('raven_awards').upsert(
+          earnedRavenAwards.map((award) => ({
+            user_id: session.user.id,
+            award_key: award.key,
+            title: award.title,
+            description: award.description,
+            earned_at: award.earned_at,
+          })),
+          { onConflict: 'user_id,award_key', ignoreDuplicates: true },
+        );
+        if (ravenAwardError) {
+          console.warn('[VOW] Raven awards could not be saved from Weekly Review:', ravenAwardError.message);
+          setActionError('Your weekly review was saved, but VOW could not update progress awards. Open Progress and refresh to retry.');
+        }
+      }
       if (planningReservationId) {
         const { error: finalizeError } = await supabase.rpc('vow_finalize_entitlement_reservation', {
           p_reservation_id: planningReservationId,
