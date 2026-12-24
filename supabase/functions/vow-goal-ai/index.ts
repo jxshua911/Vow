@@ -1796,7 +1796,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       // invented URLs as if they were verified recommendations.
       const researchRows = Array.isArray(research) ? research as Array<{ source?: string; title?: string; summary?: string; url?: string }> : [];
       const researchReferences: Array<{ url: string; title: string; resource_type: string }> = [];
-      const addResearchReference = (row: { title?: string; url?: string } | undefined, resourceType: "youtube" | "link", titlePrefix = "") => {
+      const addResearchReference = (row: { title?: string; url?: string } | undefined, resourceType: "youtube" | "podcast" | "link", titlePrefix = "") => {
         if (!row?.url || !row?.title) return;
         try {
           const parsed = new URL(row.url);
