@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
 import { plannerCategory, plannerSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
 import { parseDiscoveredGoalTool } from '../src/lib/integrations/catalog.ts';
+import { validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
 
 test('goal sectors remain open vocabulary instead of being forced into a fixed list', () => {
   const sectors = [
@@ -85,4 +86,24 @@ test('the integrations catalogue parses sector-tagged external tools without tre
     title: 'Suggested app: not a discovered tool',
     url: 'https://example.com/resource',
   }), null);
+});
+
+test('plan validation does not force unfamiliar sectors through unrelated category rules', () => {
+  assert.equal(
+    validateCategorySpecificDetail('Marine conservation', 'Survey two coastal sites and record water-quality observations.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Aerospace systems engineering', 'Prepare a wind-tunnel test protocol and analyse the results.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Law', 'Review the relevant statute and draft a case brief.', 4),
+    null,
+  );
+});
+
+test('known goal sectors retain their relevant detail checks', () => {
+  assert.equal(validateCategorySpecificDetail('Sports', 'Complete a 5 km running session and log the result.', 4), null);
+  assert.equal(validateCategorySpecificDetail('business', 'Run 5 km and record the result.', 4), 'CATEGORY_DETAIL_BUSINESS');
 });
