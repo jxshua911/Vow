@@ -8,6 +8,7 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { NATIVE_CALENDAR_REDIRECT, getWebCalendarRedirectUri } from '@/lib/nativeAuth';
 import { ArrowLeft } from '@/lib/ui-icons';
+import { openExternalLink } from '@/lib/externalLinks';
 
 type ConnectState = Record<string, 'connected' | 'setup'>;
 type GoalToolRecommendation = {
@@ -285,7 +286,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
       {goalToolLoadError && <p role="alert" className="mb-3 text-xs text-vow-muted">{goalToolLoadError}</p>}
       {goalTools.length ? <div className="space-y-2">{goalTools.map((item) => <div key={item.id} className="flex items-center gap-3 border border-vow-border p-4">
         <div className="min-w-0 flex-1"><p className="text-sm font-medium text-vow-ink">{item.title}</p><p className="mt-1 text-xs text-vow-muted">{item.sector}</p><p className="mt-1 break-all text-[11px] text-vow-muted">{item.url}</p></div>
-        <a href={item.url} target="_blank" rel="noopener noreferrer" className="shrink-0 border border-vow-ink px-3 py-2 text-xs text-vow-ink">Open tool</a>
+        <button type="button" onClick={() => void openExternalLink(item.url).catch(() => setGoalToolLoadError('This recommendation could not be opened.'))} className="shrink-0 border border-vow-ink px-3 py-2 text-xs text-vow-ink">Open tool</button>
       </div>)}</div> : <p className="border border-dashed border-vow-border p-4 text-xs leading-5 text-vow-muted">No saved tool recommendations yet. When VOW builds a goal plan in any sector, suitable tools discovered for that goal will appear here. Recommendations are not presented as connected services.</p>}
     </section>}
     {category !== 'goal-tools' && <div className="space-y-2">{integrations.map((integration) => {
