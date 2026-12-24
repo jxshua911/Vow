@@ -1819,7 +1819,15 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       sanitizeVideoUrls(b);
       const directVideo = researchRows.find((row) => row.source === "Goal-specific video");
       const directWebsite = researchRows.find((row) => row.source === "Goal-specific website") ||
-        researchRows.find((row) => ["Open Library", "Wikipedia"].includes(String(row.source)));
+        researchRows.find((row) => {
+          if (!["Open Library", "Wikipedia"].includes(String(row.source))) return false;
+          try {
+            const url = new URL(String(row.url || ""));
+            return url.protocol === "https:" && url.pathname !== "/";
+          } catch {
+            return false;
+          }
+        });
       addResearchReference(directVideo, "youtube");
       addResearchReference(directWebsite, "link");
       const toolRows = researchRows.filter((item) => item.source === "Goal-specific tool");
