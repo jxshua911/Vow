@@ -869,7 +869,8 @@ async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
         } else {
           if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtu.be") continue;
           if ((kind === "website" || kind === "podcast") && parsed.pathname === "/" && !parsed.search) continue;
-          if (kind === "podcast" && !/\\b(podcast|episode|listen|audio|show|interview)\\b/i.test(titleText + " " + summary)) continue;
+          const podcastText = (titleText + " " + summary).toLowerCase();
+          if (kind === "podcast" && !["podcast", "episode", "listen", "audio", "show", "interview"].some((term) => podcastText.includes(term))) continue;
         }
         found.push({ source, title: titleText, summary, url: parsed.toString() });
       } catch {
@@ -1837,6 +1838,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       };
       sanitizeVideoUrls(b);
       const directVideo = researchRows.find((row) => row.source === "Goal-specific video");
+      const directPodcast = researchRows.find((row) => row.source === "Goal-specific podcast");
       const directWebsite = researchRows.find((row) => row.source === "Goal-specific website") ||
         researchRows.find((row) => {
           if (!["Open Library", "Wikipedia"].includes(String(row.source))) return false;
@@ -1849,6 +1851,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
         });
       addResearchReference(directVideo, "youtube");
       addResearchReference(directWebsite, "link");
+      addResearchReference(directPodcast, "podcast");
       const toolRows = researchRows.filter((item) => item.source === "Goal-specific tool");
       const selectedToolUrls = new Set(
         (Array.isArray(b?.recommended_tools) ? b.recommended_tools : [])
