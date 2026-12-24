@@ -9,7 +9,7 @@ import { UpgradePrompt } from './UpgradePrompt';
 import { checkContentSafety } from '@/lib/contentSafety';
 import type { Session } from '@/types/database';
 import { PageHeader } from './AppShell';
-import { normalizeGoalCategory, normalizeGoalSector, type GoalCategory } from '@/lib/goalCategories';
+import { normalizeGoalCategory, normalizeGoalSector, normalizeSpecialistGoalSector, type GoalCategory } from '@/lib/goalCategories';
 import { userFacingError } from '@/lib/userFacingError';
 import { analyseGoalForEvidence } from '@/lib/armadillo';
 import { openExternalLink } from '@/lib/externalLinks';
@@ -332,7 +332,7 @@ function normalizePlan(
   return {
     ...raw,
     category: domain.category,
-    sector: normalizeGoalSector(raw.sector || domain.sector, domain.goal_type),
+    sector: normalizeSpecialistGoalSector(raw.sector, domain.sector, domain.goal_type, goalText),
     goal_type: domain.goal_type,
     milestones,
     schedule,
@@ -548,7 +548,7 @@ export function GoalPlanner({
             const savedGoalType = normalizeGoalSector(savedDomain.goal_type, 'Personal goal');
             setDomain({
               category: savedCategory,
-              sector: normalizeGoalSector(savedDomain.sector, savedGoalType),
+              sector: normalizeSpecialistGoalSector(savedDomain.sector, savedGoalType, savedDraft.rawInput),
               goal_type: savedGoalType,
             });
           }
@@ -556,7 +556,7 @@ export function GoalPlanner({
             const savedPlan = savedDraft.plan as Plan & { sector?: unknown };
             setPlan({
               ...savedPlan,
-              sector: normalizeGoalSector(savedPlan.sector, savedPlan.goal_type || 'General'),
+              sector: normalizeSpecialistGoalSector(savedPlan.sector, savedDomain?.sector, savedDomain?.goal_type, savedPlan.goal_type, savedDraft.rawInput),
             });
           }
           if (savedDraft.draftGoalId) setDraftGoalId(savedDraft.draftGoalId);
@@ -585,7 +585,7 @@ export function GoalPlanner({
             const storedDomain = goal.plan_json as { category?: unknown; sector?: unknown; goal_type?: unknown } | null;
             const category = normalizeGoalCategory(storedDomain?.category);
             const goalType = typeof storedDomain?.goal_type === 'string' ? storedDomain.goal_type.trim() : '';
-            const sector = normalizeGoalSector(storedDomain?.sector, goalType || 'General');
+            const sector = normalizeSpecialistGoalSector(storedDomain?.sector, goalType, goal.title);
             setDomain(category && goalType ? { category, sector, goal_type: goalType } : null);
           }
           setDraftGoalId(goal.id);
@@ -596,7 +596,7 @@ export function GoalPlanner({
           if (storedPlan && Array.isArray(storedPlan.schedule) && Array.isArray(storedPlan.milestones)) {
             const restoredPlan = {
               ...storedPlan,
-              sector: normalizeGoalSector(storedPlan.sector, storedPlan.goal_type || 'General'),
+              sector: normalizeSpecialistGoalSector(storedPlan.sector, storedDomain?.sector, storedDomain?.goal_type, storedPlan.goal_type, goal.title),
             } as Plan;
             setPlan(restoredPlan);
             if (Number.isFinite(Number(restoredPlan.duration_weeks)) && Number(restoredPlan.duration_weeks) > 0) {
@@ -858,7 +858,7 @@ export function GoalPlanner({
       const next = data.structured as Clarification;
       const category = normalizeGoalCategory(next.category);
       const goalType = typeof next.goal_type === 'string' ? next.goal_type.trim().slice(0, 80) : '';
-      const sector = normalizeGoalSector(next.sector, goalType || 'General');
+      const sector = normalizeSpecialistGoalSector(next.sector, goalType, rawInput);
       if (!category || !goalType) {
         throw new Error('GOAL_CATEGORY_UNCLEAR');
       }
