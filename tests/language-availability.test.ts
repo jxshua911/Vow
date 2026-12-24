@@ -58,7 +58,7 @@ test('the goal AI uses the saved supported locale and retains structural plan va
   const edge = await read('../supabase/functions/vow-goal-ai/index.ts');
   assert.match(edge, /select\("preferred_language"\)/);
   assert.match(edge, /const supportedLanguages = new Set\(\["en", "sw", "fr", "ar", "es"\]\)/);
-  assert.match(edge, /preferredLanguage\);/);
+  assert.match(edge, /preferredLanguage,\s*plannerCategory\(/);
   assert.match(edge, /language === "en"/);
   assert.match(edge, /INCOMPLETE_SESSION_TEMPLATES/);
   assert.match(edge, /INSUFFICIENT_ACTION_TREE/);
