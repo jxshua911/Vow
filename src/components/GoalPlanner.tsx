@@ -9,9 +9,9 @@ import { UpgradePrompt } from './UpgradePrompt';
 import { checkContentSafety } from '@/lib/contentSafety';
 import type { Session } from '@/types/database';
 import { PageHeader } from './AppShell';
-import { normalizeGoalCategory, type GoalCategory } from '@/lib/goalCategories';
+import { normalizeGoalCategory, normalizeGoalSector, type GoalCategory } from '@/lib/goalCategories';
 import { userFacingError } from '@/lib/userFacingError';
-import { analyseGoalForEvidence, recommendGoalIntegrations } from '@/lib/armadillo';
+import { analyseGoalForEvidence } from '@/lib/armadillo';
 import { openExternalLink } from '@/lib/externalLinks';
 import { TimeWheelPicker } from './TimeWheelPicker';
 import { listNativeCalendarEvents, type NativeCalendarEvent } from '@/lib/nativeCalendar';
@@ -24,8 +24,9 @@ type Clarification = {
   category?: unknown;
   goal_type?: unknown;
   classification_confidence?: unknown;
+  sector?: unknown;
 };
-type GoalDomain = { category: GoalCategory; goal_type: string };
+type GoalDomain = { category: GoalCategory; sector: string; goal_type: string };
 type SavedPlannerDraft = {
   rawInput?: string;
   why?: string;
@@ -80,6 +81,7 @@ type PlanReference = {
 };
 type Plan = {
   category: GoalCategory;
+  sector: string;
   goal_type: string;
   outcome: string;
   success_metric: string;
@@ -173,18 +175,24 @@ function isYoutubeUrl(value: string): boolean {
     return false;
   }
 }
+
+function isDirectYoutubeVideoUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'youtu.be') return parsed.pathname.split('/').filter(Boolean).length === 1;
+    if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      return parsed.pathname === '/watch' && Boolean(parsed.searchParams.get('v'));
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 function conciseSessionTitle(task: string, week: number): string {
   const compact = task.trim().replace(/^(practice|practise|work on|complete|perform|train|study|review)\s+/i, '').split(/\s+/).slice(0, 5).join(' ').replace(/[.,:;]+$/, '');
   const readable = compact ? compact.charAt(0).toUpperCase() + compact.slice(1) : 'Practice';
   return `${readable.slice(0, 36)} · W${week}`;
-}
-function youtubeSearchReference(goalText: string, goalType: string): PlanReference {
-  const query = [goalType, goalText, 'guide'].filter(Boolean).join(' ');
-  return {
-    url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
-    title: `YouTube videos for ${goalText}`,
-    resource_type: 'youtube',
-  };
 }
 function readablePlanValue(value: unknown, fallback: string): string {
   if (typeof value === 'string') return value.trim().slice(0, 600) || fallback;
@@ -268,7 +276,7 @@ function normalizePlan(
       duration_minutes: Math.max(5, Math.min(240, Math.round(Number(item?.duration_minutes) || 30))),
       preferred_time: /^\d{1,2}:\d{2}$/.test(String(item?.preferred_time ?? '')) ? String(item.preferred_time).trim().slice(0, 8) : null,
       schedule_mode: ['timed', 'flexible-day', 'unscheduled'].includes(String(item?.schedule_mode)) ? item.schedule_mode as PlanItem['schedule_mode'] : undefined,
-      video_url: (() => { const url = String(item?.video_url ?? '').trim().slice(0, 1000); return isYoutubeUrl(url) ? url : ''; })(),
+      video_url: (() => { const url = String(item?.video_url ?? '').trim().slice(0, 1000); return isDirectYoutubeVideoUrl(url) ? url : ''; })(),
       substeps: Array.isArray(item?.substeps) ? item.substeps.map((step: unknown) => String(step ?? '').trim().slice(0, 300)).filter(Boolean).slice(0, 12) : [],
       actions: Array.isArray(item?.actions) ? item.actions.slice(0, 12).map(action => normalizePlanAction(action)).filter((action): action is PlanAction => Boolean(action)) : [],
     }))
@@ -316,33 +324,16 @@ function normalizePlan(
       }
     })
     .filter((reference, index, references) => references.findIndex((candidate) => candidate.url === reference.url) === index);
-  const youtubeReference = candidateReferences.find((reference) => isYoutubeUrl(reference.url));
-  const fallbackYoutube = youtubeReference?.url || youtubeSearchReference(goalText, domain.goal_type).url;
-  for (const item of schedule) if (!item.video_url) item.video_url = fallbackYoutube;
-  const websiteReference = candidateReferences.find((reference) => reference !== youtubeReference);
-  const references: PlanReference[] = [
-    youtubeReference || youtubeSearchReference(goalText, domain.goal_type),
-  ];
-  if (websiteReference) references.push(websiteReference);
-  const suggestedApps = recommendGoalIntegrations({
-    title: goalText,
-    outcome: raw.outcome,
-    why_it_matters: whyItMatters,
-  })
-    .filter((integration) => integration.websiteUrl)
-    .slice(0, 2);
-  for (const integration of suggestedApps) {
-    const url = integration.websiteUrl;
-    if (!url || references.some((reference) => reference.url === url)) continue;
-    references.push({
-      url,
-      title: `Suggested app: ${integration.name}`,
-      resource_type: 'link',
-    });
-  }
+  const directReferences = candidateReferences.filter((reference) =>
+    !isYoutubeUrl(reference.url) || isDirectYoutubeVideoUrl(reference.url)
+  );
+  // Never fabricate a fallback YouTube search or promote an app homepage as if
+  // it were a goal-specific resource. Keep only direct, researched references.
+  const references: PlanReference[] = directReferences.slice(0, 4);
   return {
     ...raw,
     category: domain.category,
+    sector: normalizeGoalSector(raw.sector || domain.sector, domain.goal_type),
     goal_type: domain.goal_type,
     milestones,
     schedule,
@@ -552,9 +543,22 @@ export function GoalPlanner({
           if (savedDraft.answerHistory) setAnswerHistory(savedDraft.answerHistory);
           if (typeof savedDraft.isPlanFollowup === 'boolean') setIsPlanFollowup(savedDraft.isPlanFollowup);
           if (Array.isArray(savedDraft.answers)) setAnswers(savedDraft.answers);
-          if (savedDraft.domain) setDomain(savedDraft.domain);
+          if (savedDraft.domain) {
+            const savedDomain = savedDraft.domain as Partial<GoalDomain>;
+            const savedCategory = normalizeGoalCategory(savedDomain.category) || 'general';
+            const savedGoalType = normalizeGoalSector(savedDomain.goal_type, 'Personal goal');
+            setDomain({
+              category: savedCategory,
+              sector: normalizeGoalSector(savedDomain.sector, savedGoalType),
+              goal_type: savedGoalType,
+            });
+          }
           if (savedDraft.plan && Array.isArray(savedDraft.plan.schedule) && Array.isArray(savedDraft.plan.milestones)) {
-            setPlan(savedDraft.plan);
+            const savedPlan = savedDraft.plan as Plan & { sector?: unknown };
+            setPlan({
+              ...savedPlan,
+              sector: normalizeGoalSector(savedPlan.sector, savedPlan.goal_type || 'General'),
+            });
           }
           if (savedDraft.draftGoalId) setDraftGoalId(savedDraft.draftGoalId);
         }
@@ -579,10 +583,11 @@ export function GoalPlanner({
             setSessionTimes({});
             setClarification(null);
             setAnswers([]);
-            const storedDomain = goal.plan_json as { category?: unknown; goal_type?: unknown } | null;
+            const storedDomain = goal.plan_json as { category?: unknown; sector?: unknown; goal_type?: unknown } | null;
             const category = normalizeGoalCategory(storedDomain?.category);
             const goalType = typeof storedDomain?.goal_type === 'string' ? storedDomain.goal_type.trim() : '';
-            setDomain(category && goalType ? { category, goal_type: goalType } : null);
+            const sector = normalizeGoalSector(storedDomain?.sector, goalType || 'General');
+            setDomain(category && goalType ? { category, sector, goal_type: goalType } : null);
           }
           setDraftGoalId(goal.id);
 
@@ -590,7 +595,10 @@ export function GoalPlanner({
           // or reopening the app does not force the user to regenerate it.
           const storedPlan = goal.plan_json as Partial<Plan> | null;
           if (storedPlan && Array.isArray(storedPlan.schedule) && Array.isArray(storedPlan.milestones)) {
-            const restoredPlan = storedPlan as Plan;
+            const restoredPlan = {
+              ...storedPlan,
+              sector: normalizeGoalSector(storedPlan.sector, storedPlan.goal_type || 'General'),
+            } as Plan;
             setPlan(restoredPlan);
             if (Number.isFinite(Number(restoredPlan.duration_weeks)) && Number(restoredPlan.duration_weeks) > 0) {
               setDurationWeeks(Math.max(1, Math.min(52, Number(restoredPlan.duration_weeks))));
@@ -731,7 +739,7 @@ export function GoalPlanner({
         duration: `${selectedDurationWeeks || 1}w`,
         status: 'draft',
         weekly_commitment_target: availableDays.length,
-        plan_json: { category: goalDomain.category, goal_type: goalDomain.goal_type },
+        plan_json: { category: goalDomain.category, sector: goalDomain.sector, goal_type: goalDomain.goal_type },
       })
       .select('id')
       .single();
@@ -841,7 +849,7 @@ export function GoalPlanner({
             schedule_mode: scheduleMode,
             available_days: availableDays,
           },
-          message: `Goal: ${rawInput.trim()}\nWhy it matters: ${why.trim() || 'Not supplied.'}\nDuration: ${selectedDurationLabel}.\nAvailable days and independent scheduling: ${availableDays.map((day) => `${day}: ${modeForDay(day)}${modeForDay(day) === 'timed' ? ` on ${sessionDates[day] || defaultDateForDay(day)} at ${sessionTimes[day] || 'a time the user must choose'}` : ''}`).join('; ')}. Apply each setting only to that weekday. Timed days use their own selected time; flexible days retain the weekday without a clock time; unscheduled days have no weekday or timestamp in persisted sessions. Do not copy one day’s mode or time to another day.\nThe deterministic domain analysis is ${goalAnalysis.category} / ${goalAnalysis.goal_type}; preserve this specialist classification unless the goal text clearly contradicts it. Identify the right kind of activity or outcome, then ask at most 2-3 genuinely useful personal-context questions. Never ask users to supply facts VOW can look up (for example a known book's page count, a food's published nutrition facts, or public information about a named person, place, product, event, or topic). Do not ask users to predict unknowable future measurements such as exact running distance, calorie burn, pace, or future performance; establish a baseline with a simple optional test or use a clearly labelled adjustable estimate. Do not require the user to own a book or product just because they want to plan around it. Accept 'I don't know' and blank answers; treat them as uncertainty to plan around, not as a reason to block generation. Ask only about meaningful personal preferences, current experience, constraints, or desired outcome. Use plain, direct language and briefly explain specialist terms.`.slice(0, 2900),
+          message: `Goal: ${rawInput.trim()}\nWhy it matters: ${why.trim() || 'Not supplied.'}\nDuration: ${selectedDurationLabel}.\nAvailable days and independent scheduling: ${availableDays.map((day) => `${day}: ${modeForDay(day)}${modeForDay(day) === 'timed' ? ` on ${sessionDates[day] || defaultDateForDay(day)} at ${sessionTimes[day] || 'a time the user must choose'}` : ''}`).join('; ')}. Apply each setting only to that weekday. Timed days use their own selected time; flexible days retain the weekday without a clock time; unscheduled days have no weekday or timestamp in persisted sessions. Do not copy one day’s mode or time to another day.\nThe deterministic domain analysis is ${goalAnalysis.category} / ${goalAnalysis.sector} / ${goalAnalysis.goal_type}; preserve its specialist sector and goal type unless the goal text clearly contradicts them. If the goal is outside a known example, classify its exact sector dynamically instead of forcing it into a nearby category. Identify the right kind of activity or outcome, then ask at most 2-3 genuinely useful personal-context questions. Never ask users to supply facts VOW can look up (for example a known book's page count, a food's published nutrition facts, or public information about a named person, place, product, event, or topic). Do not ask users to predict unknowable future measurements such as exact running distance, calorie burn, pace, or future performance; establish a baseline with a simple optional test or use a clearly labelled adjustable estimate. Do not require the user to own a book or product just because they want to plan around it. Accept 'I don't know' and blank answers; treat them as uncertainty to plan around, not as a reason to block generation. Ask only about meaningful personal preferences, current experience, constraints, or desired outcome. Use plain, direct language and briefly explain specialist terms.`.slice(0, 2900),
           available_days: availableDays,
           schedule_times_enabled: scheduleTimesEnabled,
           schedule_mode: scheduleMode,
@@ -851,13 +859,14 @@ export function GoalPlanner({
       const next = data.structured as Clarification;
       const category = normalizeGoalCategory(next.category);
       const goalType = typeof next.goal_type === 'string' ? next.goal_type.trim().slice(0, 80) : '';
+      const sector = normalizeGoalSector(next.sector, goalType || 'General');
       if (!category || !goalType) {
         throw new Error('GOAL_CATEGORY_UNCLEAR');
       }
       if (!Array.isArray(next.questions) || next.questions.length === 0)
         throw new Error('VOW AI returned no follow-up questions.');
       const filteredQuestions = removeQuestionsAnsweredByPlanner(next.questions);
-      const goalDomain = { category, goal_type: goalType };
+      const goalDomain = { category, sector, goal_type: goalType };
       const questions = filteredQuestions.length ? filteredQuestions : [
         'What is your current starting point for this goal?',
         'What measurable result would show meaningful progress toward this goal?',
@@ -972,7 +981,7 @@ export function GoalPlanner({
             schedule_mode: scheduleMode,
             available_days: availableDays,
           },
-          message: `Create a personalised ${domain.goal_type} plan for ${rawInput.trim()}. Goal duration: ${selectedDurationWeeks} weeks. Available days and scheduling modes: ${availableDays.map((day) => `${day}: ${modeForDay(day)}${modeForDay(day) === 'timed' ? ` on ${sessionDates[day] || defaultDateForDay(day)} at ${sessionTimes[day] || 'a time the user must choose'}` : ''}`).join('; ')}. Use the supplied answers and references. For timed days, use the specified date and time; flexible days keep the weekday but no time; unscheduled days have no weekday or timestamp. Return complete JSON matching the required schema, with concrete, distinct, domain-specific sessions, actionable steps, measurable finish criteria, safe progression, and no invented research or URLs.`.slice(0, 2900),
+          message: `Create a personalised plan for the exact sector ${domain.sector} and specialist goal type ${domain.goal_type}: ${rawInput.trim()}. Do not force this goal into a preset domain. Goal duration: ${selectedDurationWeeks} weeks. Available days and scheduling modes: ${availableDays.map((day) => `${day}: ${modeForDay(day)}${modeForDay(day) === 'timed' ? ` on ${sessionDates[day] || defaultDateForDay(day)} at ${sessionTimes[day] || 'a time the user must choose'}` : ''}`).join('; ')}. Use the supplied answers and references. For timed days, use the specified date and time; flexible days keep the weekday but no time; unscheduled days have no weekday or timestamp. Return complete JSON matching the required schema, with concrete, distinct, domain-specific sessions, actionable steps, measurable finish criteria, safe progression, and no invented research or URLs.`.slice(0, 2900),
           answers: clarification.questions.map((question, index) => ({ question, answer: clean[index] || '' })),
           available_days: availableDays,
           schedule_times_enabled: scheduleTimesEnabled,
@@ -1346,6 +1355,7 @@ export function GoalPlanner({
           </section>}
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-2">Outcome for this timeframe</p>
+            <p className="mb-3 text-xs text-vow-muted" data-i18n-ignore>Sector: {plan.sector || domain?.sector || 'General'} · Specialist focus: {plan.goal_type || domain?.goal_type || 'Goal-specific'}</p>
             <p className="text-lg font-medium text-vow-ink" data-i18n-ignore>{plan.outcome}</p>
             <p className="text-sm text-vow-muted mt-3" data-i18n-ignore>{plan.summary}</p>
           </section>
@@ -1357,12 +1367,11 @@ export function GoalPlanner({
           </section>
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-4">Schedule · {selectedDurationLabel}</p>
-            <p className="text-xs text-vow-muted -mt-2 mb-3">Select any session to open its step-by-step details and a matching video search.</p>
+            <p className="text-xs text-vow-muted -mt-2 mb-3">Select any session to open its step-by-step details and a verified, session-specific video when one is available.</p>
             <div className="divide-y divide-vow-border">
               {plan.schedule.map((item, i) => {
                 const scheduleKey = `${item.week}-${item.day}-${i}`;
                 const expanded = expandedScheduleKey === scheduleKey;
-                const videoSearch = youtubeSearchReference(item.task, domain?.goal_type || 'goal-specific practice');
                 return (
                   <div key={scheduleKey} className="py-3">
                     <button
@@ -1394,13 +1403,17 @@ export function GoalPlanner({
                           <p className="text-sm leading-6 text-vow-muted" data-i18n-ignore>{item.target_metric || 'Complete the session and record what you practised.'}</p>
                         </div>
                         <p className="text-xs text-vow-muted">{item.preferred_time ? `Planned time: ${item.preferred_time} · ` : 'Day-based session · '}{item.duration_minutes} minutes</p>
-                        <button
-                          type="button"
-                          onClick={() => void openPlanReference(item.video_url || videoSearch.url)}
-                          className="text-sm text-vow-ink underline underline-offset-4"
-                        >
-                          {item.video_url && !item.video_url.includes('/results?') ? 'Watch the recommended session video' : 'Find videos for this session'}
-                        </button>
+                        {item.video_url && isDirectYoutubeVideoUrl(item.video_url) ? (
+                          <button
+                            type="button"
+                            onClick={() => void openPlanReference(item.video_url!)}
+                            className="text-sm text-vow-ink underline underline-offset-4"
+                          >
+                            Watch the recommended session video
+                          </button>
+                        ) : (
+                          <p className="text-xs text-vow-muted">No verified direct video was found for this session.</p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1422,8 +1435,8 @@ export function GoalPlanner({
           </section>
           {(plan.references?.length || 0) > 0 && (
             <section className="border border-vow-border p-5">
-              <p className="vow-label mb-1">Helpful links</p>
-              <p className="mb-4 text-xs leading-5 text-vow-muted">A short list of useful resources for the overall goal. Session-specific videos stay inside each session.</p>
+              <p className="vow-label mb-1">Resources and suggested tools</p>
+              <p className="mb-4 text-xs leading-5 text-vow-muted">Direct resources and sector-specific tools researched for this goal. Suggested tools are external recommendations, not connected VOW accounts.</p>
               {(showAllPlanReferences ? (plan.references || []) : (plan.references || []).slice(0, 2)).map(reference => (
                 <button
                   type="button"
@@ -1496,15 +1509,8 @@ export function GoalPlanner({
         />
         <div className="max-w-xl space-y-6">
           <section className="border border-vow-border p-4" aria-live="polite">
-            <p className="vow-label mb-1">Recommended YouTube videos</p>
-            <p className="text-xs leading-5 text-vow-muted mb-3">A goal-specific video search is available now while VOW prepares your plan.</p>
-            <button
-              type="button"
-              onClick={() => void openPlanReference(youtubeSearchReference(rawInput.trim(), domain?.goal_type || '').url)}
-              className="text-sm text-vow-ink underline underline-offset-4"
-            >
-              Browse YouTube videos for this goal
-            </button>
+            <p className="vow-label mb-1">Goal-specific resources</p>
+            <p className="text-xs leading-5 text-vow-muted">As VOW builds your plan, it researches direct video links, relevant website resources and sector-specific tools. Search-result pages are not saved as recommendations.</p>
           </section>
           {clarification.questions.map((question, index) => (
             <div key={`${index}-${question}`}>
