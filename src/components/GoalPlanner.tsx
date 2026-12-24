@@ -327,10 +327,6 @@ function normalizePlan(
   const directReferences = candidateReferences.filter((reference) =>
     !isYoutubeUrl(reference.url) || isDirectYoutubeVideoUrl(reference.url)
   );
-  const youtubeReference = directReferences.find((reference) => isDirectYoutubeVideoUrl(reference.url));
-  if (youtubeReference) {
-    for (const item of schedule) if (!item.video_url) item.video_url = youtubeReference.url;
-  }
   // Never fabricate a fallback YouTube search or promote an app homepage as if
   // it were a goal-specific resource. Keep only direct, researched references.
   const references: PlanReference[] = directReferences.slice(0, 4);
