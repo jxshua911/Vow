@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
+import { normalizeGoalCategory, normalizeGoalSector, normalizeSpecialistGoalSector } from '../src/lib/goalCategories.ts';
 import { plannerCategory, plannerSector, plannerSpecialistSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
 import { selectCrossDomainKnowledgeFoundations } from '../supabase/functions/vow-goal-ai/knowledgeFallback.ts';
 import { inferGoalResourceType } from '../src/lib/goalResources.ts';
@@ -242,4 +242,13 @@ test('open-vocabulary sector names survive across unrelated specialist disciplin
     assert.equal(plannerSector(sector), sector);
     assert.equal(plannerSpecialistSector(sector, 'Unclassified', 'A goal in this field'), sector);
   }
+});
+
+
+test('client-side saved-plan normalisation cannot let a broad category erase a specialist sector', () => {
+  assert.equal(normalizeSpecialistGoalSector('Fitness', 'Running', 'Run a 10K'), 'Running');
+  assert.equal(normalizeSpecialistGoalSector('Career', 'Aerospace engineering', 'Build a flight simulator'), 'Aerospace engineering');
+  assert.equal(normalizeSpecialistGoalSector('Specialist goal', 'Unclassified', 'Restore a historic sailing vessel'), 'Restore a historic sailing vessel');
+  assert.equal(normalizeSpecialistGoalSector('Marine conservation', 'Environment', 'Survey a reef'), 'Marine conservation');
+  assert.equal(normalizeSpecialistGoalSector('', 'General', 'Build a low-cost water-quality sensor'), 'Build a low-cost water-quality sensor');
 });
