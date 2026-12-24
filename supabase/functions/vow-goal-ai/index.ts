@@ -1418,7 +1418,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
     const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
       searchKnowledge(knowledgeQuery),
-      mode === "goal-plan" || researchRequired
+      mode === "goal-plan" || mode === "goal-clarify" || researchRequired
         ? researchGoalFacts(
             str(g?.title || g?.outcome, 300),
             str(g?.why_it_matters, 500),
@@ -1461,14 +1461,16 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       sector: domain.sector,
       goal_type: domain.goal_type,
     });
-    if (!domain?.category || ["unknown", "general"].includes(String(domain.category).toLowerCase()) ||
-        domain.sector === "Unclassified" || !str(domain?.goal_type, 100)) {
+    // Every goal receives specialist-sector classification. The deterministic
+    // catalogue is a useful starting signal, never proof that the goal belongs
+    // to a complete list of known sectors.
+    if (mode === "goal-clarify" || !domain?.sector || domain.sector === "Unclassified" || !str(domain?.goal_type, 100)) {
       try {
         console.log("[VOW AI] Classifying an uncatalogued goal sector...");
         const classResult = await ai(req, uid, requestId, [
           {
             role: "system",
-            content: `You are VOW's open-world goal-domain classifier. There is no exhaustive sector list. Identify the exact real-world sector or field implied by the user's goal, including unfamiliar, niche, interdisciplinary, emerging or future-facing fields. Never force a goal into the nearest example or replace an unknown field with personal development. Return ONLY JSON with: category (one broad compatibility bucket from fitness, learning, career, creative, mindfulness, relationship, health, personal, money, home, general), sector (the specific field/industry/domain, up to 100 characters), goal_type (the exact specialist activity or outcome, up to 100 characters), confidence (0 to 1). The sector is open vocabulary; examples such as agriculture, engineering, law, science, maritime, public service, caregiving, manufacturing, hospitality, environment, arts, logistics, finance and education are examples only, not a closed list. Use the supplied goal, context and research to classify accurately. If the user's meaning is genuinely unclear, preserve the most likely sector and a low confidence rather than inventing a different one.`
+            content: `You are VOW's open-world goal-domain classifier. There is no exhaustive sector list. Identify the exact real-world sector or field implied by the user's goal, including unfamiliar, niche, interdisciplinary, emerging or future-facing fields. Never force a goal into the nearest example or replace an unknown field with personal development. Return ONLY JSON with: category (one broad compatibility bucket from fitness, learning, career, creative, mindfulness, relationship, health, personal, money, home, general), sector (the specific field/industry/domain, up to 100 characters), goal_type (the exact specialist activity or outcome, up to 100 characters), confidence (0 to 1). The sector is open vocabulary; examples such as agriculture, engineering, law, science, maritime, public service, caregiving, manufacturing, hospitality, environment, arts, logistics, finance and education are examples only, not a closed list. Do not return a broad compatibility category such as "fitness", "career", "learning" or "personal" as the sector. Identify the specific applied discipline, profession, practice, industry or field indicated by the actual goal. A specific activity label is acceptable when that is the most accurate level (for example, endurance running, conversational Spanish, marine conservation, contract law, or embedded systems engineering). Use the supplied goal, context and research to classify accurately. If the user's meaning is genuinely unclear, preserve the most likely sector and a low confidence rather than inventing a different one.`
           },
           { role: "user", content: JSON.stringify({
             goal: str(g?.title || g?.outcome, 300),
