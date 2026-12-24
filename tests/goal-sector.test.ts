@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
+import { plannerCategory, plannerSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
+import { parseDiscoveredGoalTool } from '../src/lib/integrations/catalog.ts';
+import { validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
+
+test('goal sectors remain open vocabulary instead of being forced into a fixed list', () => {
+  const sectors = [
+    'Agricultural engineering',
+    'Aerospace systems',
+    'Environmental conservation',
+    'Public policy',
+    'Maritime navigation',
+    'Museum conservation',
+    'Quantum computing',
+    'Community health outreach',
+  ];
+
+  for (const sector of sectors) {
+    assert.equal(normalizeGoalSector(sector), sector);
+  }
+});
+
+test('sector labels are normalized without losing meaningful wording', () => {
+  assert.equal(normalizeGoalSector('  Marine   Engineering  '), 'Marine Engineering');
+  assert.equal(normalizeGoalSector('  '), 'General');
+  assert.equal(normalizeGoalSector('A'.repeat(140)).length, 100);
+});
+
+test('broad compatibility categories still map legacy sector names', () => {
+  assert.equal(normalizeGoalCategory('Sports'), 'fitness');
+  assert.equal(normalizeGoalCategory('Education'), 'learning');
+  assert.equal(normalizeGoalCategory('Finance'), 'money');
+  assert.equal(normalizeGoalCategory('Engineering'), 'career');
+  assert.equal(normalizeGoalCategory('Uncatalogued Field'), 'general');
+});
+
+test('server goal-generation categories are broad compatibility buckets, not sector limits', () => {
+  assert.equal(plannerCategory('Engineering'), 'career');
+  assert.equal(plannerCategory('Public Service'), 'career');
+  assert.equal(plannerCategory('Agriculture'), 'personal');
+  assert.equal(plannerCategory('Health Sciences'), 'health');
+  assert.equal(plannerCategory('Unknown Interdisciplinary Field'), 'general');
+});
+
+test('server goal-generation preserves any specialist sector independently', () => {
+  const sectors = [
+    'Aerospace systems engineering',
+    'Indigenous language revitalisation',
+    'Marine conservation',
+    'Public-sector procurement',
+    'Quantum information science',
+    'Restoration ecology',
+    'Culinary entrepreneurship',
+    'Unfamiliar interdisciplinary field',
+  ];
+  for (const sector of sectors) {
+    assert.equal(plannerSector(sector), sector);
+  }
+  assert.equal(plannerSector('  Marine   Engineering  '), 'Marine Engineering');
+  assert.equal(plannerSector(''), 'Unclassified');
+});
+
+test('the integrations catalogue parses sector-tagged external tools without treating them as connected accounts', () => {
+  const tool = parseDiscoveredGoalTool({
+    id: 'resource-1',
+    title: 'Suggested tool [Marine conservation] — NOAA Ocean Service',
+    url: 'https://oceanservice.noaa.gov/',
+    created_at: '2026-12-24T00:00:00.000Z',
+  });
+  assert.deepEqual(tool, {
+    id: 'resource-1',
+    url: 'https://oceanservice.noaa.gov/',
+    title: 'NOAA Ocean Service',
+    sector: 'Marine conservation',
+    created_at: '2026-12-24T00:00:00.000Z',
+  });
+  assert.equal(parseDiscoveredGoalTool({
+    id: 'resource-2',
+    title: 'Suggested tool [Marine conservation] — Unsafe',
+    url: 'http://example.com',
+  }), null);
+  assert.equal(parseDiscoveredGoalTool({
+    id: 'resource-3',
+    title: 'Suggested app: not a discovered tool',
+    url: 'https://example.com/resource',
+  }), null);
+});
+
+test('plan validation does not force unfamiliar sectors through unrelated category rules', () => {
+  assert.equal(
+    validateCategorySpecificDetail('Career', 'Rewrite the CV and prepare for four role interviews.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Technology', 'Build a sensor prototype and test its readings.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Marine conservation', 'Survey two coastal sites and record water-quality observations.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Aerospace systems engineering', 'Prepare a wind-tunnel test protocol and analyse the results.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Law', 'Review the relevant statute and draft a case brief.', 4),
+    null,
+  );
+});
+
+test('known goal sectors retain their relevant detail checks', () => {
+  assert.equal(validateCategorySpecificDetail('Sports', 'Complete a 5 km running session and log the result.', 4), null);
+  assert.equal(validateCategorySpecificDetail('business', 'Run 5 km and record the result.', 4), 'CATEGORY_DETAIL_BUSINESS');
+});
