@@ -269,6 +269,12 @@ test('every initial goal clarification is classified and researched as an open-w
   assert.match(edge, /plannerSpecialistSector\(\s*r\.sector/);
   assert.match(edge, /plannerSpecialistSector\(\s*b\?\.sector/);
   assert.match(edge, /knowledge_usage_note: "Entries marked retrieval_scope=cross_domain_foundation/);
+  const sectorClassification = edge.indexOf('console.log("[VOW AI] Final open-world domain:"');
+  const sectorResearch = edge.indexOf('? researchGoalFacts(');
+  assert.ok(sectorClassification >= 0 && sectorResearch > sectorClassification,
+    'specialist classification must finish before sector-specific research starts');
+  assert.equal(edge.split('console.log("[VOW AI] Initial domain.category:"').length - 1, 1,
+    'each request must perform one classification pass, not duplicate model calls');
 });
 
 
