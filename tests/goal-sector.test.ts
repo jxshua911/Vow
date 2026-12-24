@@ -273,6 +273,11 @@ test('every initial goal clarification is classified and researched as an open-w
   const sectorResearch = edge.indexOf('? researchGoalFacts(');
   assert.ok(sectorClassification >= 0 && sectorResearch > sectorClassification,
     'specialist classification must finish before sector-specific research starts');
+  const knowledgeQueryStart = edge.indexOf('const knowledgeQuery = [');
+  const knowledgeQueryEnd = edge.indexOf('].filter(Boolean)', knowledgeQueryStart);
+  const knowledgeQuery = edge.slice(knowledgeQueryStart, knowledgeQueryEnd);
+  assert.match(knowledgeQuery, /str\(domain\?\.sector, 120\)/);
+  assert.match(knowledgeQuery, /str\(domain\?\.goal_type, 120\)/);
   assert.equal(edge.split('console.log("[VOW AI] Initial domain.category:"').length - 1, 1,
     'each request must perform one classification pass, not duplicate model calls');
 });
