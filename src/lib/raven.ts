@@ -60,14 +60,26 @@ function weekEnd(start: Date) {
   return d;
 }
 
+function observedSessionDate(session: Session, now: Date): Date | null {
+  // Completed flexible-day sessions have no scheduled_at. Their recorded
+  // completion timestamp is the authoritative date for progress and streaks.
+  const value = session.status === 'completed'
+    ? session.completed_at || session.scheduled_at
+    : session.scheduled_at;
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date <= now ? date : null;
+}
+
 export function buildRavenWeeks(sessions: Session[], now = new Date()): RavenWeek[] {
-  const relevant = sessions.filter((s) => Boolean(s.scheduled_at) && new Date(s.scheduled_at as string) <= now);
+  const relevant = sessions
+    .map((session) => ({ session, date: observedSessionDate(session, now) }))
+    .filter((item): item is { session: Session; date: Date } => item.date !== null);
   if (!relevant.length) return [];
 
   const buckets = new Map<string, RavenWeek>();
-  for (const session of relevant) {
-    if (!session.scheduled_at) continue;
-    const start = monday(new Date(session.scheduled_at));
+  for (const { session, date } of relevant) {
+    const start = monday(date);
     const key = isoDate(start);
     const current = buckets.get(key) || {
       week_start: key,
@@ -93,8 +105,10 @@ export function buildRavenWeeks(sessions: Session[], now = new Date()): RavenWee
 export function calculateStreaks(sessions: Session[], now = new Date()) {
   const completedDays = new Set(
     sessions
-      .filter((s) => s.status === 'completed' && Boolean(s.scheduled_at) && new Date(s.scheduled_at as string) <= now)
-      .map((s) => isoDate(new Date(s.scheduled_at as string))),
+      .filter((session) => session.status === 'completed')
+      .map((session) => observedSessionDate(session, now))
+      .filter((date): date is Date => date !== null)
+      .map((date) => isoDate(date)),
   );
   const days = [...completedDays].sort();
   if (!days.length) return { current: 0, best: 0 };
@@ -127,12 +141,14 @@ export function calculateStreaks(sessions: Session[], now = new Date()) {
 }
 
 export function calculateRavenSnapshot(sessions: Session[], previousSnapshot?: RavenSnapshot | null, now = new Date()): RavenSnapshot {
-  const completed = sessions.filter((s) => s.status === 'completed').length;
-  const observed = sessions.filter((s) => s.scheduled_at ? new Date(s.scheduled_at) <= now : s.status === 'completed' || s.status === 'skipped' || s.status === 'moved').length;
+  const observedSessions = sessions.filter((session) => observedSessionDate(session, now) !== null);
+  const completed = observedSessions.filter((session) => session.status === 'completed').length;
+  const observed = observedSessions.length;
   const weeks = buildRavenWeeks(sessions, now);
   const recent = weeks.slice(-8);
-  const currentWeek = weeks[weeks.length - 1] || null;
-  const previousWeek = weeks[weeks.length - 2] || null;
+  const currentWeekKey = isoDate(monday(now));
+  const currentWeek = weeks.find((week) => week.week_start === currentWeekKey) || null;
+  const previousWeek = [...weeks].reverse().find((week) => week.week_start < currentWeekKey) || null;
   const streaks = calculateStreaks(sessions, now);
 
   const recentAverage = recent.length ? recent.reduce((sum, w) => sum + w.completion_pct, 0) / recent.length : 0;
