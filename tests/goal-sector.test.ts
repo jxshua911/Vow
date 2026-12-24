@@ -117,6 +117,18 @@ test('plan validation does not force unfamiliar sectors through unrelated catego
 test('known goal sectors retain their relevant detail checks', () => {
   assert.equal(validateCategorySpecificDetail('Sports', 'Complete a 5 km running session and log the result.', 4), null);
   assert.equal(validateCategorySpecificDetail('business', 'Run 5 km and record the result.', 4), 'CATEGORY_DETAIL_BUSINESS');
+  assert.equal(
+    validateCategorySpecificDetail('Endurance running', 'Write a reflection about the goal and keep a journal.', 4, 'fitness'),
+    'CATEGORY_DETAIL_FITNESS',
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Unknown learning field', 'Complete vague activities without any learning evidence.', 4, 'learning'),
+    'CATEGORY_DETAIL_STUDY',
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Marine conservation', 'Prepare a wind-tunnel test protocol and analyse the results.', 4, 'career'),
+    null,
+  );
 });
 
 test('every clarification and plan output retains a specialist sector, not a broad category bucket', () => {
