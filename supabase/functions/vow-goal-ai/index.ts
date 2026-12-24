@@ -758,7 +758,7 @@ async function ai(req: Request, userId: string, parentRequestId: string, message
     await releaseGuardrail(userId, requestId);
   }
 }
-async function researchGoalFacts(goalTitle: string, why: string) {
+async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
   const title = str(goalTitle, 300);
   if (!title) return [];
   const sources: Array<{ source: string; title: string; summary: string; url: string }> = [];
@@ -817,14 +817,22 @@ async function researchGoalFacts(goalTitle: string, why: string) {
   jobs.push(isNutritionGoal && foodQuery
     ? fetchJson("https://world.openfoodfacts.org/cgi/search.pl?search_terms=" + encodeURIComponent(foodQuery) + "&search_simple=1&action=process&json=1&page_size=3&fields=product_name,brands,nutriments,code")
     : Promise.resolve(null));
-  const searchTerms = title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim();
-  const isPurchaseGoal = /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(title + " " + why);
-  const researchSuffix = isPurchaseGoal ? " current price cost market value" : " authoritative guide beginner steps";
-  const webSearchPromise = searchTerms
-    ? fetchText("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(searchTerms + researchSuffix))
-    : Promise.resolve("");
-  const [bookData, wikiData, foodData, webSearchResult] = await Promise.all([...jobs, webSearchPromise]);
+  const searchTerms = [sector, title.replace(/^\\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\\s+/i, "").replace(/^(?:a|an|the)\\s+/i, "").trim()]
+    .filter(Boolean).join(" ").slice(0, 500);
+  const isPurchaseGoal = /\\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\\b/i.test(title + " " + why);
+  const webQuery = searchTerms + (isPurchaseGoal ? " current price cost market value" : " authoritative guide official resource tutorial");
+  const videoQuery = "site:youtube.com/watch " + searchTerms + " tutorial demonstration lesson";
+  const toolQuery = searchTerms + " official software platform tool app service";
+  const ddg = (query: string) => "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+  const [bookData, wikiData, foodData, webSearchResult, videoSearchResult, toolSearchResult] = await Promise.all([
+    ...jobs,
+    searchTerms ? fetchText(ddg(webQuery), 3500) : Promise.resolve(""),
+    searchTerms ? fetchText(ddg(videoQuery), 3500) : Promise.resolve(""),
+    searchTerms ? fetchText(ddg(toolQuery), 3500) : Promise.resolve(""),
+  ]);
   const webSearchHtml = typeof webSearchResult === "string" ? webSearchResult : "";
+  const videoSearchHtml = typeof videoSearchResult === "string" ? videoSearchResult : "";
+  const toolSearchHtml = typeof toolSearchResult === "string" ? toolSearchResult : "";
   const docs = Array.isArray((bookData as any)?.docs) ? (bookData as any).docs.slice(0, 3) : [];
   for (const doc of docs) {
     const bookTitle = str(doc?.title, 180);
@@ -851,24 +859,45 @@ async function researchGoalFacts(goalTitle: string, why: string) {
     return { source: "Wikipedia", title: pageTitle, summary: extract, url: pageUrl };
   }));
   sources.push(...summaries.filter((item): item is { source: string; title: string; summary: string; url: string } => Boolean(item)));
-  const webResults: Array<{ source: string; title: string; summary: string; url: string }> = [];
-  const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = resultPattern.exec(webSearchHtml)) && webResults.length < 4) {
-    let url = match[1].replace(/&amp;/g, "&");
-    const redirected = /[?&]uddg=([^&]+)/.exec(url);
-    if (redirected) {
-      try { url = decodeURIComponent(redirected[1]); } catch { /* Keep original URL if decoding fails. */ }
+  type ResearchHit = { source: string; title: string; summary: string; url: string };
+  function parseSearchResults(html: string, source: string, limit: number, kind: "video" | "website" | "tool"): ResearchHit[] {
+    const found: ResearchHit[] = [];
+    const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = resultPattern.exec(html)) && found.length < limit) {
+      let url = match[1].replace(/&amp;/g, "&");
+      const redirected = /[?&]uddg=([^&]+)/.exec(url);
+      if (redirected) {
+        try { url = decodeURIComponent(redirected[1]); } catch { /* Keep original URL if decoding fails. */ }
+      }
+      const titleText = cleanHtml(match[2]).slice(0, 180);
+      const tail = html.slice(match.index, match.index + 5000);
+      const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\\s\\S]*?)<\\/(?:a|div)>/i.exec(tail);
+      const summary = snippetMatch ? cleanHtml(snippetMatch[1]).slice(0, 700) : "";
+      try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        if (!["http:", "https:"].includes(parsed.protocol) || !titleText || !summary) continue;
+        if (["duckduckgo.com", "html.duckduckgo.com"].includes(host)) continue;
+        if (kind === "video") {
+          const directVideo = (host === "youtu.be" && parsed.pathname.split("/").filter(Boolean).length === 1) ||
+            ((host === "youtube.com" || host.endsWith(".youtube.com")) && parsed.pathname === "/watch" && Boolean(parsed.searchParams.get("v")));
+          if (!directVideo) continue;
+        } else {
+          if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtu.be") continue;
+          if (kind === "website" && parsed.pathname === "/" && !parsed.search) continue;
+        }
+        found.push({ source, title: titleText, summary, url: parsed.toString() });
+      } catch {
+        continue;
+      }
     }
-    const titleText = cleanHtml(match[2]).slice(0, 180);
-    const tail = webSearchHtml.slice(match.index, match.index + 5000);
-    const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div)>/i.exec(tail);
-    const summary = snippetMatch ? cleanHtml(snippetMatch[1]).slice(0, 700) : "";
-    if (/^https?:\/\//i.test(url) && titleText && summary) {
-      webResults.push({ source: "Web search", title: titleText, summary, url });
-    }
+    return found;
   }
-  sources.push(...webResults);
+  const videoResults = parseSearchResults(videoSearchHtml, "Goal-specific video", 3, "video");
+  const webResults = parseSearchResults(webSearchHtml, "Goal-specific website", 4, "website");
+  const toolResults = parseSearchResults(toolSearchHtml, "Goal-specific tool", 3, "tool");
+  sources.push(...videoResults, ...webResults, ...toolResults);
   const products = Array.isArray((foodData as any)?.products) ? (foodData as any).products.slice(0, 3) : [];
   for (const product of products) {
     const productName = str(product?.product_name, 140);
@@ -887,7 +916,7 @@ async function researchGoalFacts(goalTitle: string, why: string) {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 5);
+  }).slice(0, 12);
 }
 
 function meaningfulTokens(text: string) {
@@ -1408,7 +1437,11 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
       searchKnowledge(knowledgeQuery),
       mode === "goal-plan" || researchRequired
-        ? researchGoalFacts(str(g?.title || g?.outcome, 300), str(g?.why_it_matters, 500))
+        ? researchGoalFacts(
+            str(g?.title || g?.outcome, 300),
+            str(g?.why_it_matters, 500),
+            str(domain?.sector || domain?.goal_type || domain?.category, 120),
+          )
         : Promise.resolve([]),
     ]);
     const userGoals = goalsResult.data;
