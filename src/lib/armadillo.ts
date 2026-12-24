@@ -2,6 +2,7 @@ import { INTEGRATIONS, recommendIntegrations, type IntegrationDefinition } from 
 
 export type ArmadilloResult = {
   category: string;
+  sector: string;
   goal_type: string;
   metric: string;
   evidence: string[];
@@ -166,12 +167,13 @@ export function analyseGoalForEvidence(input: {
 
   if (!match)
     return {
-      category: 'Unknown',
-      goal_type: hasAmbiguousSignal ? 'Needs clarification' : 'Needs research',
+      category: 'General',
+      sector: 'Unclassified',
+      goal_type: 'Specialist goal',
       metric: 'measurable progress toward the stated outcome',
       evidence: ['user clarification', 'manual progress updates', 'goal milestones'],
       integration: null,
-      fallback: 'VOW could not confidently map this goal to a specialist methodology. Groq research must investigate the goal before a specialist is selected.',
+      fallback: 'This goal is outside the deterministic examples. VOW must classify its exact sector and build a specialist plan dynamically rather than force it into an unrelated preset.',
       confidence: hasAmbiguousSignal ? 0.2 : 0.35,
       methodology: 'Research the goal and establish the correct domain, measurable baseline, milestones, and methodology before planning.',
       required_inputs: hasAmbiguousSignal
@@ -185,6 +187,7 @@ export function analyseGoalForEvidence(input: {
 
   return {
     category: match.category,
+    sector: match.category,
     goal_type: match.goal_type,
     metric: match.metric,
     evidence: match.evidence,
@@ -204,10 +207,12 @@ export function recommendGoalIntegrations(input: {
   title?: string | null;
   outcome?: string | null;
   why_it_matters?: string | null;
+  sector?: string | null;
+  goal_type?: string | null;
 }): IntegrationDefinition[] {
   const primaryName = analyseGoalForEvidence(input).integration;
   const primary = INTEGRATIONS.find((integration) => integration.name === primaryName);
-  const matched = recommendIntegrations([input.title || '', input.outcome || '', input.why_it_matters || '']);
+  const matched = recommendIntegrations([input.title || '', input.outcome || '', input.why_it_matters || '', input.sector || '', input.goal_type || '']);
   return primary
     ? [primary, ...matched.filter((integration) => integration.id !== primary.id)]
     : matched;
