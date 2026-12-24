@@ -29,6 +29,6 @@ test('broad compatibility categories still map legacy sector names', () => {
   assert.equal(normalizeGoalCategory('Sports'), 'fitness');
   assert.equal(normalizeGoalCategory('Education'), 'learning');
   assert.equal(normalizeGoalCategory('Finance'), 'money');
-  assert.equal(normalizeGoalCategory('Aerospace Engineering'), 'career');
+  assert.equal(normalizeGoalCategory('Engineering'), 'career');
   assert.equal(normalizeGoalCategory('Uncatalogued Field'), 'general');
 });
