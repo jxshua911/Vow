@@ -248,6 +248,9 @@ test('open-vocabulary sector names survive across unrelated specialist disciplin
 test('client-side saved-plan normalisation cannot let a broad category erase a specialist sector', () => {
   assert.equal(normalizeSpecialistGoalSector('Fitness', 'Running', 'Run a 10K'), 'Running');
   assert.equal(normalizeSpecialistGoalSector('Career', 'Aerospace engineering', 'Build a flight simulator'), 'Aerospace engineering');
+  assert.equal(normalizeSpecialistGoalSector('Technology', 'Embedded systems engineering', 'Build a sensor'), 'Embedded systems engineering');
+  assert.equal(normalizeSpecialistGoalSector('Business', 'Product management', 'Ship a product'), 'Product management');
+  assert.equal(normalizeSpecialistGoalSector('Education', 'Marine biology', 'Study ocean ecosystems'), 'Marine biology');
   assert.equal(normalizeSpecialistGoalSector('Specialist goal', 'Unclassified', 'Restore a historic sailing vessel'), 'Restore a historic sailing vessel');
   assert.equal(normalizeSpecialistGoalSector('Marine conservation', 'Environment', 'Survey a reef'), 'Marine conservation');
   assert.equal(normalizeSpecialistGoalSector('', 'General', 'Build a low-cost water-quality sensor'), 'Build a low-cost water-quality sensor');
