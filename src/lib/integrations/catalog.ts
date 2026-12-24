@@ -84,7 +84,7 @@ export function parseDiscoveredGoalTool(value: unknown): DiscoveredGoalTool | nu
   }
   if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
 
-  const prefix = /^Suggested tool\\s*\\[([^\\]]+)\\]\\s*—\\s*/i.exec(title);
+  const prefix = /^Suggested tool\s*\[([^\]]+)\]\s*—\s*/i.exec(title);
   if (!prefix?.[1]?.trim()) return null;
   const toolTitle = title.slice(prefix[0].length).trim();
   if (!toolTitle) return null;
