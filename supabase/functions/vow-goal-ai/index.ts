@@ -817,9 +817,9 @@ async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
   jobs.push(isNutritionGoal && foodQuery
     ? fetchJson("https://world.openfoodfacts.org/cgi/search.pl?search_terms=" + encodeURIComponent(foodQuery) + "&search_simple=1&action=process&json=1&page_size=3&fields=product_name,brands,nutriments,code")
     : Promise.resolve(null));
-  const searchTerms = [sector, title.replace(/^\\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\\s+/i, "").replace(/^(?:a|an|the)\\s+/i, "").trim()]
+  const searchTerms = [sector, title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim()]
     .filter(Boolean).join(" ").slice(0, 500);
-  const isPurchaseGoal = /\\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\\b/i.test(title + " " + why);
+  const isPurchaseGoal = /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(title + " " + why);
   const webQuery = searchTerms + (isPurchaseGoal ? " current price cost market value" : " authoritative guide official resource tutorial");
   const videoQuery = "site:youtube.com/watch " + searchTerms + " tutorial demonstration lesson";
   const toolQuery = searchTerms + " official software platform tool app service";
@@ -862,7 +862,7 @@ async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
   type ResearchHit = { source: string; title: string; summary: string; url: string };
   function parseSearchResults(html: string, source: string, limit: number, kind: "video" | "website" | "tool"): ResearchHit[] {
     const found: ResearchHit[] = [];
-    const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi;
+    const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
     let match: RegExpExecArray | null;
     while ((match = resultPattern.exec(html)) && found.length < limit) {
       let url = match[1].replace(/&amp;/g, "&");
@@ -872,7 +872,7 @@ async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
       }
       const titleText = cleanHtml(match[2]).slice(0, 180);
       const tail = html.slice(match.index, match.index + 5000);
-      const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\\s\\S]*?)<\\/(?:a|div)>/i.exec(tail);
+      const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div)>/i.exec(tail);
       const summary = snippetMatch ? cleanHtml(snippetMatch[1]).slice(0, 700) : "";
       try {
         const parsed = new URL(url);
