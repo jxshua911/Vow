@@ -320,4 +320,8 @@ test('business goals remain distinct from career goals for business-specific val
     'utf8',
   );
   assert.match(edge, /category \(one broad compatibility bucket from fitness, learning, career, business,/);
+  assert.match(edge, /g\?\.domain\?\.compatibility_category \|\| g\?\.domain\?\.category/);
+  const planner = readFileSync(new URL('../src/components/GoalPlanner.tsx', import.meta.url), 'utf8');
+  assert.match(planner, /compatibility_category: typeof next\.category === 'string'/);
+  assert.match(planner, /compatibility_category: goalDomain\.compatibility_category \|\| goalDomain\.category/);
 });
