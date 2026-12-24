@@ -324,4 +324,6 @@ test('business goals remain distinct from career goals for business-specific val
   const planner = readFileSync(new URL('../src/components/GoalPlanner.tsx', import.meta.url), 'utf8');
   assert.match(planner, /compatibility_category: typeof next\.category === 'string'/);
   assert.match(planner, /compatibility_category: goalDomain\.compatibility_category \|\| goalDomain\.category/);
+  assert.match(planner, /checkContentSafety\(\[rawInput, why\]\.filter/);
+  assert.match(planner, /checkContentSafety\(\[rawInput, why, \.\.\.clarification\.questions, \.\.\.answers\]\.filter/);
 });
