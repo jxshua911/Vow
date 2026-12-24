@@ -9,7 +9,7 @@ type GoalResource = {
   user_id: string;
   url: string;
   title: string | null;
-  resource_type: 'youtube' | 'instagram' | 'image' | 'video' | 'link';
+  resource_type: 'youtube' | 'instagram' | 'image' | 'video' | 'podcast' | 'link';
   created_at: string;
   displayUrl?: string;
   isPlanReference?: boolean;
@@ -19,13 +19,14 @@ function inferType(url: string): GoalResource['resource_type'] {
   const value = url.toLowerCase();
   if (/youtube\.com|youtu\.be/.test(value)) return 'youtube';
   if (/instagram\.com/.test(value)) return 'instagram';
+  if (/open\\.spotify\\.com\\/(episode|show)|podcasts\\.apple\\.com|podbean\\.com|pocketcasts\\.com/.test(value)) return 'podcast';
   if (/\.(mp4|webm|mov|m4v)(\?.*)?$/.test(value)) return 'video';
   if (/\.(png|jpe?g|webp|gif)(\?.*)?$/.test(value)) return 'image';
   return 'link';
 }
 
 function ResourceIcon({ type }: { type: GoalResource['resource_type'] }) {
-  const label = type === 'youtube' ? 'YT' : type === 'instagram' ? 'IG' : type === 'image' ? 'IMG' : type === 'video' ? 'VID' : null;
+  const label = type === 'youtube' ? 'YT' : type === 'instagram' ? 'IG' : type === 'image' ? 'IMG' : type === 'video' ? 'VID' : type === 'podcast' ? 'POD' : null;
   if (label) return <span className="w-4 h-4 inline-flex items-center justify-center text-[9px] font-semibold leading-none" aria-hidden="true">{label}</span>;
   return <Link2 className="w-4 h-4" />;
 }
@@ -74,7 +75,7 @@ export function GoalResources({ goalId }: { goalId: string }) {
               user_id: '',
               url: urlValue,
               title: titleValue,
-              resource_type: (['youtube', 'instagram', 'image', 'video', 'link'].includes(typeValue) ? typeValue : inferType(urlValue)) as GoalResource['resource_type'],
+              resource_type: (['youtube', 'instagram', 'image', 'video', 'podcast', 'link'].includes(typeValue) ? typeValue : inferType(urlValue)) as GoalResource['resource_type'],
               created_at: '',
               isPlanReference: true,
             }];
