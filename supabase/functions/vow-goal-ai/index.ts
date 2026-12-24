@@ -1854,7 +1854,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           .filter(Boolean)
       );
       for (const row of toolRows.filter((item) => selectedToolUrls.has(item.url)).slice(0, 2)) {
-        addResearchReference(row, "link", "Suggested tool: ");
+        addResearchReference(row, "link", `Suggested tool · ${plannerSector(domain?.sector, "Other sector")}: `);
       }
       b.category = plannerCategory(b?.category || domain?.category);
       b.sector = plannerSector(b?.sector, plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)));
