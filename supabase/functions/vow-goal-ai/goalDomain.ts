@@ -53,7 +53,7 @@ const BROAD_SECTOR_LABELS = new Set([
 ]);
 
 function isNonSpecialistLabel(value: string): boolean {
-  const normalized = value.trim().toLowerCase().replace(/\\s+/g, " ");
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, " ");
   return !normalized || BROAD_SECTOR_LABELS.has(normalized);
 }
 
