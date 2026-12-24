@@ -148,9 +148,9 @@ export function ReviewPage() {
         `Raven progress signal: ${ravenSnapshot.score}/100 (${ravenSnapshot.trend === 'new' ? 'new baseline' : ravenSnapshot.trend === 'up' ? 'improving' : ravenSnapshot.trend === 'down' ? 'needs attention' : 'holding steady'}).`,
         `Consistency: ${ravenWeek.completed} of ${ravenWeek.committed} observed sessions completed; current streak ${ravenSnapshot.current_streak} days.`,
         ...ravenSnapshot.signals.slice(0, 3),
-      ].join('\\n') : 'Raven progress signal: no completed or due sessions have been recorded for this week yet.';
+      ].join('\n') : 'Raven progress signal: no completed or due sessions have been recorded for this week yet.';
       const baseCoachingText = allSessions.length === 0 ? "" : buildCoachingText(weekSessions, patterns, settings, whyItMatters);
-      const coachingText = [baseCoachingText, ravenSummary].filter(Boolean).join('\\n\\n');
+      const coachingText = [baseCoachingText, ravenSummary].filter(Boolean).join('\n\n');
 
       const recommendations = patterns.map((p) => ({
         title: p.description,
