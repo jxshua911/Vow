@@ -143,12 +143,28 @@ function normalizeCategory(category: string): string {
   return CATEGORY_ALIASES[normalized] || normalized;
 }
 
+const SAFE_COMPATIBILITY_FALLBACKS = new Set([
+  "fitness", "study", "financial", "skill", "mindfulness",
+  "relationship", "health", "home", "business",
+]);
+
 export function validateCategorySpecificDetail(
   category: string,
   detailText: string,
   _plannedSessionCount: number,
+  compatibilityCategory = "",
 ): string | null {
-  const normalized = normalizeCategory(category);
+  const specialist = normalizeCategory(category);
+  const compatibility = normalizeCategory(compatibilityCategory);
+  // Use a direct specialist validator when one exists. Otherwise fall back
+  // only to a narrow, meaningful compatibility bucket. Broad labels such as
+  // career/personal/general are deliberately excluded so they cannot impose
+  // unrelated checks on open-world sectors.
+  const normalized = CATEGORY_SIGNALS[specialist]
+    ? specialist
+    : SAFE_COMPATIBILITY_FALLBACKS.has(compatibility) && CATEGORY_SIGNALS[compatibility]
+      ? compatibility
+      : specialist;
   const signal = CATEGORY_SIGNALS[normalized];
   if (!signal || typeof detailText !== "string" || !detailText.trim()) return null;
   return signal.test(detailText) ? null : "CATEGORY_DETAIL_" + normalized.toUpperCase();
