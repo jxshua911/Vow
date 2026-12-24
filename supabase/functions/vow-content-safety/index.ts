@@ -9,6 +9,8 @@ const CORS = {
 };
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: CORS });
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_TEXT_LENGTH = 12000;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 function secret() {
@@ -42,7 +44,7 @@ function adminClient() {
 }
 
 function normalise(value: string) {
-  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 4000);
+  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_LENGTH);
 }
 
 type Classification = {
@@ -141,8 +143,21 @@ Deno.serve(async (req) => {
     if (!(req.headers.get("Authorization") || "").startsWith("Bearer ")) return json({ error: "Authentication required." }, 401);
     const { data, error } = await authClient(req).auth.getUser();
     if (error || !data.user) return json({ error: "Authentication required." }, 401);
-    const body = await req.json();
-    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > MAX_BODY_BYTES) return json({ error: "Safety input is too large." }, 413);
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) return json({ error: "Safety input is too large." }, 413);
+    let body: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(rawBody);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ error: "Invalid safety input." }, 400);
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return json({ error: "Invalid safety input." }, 400);
+    }
+    const rawText = typeof body.text === "string" ? body.text.trim() : "";
+    if (rawText.length > MAX_TEXT_LENGTH) return json({ error: "Safety input is too large." }, 413);
+    const text = normalise(rawText);
     if (!text) return json({ status: "safe" });
 
     const classification = classify(text);
