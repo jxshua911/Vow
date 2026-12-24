@@ -81,7 +81,7 @@ type PlanReference = {
 };
 type Plan = {
   category: GoalCategory;
-  sector?: string;
+  sector: string;
   goal_type: string;
   outcome: string;
   success_metric: string;
