@@ -50,6 +50,32 @@ const db = () =>
   });
 const str = (x: unknown, n = 500) =>
   typeof x === "string" ? x.trim().slice(0, n) : "";
+
+// Broad categories are compatibility buckets only. The sector itself is
+// deliberately open-ended so no finite list can exclude a legitimate goal.
+const PLANNER_CATEGORIES = new Set([
+  "fitness", "learning", "career", "creative", "mindfulness",
+  "relationship", "health", "personal", "money", "home", "general",
+]);
+function plannerCategory(value: unknown): string {
+  const raw = str(value, 80).toLowerCase().replace(/[\\s/-]+/g, "_");
+  const aliases: Record<string, string> = {
+    sports: "fitness", sport: "fitness", exercise: "fitness", running: "fitness",
+    education: "learning", study: "learning", languages: "learning", reading: "learning",
+    finance: "money", financial: "money", savings: "money", budgeting: "money",
+    business: "career", technology: "career", engineering: "career", professional: "career",
+    arts: "creative", hobbies: "creative", crafts: "creative", design: "creative",
+    wellbeing: "health", wellness: "health", medical: "health",
+    social: "relationship", communication: "relationship", family: "relationship",
+    habits: "personal", productivity: "personal", travel: "personal", life_admin: "personal",
+  };
+  const mapped = aliases[raw] || raw;
+  return PLANNER_CATEGORIES.has(mapped) ? mapped : "general";
+}
+function plannerSector(value: unknown, fallback = "Unclassified"): string {
+  const sector = str(value, 120).normalize("NFKC").replace(/\\s+/g, " ");
+  return sector || fallback;
+}
 const arr = (x: unknown, n = 8) =>
   Array.isArray(x)
     ? x
@@ -159,18 +185,18 @@ function clarificationFallback(goal: string, category: string, selectedDays: str
     };
   }
 
-  const startingPointQuestion = normalizedCategory.includes("sport")
-    ? "What is your current fitness or skill level for this activity?"
-    : normalizedCategory.includes("language")
-    ? "What can you currently understand or say in this language?"
-    : normalizedCategory.includes("education") || normalizedCategory.includes("learning")
-    ? "What have you already studied or practised in this subject?"
-    : normalizedCategory.includes("career")
-    ? "What experience or qualifications do you already have for this next step?"
-    : normalizedCategory.includes("creative") || normalizedCategory.includes("craft")
-    ? "What have you already made or practised in this area?"
-    : normalizedCategory.includes("finance")
-    ? "What is your current starting point or monthly amount you can set aside?"
+  const startingPointQuestion = normalizedCategory === "fitness"
+    ? "What is your current experience or starting point in this activity?"
+    : normalizedCategory === "learning"
+    ? "What have you already studied, practised or completed in this subject?"
+    : normalizedCategory === "career"
+    ? "What experience, resources or qualifications do you already have for this next step?"
+    : normalizedCategory === "creative"
+    ? "What have you already made, performed or practised in this area?"
+    : normalizedCategory === "money"
+    ? "What is your current financial starting point, in the currency you use?"
+    : normalizedCategory === "health"
+    ? "What relevant professional guidance or existing routine should VOW account for?"
     : "What have you already tried, and what is your current starting point?";
   const timingQuestion = hasDeadline
     ? "What makes your target date important, and is it flexible?"
@@ -1412,43 +1438,57 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       scope_assessment: scopeAssessment,
     };
     console.log("[VOW AI] Initial domain.category:", domain?.category);
-    let fallbackCategory = domain?.category;
-    console.log("[VOW AI] Initial domain.category:", domain?.category);
-    if (!fallbackCategory || fallbackCategory === "Unknown" || fallbackCategory === "General") {
+    let fallbackCategory = plannerCategory(domain?.category);
+    domain.category = fallbackCategory;
+    domain.sector = plannerSector(domain?.sector, str(domain?.goal_type, 100) || "Unclassified");
+    console.log("[VOW AI] Initial open-world domain:", {
+      category: domain.category,
+      sector: domain.sector,
+      goal_type: domain.goal_type,
+    });
+    if (!domain?.category || ["unknown", "general"].includes(String(domain.category).toLowerCase()) ||
+        domain.sector === "Unclassified" || !str(domain?.goal_type, 100)) {
       try {
-        console.log("[VOW AI] Calling AI classification...");
+        console.log("[VOW AI] Classifying an uncatalogued goal sector...");
         const classResult = await ai(req, uid, requestId, [
           {
             role: "system",
-            content: `Classify the user's goal into exactly one of these supported categories: Sports, Languages, Crafts/Hobbies, Education, Reading, Mindfulness, Technology/Projects, Career/Projects, Personal Development, Life Admin, Communication, Wellbeing, Creative Skills, Travel, Learning, Practical Skills, Finance, Productivity. Based on the goal title and any provided research or context, determine the single best-fitting category. Return ONLY JSON: {"category": "string"}. Do not return 'General'.`
+            content: `You are VOW's open-world goal-domain classifier. There is no exhaustive sector list. Identify the exact real-world sector or field implied by the user's goal, including unfamiliar, niche, interdisciplinary, emerging or future-facing fields. Never force a goal into the nearest example or replace an unknown field with personal development. Return ONLY JSON with: category (one broad compatibility bucket from fitness, learning, career, creative, mindfulness, relationship, health, personal, money, home, general), sector (the specific field/industry/domain, up to 100 characters), goal_type (the exact specialist activity or outcome, up to 100 characters), confidence (0 to 1). The sector is open vocabulary; examples such as agriculture, engineering, law, science, maritime, public service, caregiving, manufacturing, hospitality, environment, arts, logistics, finance and education are examples only, not a closed list. Use the supplied goal, context and research to classify accurately. If the user's meaning is genuinely unclear, preserve the most likely sector and a low confidence rather than inventing a different one.`
           },
-          { role: "user", content: `Goal: ${str(g?.title || g?.outcome, 300)}. Context: ${str(g?.why_it_matters, 500)}` }
+          { role: "user", content: JSON.stringify({
+            goal: str(g?.title || g?.outcome, 300),
+            context: str(g?.why_it_matters, 500),
+            research: Array.isArray(research) ? research.slice(0, 6) : [],
+            current_domain: domain,
+          }) }
         ], "clarify", researchRequired, usageLedger);
-        console.log("[VOW AI] Classification result:", classResult);
-        
-        const validCategories = ["Sports", "Languages", "Crafts/Hobbies", "Education", "Reading", "Mindfulness", "Technology/Projects", "Career/Projects", "Personal Development", "Life Admin", "Communication", "Wellbeing", "Creative Skills", "Travel", "Learning", "Practical Skills", "Finance", "Productivity"];
-        
-    console.log("[VOW AI] Classification result:", JSON.stringify(classResult));
-        if (classResult && typeof classResult.category === "string" && validCategories.includes(classResult.category)) {
-           fallbackCategory = classResult.category;
-           domain.category = fallbackCategory;
-    console.log("[VOW AI] Final category saved:", domain.category);
-           domain.confidence = Math.max(Number(domain.confidence) || 0, 0.72);
-        } else {
-           fallbackCategory = "Personal Development";
-           domain.category = fallbackCategory;
-    console.log("[VOW AI] Final category saved:", domain.category);
-           domain.confidence = Math.max(Number(domain.confidence) || 0, 0.7);
-        }
+        const modelCategory = plannerCategory(classResult?.category);
+        const modelSector = plannerSector(classResult?.sector, domain.sector);
+        const modelGoalType = plannerSector(classResult?.goal_type, str(g?.title || g?.outcome, 100));
+        const modelConfidence = Number(classResult?.confidence);
+        fallbackCategory = modelCategory;
+        domain.category = modelCategory;
+        domain.sector = modelSector;
+        domain.goal_type = modelGoalType;
+        domain.confidence = Number.isFinite(modelConfidence)
+          ? Math.max(0, Math.min(1, modelConfidence))
+          : 0.65;
+        console.log("[VOW AI] Open-world domain classification:", {
+          category: domain.category, sector: domain.sector,
+          goal_type: domain.goal_type, confidence: domain.confidence,
+        });
       } catch (e) {
-        console.warn("Groq fallback classification failed", e);
-        fallbackCategory = "Personal Development";
-        domain.category = fallbackCategory;
-    console.log("[VOW AI] Final category saved:", domain.category);
-        domain.confidence = Math.max(Number(domain.confidence) || 0, 0.7);
+        console.warn("[VOW AI] Open-world classification failed; retaining the user's actual goal wording.", e);
+        fallbackCategory = "general";
+        domain.category = "general";
+        domain.sector = plannerSector(domain.sector, "Unclassified");
+        domain.goal_type = plannerSector(domain.goal_type, str(g?.title || g?.outcome, 100));
+        domain.confidence = 0.25;
       }
     }
-    console.log("[VOW AI] Final fallbackCategory:", fallbackCategory);
+    console.log("[VOW AI] Final open-world domain:", {
+      category: fallbackCategory, sector: domain.sector, goal_type: domain.goal_type,
+    });
 
     if (mode === "goal-clarify") {
       let r: any;
@@ -1458,7 +1498,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           [
             {
               role: "system",
-              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,sector:string,goal_type:string,classification_confidence:number}. Category must be one broad compatibility bucket: fitness, learning, career, creative, mindfulness, relationship, health, personal, money, home or general. Sector is OPEN VOCABULARY: name the exact real-world field/industry/domain for this goal; it is not limited to any catalogue or example list. Goal_type is the exact specialist activity or outcome. Refine the supplied sector from the actual goal and context where necessary; never force unfamiliar or interdisciplinary work into an unrelated preset. Preserve the user's true field even when no existing connector is available. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
             },
             {
               role: "system",
@@ -1485,9 +1525,10 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           ...clarificationFallback(goalLabel, str(fallbackCategory, 80), ds, Boolean(str(g?.deadline, 30))),
           recommended_duration_weeks: w,
           rationale: "A few details will help VOW shape a practical plan around your goal and schedule.",
-          category: fallbackCategory || "Personal Development",
-          goal_type: str(domain?.goal_type, 80) || "Personal goal",
-          classification_confidence: Number(domain?.confidence) || 0.6,
+          category: fallbackCategory || "general",
+          sector: plannerSector(domain?.sector, "Unclassified"),
+          goal_type: str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal",
+          classification_confidence: Number(domain?.confidence) || 0.35,
         };
         usedFallback = true;
       }
@@ -1503,15 +1544,17 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           ...r,
           recommended_duration_weeks: w,
           rationale: "A few details will help VOW shape a practical plan around your goal and schedule.",
-          category: fallbackCategory || "Personal Development",
-          goal_type: str(domain?.goal_type, 80) || "Personal goal",
-          classification_confidence: Number(domain?.confidence) || 0.6,
+          category: fallbackCategory || "general",
+          sector: plannerSector(domain?.sector, "Unclassified"),
+          goal_type: str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal",
+          classification_confidence: Number(domain?.confidence) || 0.35,
         };
         usedFallback = true;
       }
       r.questions = questions;
-      r.category = str(r.category, 80) || str(fallbackCategory, 80) || "Personal Development";
-      r.goal_type = str(r.goal_type, 80) || str(domain?.goal_type, 80) || "Personal goal";
+      r.category = plannerCategory(r.category || fallbackCategory);
+      r.sector = plannerSector(r.sector, plannerSector(domain?.sector, "Unclassified"));
+      r.goal_type = plannerSector(r.goal_type, str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal");
       const classificationConfidence = Number(r.classification_confidence);
       const domainConfidence = Number(domain?.confidence);
       r.classification_confidence = Number.isFinite(classificationConfidence)
