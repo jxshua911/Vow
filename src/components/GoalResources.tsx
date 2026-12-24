@@ -19,7 +19,7 @@ function inferType(url: string): GoalResource['resource_type'] {
   const value = url.toLowerCase();
   if (/youtube\.com|youtu\.be/.test(value)) return 'youtube';
   if (/instagram\.com/.test(value)) return 'instagram';
-  if (/open\\.spotify\\.com\\/(episode|show)|podcasts\\.apple\\.com|podbean\\.com|pocketcasts\\.com/.test(value)) return 'podcast';
+  if (value.includes('open.spotify.com/episode') || value.includes('open.spotify.com/show') || value.includes('podcasts.apple.com') || value.includes('podbean.com') || value.includes('pocketcasts.com')) return 'podcast';
   if (/\.(mp4|webm|mov|m4v)(\?.*)?$/.test(value)) return 'video';
   if (/\.(png|jpe?g|webp|gif)(\?.*)?$/.test(value)) return 'image';
   return 'link';
