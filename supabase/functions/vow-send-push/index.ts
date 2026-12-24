@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
     if (devicesError) throw new Error("Unable to load push devices");
 
     if (!devices?.length) {
-      return Response.json({ sent: 0, failed: 0, removed: 0, no_devices: true });
+      return Response.json({ sent: 0, validated: 0, failed: 0, removed: 0, no_devices: true });
     }
 
     const accessToken = await createGoogleAccessToken(serviceAccount);
@@ -150,6 +150,7 @@ Deno.serve(async (req) => {
             "content-type": "application/json",
           },
           body: JSON.stringify({
+            ...(payload.validate_only ? { validate_only: true } : {}),
             message: {
               token: device.token,
               notification: { title: payload.title, body: payload.body },
@@ -174,14 +175,15 @@ Deno.serve(async (req) => {
       return { id: device.id, ok: false, remove: permanentTokenFailure };
     }));
 
-    const invalidIds = results.filter((result) => result.remove).map((result) => result.id);
+    const invalidIds = payload.validate_only ? [] : results.filter((result) => result.remove).map((result) => result.id);
     if (invalidIds.length) {
       const { error: removeError } = await supabaseAdmin.from("vow_push_devices").delete().in("id", invalidIds);
       if (removeError) console.warn("[VOW] Could not remove permanently invalid FCM tokens.");
     }
 
     return Response.json({
-      sent: results.filter((result) => result.ok).length,
+      sent: payload.validate_only ? 0 : results.filter((result) => result.ok).length,
+      validated: payload.validate_only ? results.filter((result) => result.ok).length : 0,
       failed: results.filter((result) => !result.ok).length,
       removed: invalidIds.length,
       no_devices: false,
