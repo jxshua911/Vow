@@ -1718,7 +1718,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
         .join(" ");
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.category || g?.category || b?.category));
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category));
       if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
         validationError = "MISSING_SCOPE_ADJUSTMENT";
       }
@@ -1753,6 +1753,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
                 duration_weeks: w,
                 available_days: ds,
                 category: str(g?.domain?.category || g?.category || b?.category, 80),
+                compatibility_category: str(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category, 80),
                 sector: str(g?.domain?.sector || b?.sector, 120),
                 draft_plan: b,
               }),
@@ -1760,7 +1761,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
-            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.category || g?.category || b?.category));
+            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category));
             if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
               validationError = "MISSING_SCOPE_ADJUSTMENT";
             }
