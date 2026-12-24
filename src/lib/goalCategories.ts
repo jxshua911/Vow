@@ -177,3 +177,26 @@ export function normalizeGoalSector(value: unknown, fallback = 'General'): strin
     .slice(0, 100);
   return sector || fallback;
 }
+
+
+const NON_SPECIALIST_SECTOR_LABELS = new Set([
+  'fitness', 'career', 'learning', 'creative', 'mindfulness', 'relationship',
+  'health', 'personal', 'money', 'home', 'general', 'unclassified', 'unknown',
+  'other', 'general goal', 'specialist goal', 'personal development',
+  'career/projects', 'technology/projects', 'projects',
+]);
+
+/**
+ * Prefer the model's specific sector, but never let a coarse compatibility
+ * category overwrite a known specialist sector when restoring or normalising
+ * a saved plan.
+ */
+export function normalizeSpecialistGoalSector(...candidates: unknown[]): string {
+  for (const candidate of candidates) {
+    const sector = normalizeGoalSector(candidate, '');
+    if (sector && !NON_SPECIALIST_SECTOR_LABELS.has(sector.toLowerCase())) {
+      return sector;
+    }
+  }
+  return 'Unclassified';
+}
