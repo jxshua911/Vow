@@ -823,7 +823,7 @@ export function GoalPlanner({
     setError('');
     setUpgrade(null);
     try {
-      const safety = await checkContentSafety(rawInput);
+      const safety = await checkContentSafety([rawInput, why].filter((value) => value.trim()).join('\n'));
       if (safety.status !== 'safe') {
         setError(safety.message || 'VOW cannot plan that request.');
         if (safety.status === 'suspended' || safety.status === 'banned') {
@@ -929,7 +929,7 @@ export function GoalPlanner({
       failureStage = 'entitlement_check';
       if (!(await checkPlanningEntitlement())) return;
       failureStage = 'content_safety';
-      const safety = await checkContentSafety(rawInput);
+      const safety = await checkContentSafety([rawInput, why, ...clarification.questions, ...answers].filter((value) => value.trim()).join('\n'));
       if (safety.status !== 'safe') {
         setError(safety.message || 'VOW cannot plan that request.');
         if (safety.status === 'suspended' || safety.status === 'banned') {
