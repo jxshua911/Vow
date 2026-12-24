@@ -252,3 +252,19 @@ test('client-side saved-plan normalisation cannot let a broad category erase a s
   assert.equal(normalizeSpecialistGoalSector('Marine conservation', 'Environment', 'Survey a reef'), 'Marine conservation');
   assert.equal(normalizeSpecialistGoalSector('', 'General', 'Build a low-cost water-quality sensor'), 'Build a low-cost water-quality sensor');
 });
+
+
+test('every initial goal clarification is classified and researched as an open-world specialist goal', () => {
+  const edge = readFileSync(
+    new URL('../supabase/functions/vow-goal-ai/index.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(edge, /Every goal receives specialist-sector classification/);
+  assert.match(edge, /There is no exhaustive sector list/);
+  assert.match(edge, /if \(mode === "goal-clarify" \|\| !domain\?\.sector/);
+  assert.match(edge, /mode === "goal-plan" \|\| mode === "goal-clarify" \|\| researchRequired/);
+  assert.match(edge, /plannerSpecialistSector\(\s*r\?\.sector/);
+  assert.match(edge, /plannerSpecialistSector\(\s*b\?\.sector/);
+  assert.match(edge, /retrieval_scope: "cross_domain_foundation"/);
+  assert.match(edge, /Never present them as specialist-sector evidence/);
+});
