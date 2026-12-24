@@ -1427,8 +1427,8 @@ export function GoalPlanner({
           </section>
           {(plan.references?.length || 0) > 0 && (
             <section className="border border-vow-border p-5">
-              <p className="vow-label mb-1">Helpful links</p>
-              <p className="mb-4 text-xs leading-5 text-vow-muted">A short list of useful resources for the overall goal. Session-specific videos stay inside each session.</p>
+              <p className="vow-label mb-1">Resources and suggested tools</p>
+              <p className="mb-4 text-xs leading-5 text-vow-muted">Direct resources and sector-specific tools researched for this goal. Suggested tools are external recommendations, not connected VOW accounts.</p>
               {(showAllPlanReferences ? (plan.references || []) : (plan.references || []).slice(0, 2)).map(reference => (
                 <button
                   type="button"
