@@ -503,7 +503,7 @@ jobs:
             # the provider callback and is authenticated by its single-use OAuth state.
             if [ "$function" = "vow-blind-benchmark" ] || [ "$function" = "google-calendar-auth" ] || [ "$function" = "vow-send-push" ] || [ "$function" = "vow-dispatch-push" ]; then
               # These functions validate their own narrowly scoped one-time/internal secrets.
-              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --yes --no-verify-jwt --yes
             else
               supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF"
             fi
