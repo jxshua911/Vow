@@ -179,3 +179,67 @@ test('uncatalogued sectors receive only explicitly labelled general execution fo
     [],
   );
 });
+
+
+test('open-vocabulary sector names survive across unrelated specialist disciplines', () => {
+  const sectors = [
+    'Aerospace engineering',
+    'Marine conservation',
+    'Indigenous language revitalisation',
+    'Public-sector procurement',
+    'Quantum information science',
+    'Urban planning',
+    'Veterinary medicine',
+    'Epidemiology',
+    'Climate science',
+    'Agricultural extension',
+    'Soil science',
+    'Forestry',
+    'Fisheries science',
+    'Renewable energy systems',
+    'Mechatronics engineering',
+    'Embedded systems engineering',
+    'Robotics',
+    'Geospatial information systems',
+    'Oceanography',
+    'Hydrology',
+    'Nuclear engineering',
+    'Materials science',
+    'Biotechnology',
+    'Pharmaceutical quality assurance',
+    'Architecture',
+    'Landscape architecture',
+    'Construction management',
+    'Quantity surveying',
+    'Tax law',
+    'International arbitration',
+    'Public policy',
+    'Diplomacy',
+    'Supply-chain logistics',
+    'Maritime operations',
+    'Aviation management',
+    'Hospitality management',
+    'Culinary arts',
+    'Special education',
+    'Speech-language pathology',
+    'Translation and interpretation',
+    'Linguistics',
+    'Museum curation',
+    'Archaeological conservation',
+    'Data journalism',
+    'Documentary filmmaking',
+    'Game design',
+    'Sound engineering',
+    'Fashion technology',
+    'Industrial design',
+    'Disaster-risk reduction',
+    'Water-resource management',
+    'Conservation agriculture',
+    'Sign-language interpreting',
+  ];
+
+  for (const sector of sectors) {
+    assert.equal(plannerSector(sector), sector);
+    assert.equal(plannerSpecialistSector(sector, 'Unclassified', 'A goal in this field'), sector);
+  }
+});
