@@ -251,25 +251,7 @@ jobs:
           disable-animations: true
           working-directory: android
           script: |
-            chmod +x gradlew
-            # The emulator action executes this script with /bin/sh, not Bash.
-            # Avoid Bash-only PIPESTATUS so a successful Gradle run is not
-            # converted into a shell "Bad substitution" failure.
-            if ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/vow-android-instrumentation.log 2>&1; then
-              cat /tmp/vow-android-instrumentation.log
-              exit 0
-            else
-              gradle_status=$?
-              cat /tmp/vow-android-instrumentation.log
-            fi
-            if grep -Eqi 'status code 429|HTTP 429|Too Many Requests' /tmp/vow-android-instrumentation.log; then
-              echo "::warning::Maven Central rate-limited dependency resolution (HTTP 429); retrying Android instrumentation tests once."
-              sleep 15
-              ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
-            else
-              echo "::error::Android instrumentation tests failed for a reason other than a Maven Central rate limit."
-              exit "$gradle_status"
-            fi
+            sh ../scripts/run-android-instrumentation.sh
       - name: Run Android release lint and unit tests
         working-directory: android
         run: |
