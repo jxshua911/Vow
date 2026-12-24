@@ -3,6 +3,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
 import { plannerCategory, plannerSector, plannerSpecialistSector } from "./goalDomain.ts";
+import { selectCrossDomainKnowledgeFoundations } from "./knowledgeFallback.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -367,29 +368,10 @@ async function searchKnowledge(query: string) {
       }),
     ]);
 
-    const projectPrinciple = (projectFallback.data || []).find(
-      (row: any) => row.title === "Outcome-to-deliverable progression",
+    const foundationRows = selectCrossDomainKnowledgeFoundations(
+      (projectFallback.data || []) as any[],
+      (practiceFallback.data || []) as any[],
     );
-    const practicePrinciple = (practiceFallback.data || []).find(
-      (row: any) => row.title === "Deliberate practice",
-    );
-    const foundationRows = [projectPrinciple, practicePrinciple]
-      .filter(Boolean)
-      .map((x: any) => ({
-        domain: str(x.domain, 80),
-        topic: str(x.topic, 120),
-        title: str(x.title, 180),
-        content: str(x.content, 450),
-        principles: Array.isArray(x.principles) ? x.principles.slice(0, 4) : [],
-        recommended_actions: Array.isArray(x.recommended_actions)
-          ? x.recommended_actions.slice(0, 4)
-          : [],
-        metrics: Array.isArray(x.metrics) ? x.metrics.slice(0, 4) : [],
-        cautions: Array.isArray(x.cautions) ? x.cautions.slice(0, 4) : [],
-        source_url: str(x.source_url, 500),
-        retrieval_scope: "cross_domain_foundation",
-        retrieval_note: "General execution foundation only; not specialist-sector evidence.",
-      }));
 
     return [...matched, ...foundationRows]
       .filter((x: any) => {
