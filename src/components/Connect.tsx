@@ -48,7 +48,6 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
   const [showAll, setShowAll] = useState(() => localStorage.getItem(FIRST_VIEW_KEY) === 'true');
 
   useEffect(() => {
-    let active = true;
     if (!userId) {
       setGoalToolRecommendations([]);
       setGoalToolLoadError('');
@@ -65,7 +64,6 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
     } catch {
       setConnected({});
     }
-    return () => { active = false; };
   }, [userId]);
 
   useEffect(() => {
