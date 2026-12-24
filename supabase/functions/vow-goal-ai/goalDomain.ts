@@ -48,7 +48,14 @@ const BROAD_SECTOR_LABELS = new Set([
   "finance", "home", "general", "business", "technology", "arts",
   "hobbies", "wellbeing", "wellness", "productivity", "life admin",
   "life_admin", "travel", "career/projects", "technology/projects",
+  "unclassified", "unknown", "unknown field", "specialist goal",
+  "general goal", "other", "personal development",
 ]);
+
+function isNonSpecialistLabel(value: string): boolean {
+  const normalized = value.trim().toLowerCase().replace(/\\s+/g, " ");
+  return !normalized || BROAD_SECTOR_LABELS.has(normalized);
+}
 
 /** Reject broad UI buckets when a more useful specialist activity or goal is available. */
 export function plannerSpecialistSector(
@@ -56,11 +63,12 @@ export function plannerSpecialistSector(
   goalType: unknown,
   fallback: unknown = "Unclassified",
 ): string {
-  const sector = plannerSector(value, plannerSector(fallback));
-  if (!BROAD_SECTOR_LABELS.has(sector.toLowerCase())) return sector;
-  const specialist = plannerSector(goalType, plannerSector(fallback));
-  if (specialist.toLowerCase() === "specialist goal") {
-    return plannerSector(fallback, "Unclassified");
-  }
-  return specialist;
+  const sector = plannerSector(value, "");
+  if (!isNonSpecialistLabel(sector)) return sector;
+
+  const specialist = plannerSector(goalType, "");
+  if (!isNonSpecialistLabel(specialist)) return specialist;
+
+  const preservedGoal = plannerSector(fallback, "Unclassified");
+  return isNonSpecialistLabel(preservedGoal) ? "Unclassified" : preservedGoal;
 }
