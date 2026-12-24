@@ -911,7 +911,7 @@ function meaningfulTokens(text: string) {
   );
 }
 
-function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "", language = "en") {
+function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, sector = "", language = "en") {
   const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
   const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
   if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
@@ -984,7 +984,9 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
     if (planned.length && weakSpecificity / planned.length > 0.6) return "GENERIC_SESSION_TASK";
 
     // A valid-looking schedule must still contain actions from the goal's domain.
-    const normalizedCategory = String(category || b?.category || "").toLowerCase();
+    // Use the exact specialist sector here. Broad compatibility categories
+    // can apply unrelated keyword rules to interdisciplinary or unfamiliar work.
+    const normalizedSector = String(sector || b?.sector || "").toLowerCase();
     const detailText = planned.map((item: any) => [
       str(item?.task, 350),
       str(item?.purpose, 250),
@@ -998,8 +1000,8 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
         return collectActionText(action);
       }) : []),
     ].join(" ")).join(" ").toLowerCase();
-    const categoryValidationError = validateCategorySpecificDetail(normalizedCategory, detailText, planned.length);
-    if (categoryValidationError) return categoryValidationError;
+    const sectorValidationError = validateCategorySpecificDetail(normalizedSector, detailText, planned.length);
+    if (sectorValidationError) return sectorValidationError;
   }
 
   return null;
