@@ -817,8 +817,11 @@ async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
   jobs.push(isNutritionGoal && foodQuery
     ? fetchJson("https://world.openfoodfacts.org/cgi/search.pl?search_terms=" + encodeURIComponent(foodQuery) + "&search_simple=1&action=process&json=1&page_size=3&fields=product_name,brands,nutriments,code")
     : Promise.resolve(null));
-  const searchTerms = [sector && !["unclassified", "general", "specialist goal"].includes(sector.trim().toLowerCase()) ? sector : "", title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim()]
-    .filter(Boolean).join(" ").slice(0, 500);
+  const searchTerms = [
+    sector && !["unclassified", "general", "specialist goal"].includes(sector.trim().toLowerCase()) ? sector : "",
+    title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim(),
+    str(why, 240),
+  ].filter(Boolean).join(" ").slice(0, 500);
   const isPurchaseGoal = /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(title + " " + why);
   const webQuery = searchTerms + (isPurchaseGoal ? " current price cost market value" : " authoritative guide official resource tutorial");
   const videoQuery = "site:youtube.com/watch " + searchTerms + " tutorial demonstration lesson";
