@@ -1348,6 +1348,7 @@ export function GoalPlanner({
           </section>}
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-2">Outcome for this timeframe</p>
+            <p className="mb-3 text-xs text-vow-muted" data-i18n-ignore>Sector: {plan.sector || domain?.sector || 'General'} · Specialist focus: {plan.goal_type || domain?.goal_type || 'Goal-specific'}</p>
             <p className="text-lg font-medium text-vow-ink" data-i18n-ignore>{plan.outcome}</p>
             <p className="text-sm text-vow-muted mt-3" data-i18n-ignore>{plan.summary}</p>
           </section>
@@ -1359,7 +1360,7 @@ export function GoalPlanner({
           </section>
           <section className="border border-vow-border p-5">
             <p className="vow-label mb-4">Schedule · {selectedDurationLabel}</p>
-            <p className="text-xs text-vow-muted -mt-2 mb-3">Select any session to open its step-by-step details and a matching video search.</p>
+            <p className="text-xs text-vow-muted -mt-2 mb-3">Select any session to open its step-by-step details and a verified, session-specific video when one is available.</p>
             <div className="divide-y divide-vow-border">
               {plan.schedule.map((item, i) => {
                 const scheduleKey = `${item.week}-${item.day}-${i}`;
