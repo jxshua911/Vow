@@ -260,9 +260,9 @@ jobs:
             # google-calendar-auth validates JWTs itself for POST actions; GET is
             # the provider callback and is authenticated by its single-use OAuth state.
             if [ "$function" = "vow-blind-benchmark" ] || [ "$function" = "google-calendar-auth" ]; then
-              supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
             else
-              supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF"
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --yes
             fi
           done
 
