@@ -42,6 +42,7 @@ test('broad compatibility categories still map legacy sector names', () => {
 test('server goal-generation categories are broad compatibility buckets, not sector limits', () => {
   assert.equal(plannerCategory('Engineering'), 'career');
   assert.equal(plannerCategory('Public Service'), 'career');
+  assert.equal(plannerCategory('Business'), 'business');
   assert.equal(plannerCategory('Agriculture'), 'personal');
   assert.equal(plannerCategory('Health Sciences'), 'health');
   assert.equal(plannerCategory('Unknown Interdisciplinary Field'), 'general');
@@ -301,4 +302,22 @@ test('saved goal reference lists preserve podcasts as a first-class resource typ
     'utf8',
   );
   assert.match(referenceList, /\['youtube', 'instagram', 'image', 'video', 'podcast', 'link'\]/);
+});
+
+
+test('business goals remain distinct from career goals for business-specific validation', () => {
+  assert.equal(plannerCategory('Business'), 'business');
+  assert.equal(
+    validateCategorySpecificDetail('Business', 'Prepare a market analysis and validate the product offer.', 4),
+    null,
+  );
+  assert.equal(
+    validateCategorySpecificDetail('Business', 'Complete a running session and record the result.', 4),
+    'CATEGORY_DETAIL_BUSINESS',
+  );
+  const edge = readFileSync(
+    new URL('../supabase/functions/vow-goal-ai/index.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(edge, /category \(one broad compatibility bucket from fitness, learning, career, business,/);
 });
