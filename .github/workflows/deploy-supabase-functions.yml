@@ -1,6 +1,13 @@
 name: Deploy Supabase Edge Functions
 
 on:
+  push:
+    branches:
+      - capacitor-mobile
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - '.github/workflows/deploy-supabase-functions.yml'
   workflow_dispatch:
     inputs:
       function:
@@ -29,9 +36,9 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.7.0
 
       - name: Deploy changed Edge Functions
         env:
@@ -258,3 +265,140 @@ jobs:
               supabase functions deploy "$function" --project-ref "$SUPABASE_PROJECT_REF"
             fi
           done
+
+      - name: Sync remote push credentials after both functions are deployed
+        if: ${{ !inputs.verify_secrets && !inputs.restore_ai_rpc_grants && (github.event_name == 'push' || inputs.deploy_push_stack) }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+          VOW_PUSH_INTERNAL_SECRET: ${{ secrets.VOW_PUSH_INTERNAL_SECRET }}
+        run: |
+          set -euo pipefail
+
+          # Firebase service-account JSON is the only unavoidable external
+          # credential. The dispatcher secret is generated/reused below.
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::Both FIREBASE_SERVICE_ACCOUNT_JSON and ANDROID_GOOGLE_SERVICES_JSON are required before remote FCM can be enabled. Local reminders remain available."
+            exit 0
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to update Edge Function secrets."
+            exit 1
+          fi
+
+          node scripts/validate-firebase-projects.mjs
+
+          # Reuse the Vault value unless an explicit GitHub secret overrides it.
+          # This avoids rotating the dispatcher credential on every deploy.
+          existing_secret_sql="select decrypted_secret
+            from vault.decrypted_secrets
+            where name = 'vow_push_internal_secret'
+            limit 1"
+          existing_secret_payload="$(jq -n --arg query "$existing_secret_sql" '{query: $query}')"
+          existing_secret_result="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$existing_secret_payload")"
+          existing_vault_secret="$(jq -r '
+            if type == "array" then (.[0].decrypted_secret // "")
+            elif type == "object" and (.result | type == "array") then (.result[0].decrypted_secret // "")
+            else "" end
+          ' <<< "$existing_secret_result")"
+
+          VOW_PUSH_INTERNAL_SECRET="$(
+            EXISTING_VAULT_PUSH_SECRET="$existing_vault_secret" \
+              node scripts/resolve-push-internal-secret.mjs --stdout
+          )"
+          echo "::add-mask::$VOW_PUSH_INTERNAL_SECRET"
+          if [ "${#VOW_PUSH_INTERNAL_SECRET}" -lt 32 ]; then
+            echo "::error::Resolved VOW_PUSH_INTERNAL_SECRET is invalid."
+            exit 1
+          fi
+
+          SUPABASE_YES=1 supabase secrets set \
+            "FIREBASE_SERVICE_ACCOUNT_JSON=$FIREBASE_SERVICE_ACCOUNT_JSON" \
+            "VOW_PUSH_INTERNAL_SECRET=$VOW_PUSH_INTERNAL_SECRET" \
+            --remote="$SUPABASE_PROJECT_REF"
+
+          # Keep the same high-entropy dispatcher secret in Vault so pg_cron can
+          # call the Edge Function. Its encoded form is never printed.
+          encoded_secret="$(printf '%s' "$VOW_PUSH_INTERNAL_SECRET" | base64 | tr -d '\n')"
+          vault_sql="DO \\$vault\\$
+          DECLARE
+            secret_id uuid;
+            secret_value text := convert_from(decode('$encoded_secret', 'base64'), 'UTF8');
+          BEGIN
+            IF to_regclass('public.vow_push_dispatch_queue') IS NULL
+               OR to_regprocedure('public.vow_claim_push_jobs(integer)') IS NULL
+               OR to_regprocedure('public.vow_finish_push_job(uuid,text,integer,text)') IS NULL THEN
+              RAISE EXCEPTION 'Apply the remote push queue migration before enabling the dispatcher';
+            END IF;
+            SELECT id INTO secret_id
+              FROM vault.decrypted_secrets
+             WHERE name = 'vow_push_internal_secret'
+             LIMIT 1;
+            IF secret_id IS NULL THEN
+              PERFORM vault.create_secret(secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
+            ELSE
+              PERFORM vault.update_secret(secret_id, secret_value, 'vow_push_internal_secret', 'VOW remote push dispatcher shared secret');
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM cron.job WHERE jobname = 'vow-push-dispatch-every-minute'
+            ) THEN
+              PERFORM cron.schedule(
+                'vow-push-dispatch-every-minute',
+                '* * * * *',
+                \\$command\\$
+                  SELECT net.http_post(
+                    url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-dispatch-push',
+                    headers := jsonb_build_object(
+                      'Content-Type', 'application/json',
+                      'x-vow-push-secret',
+                      (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'vow_push_internal_secret')
+                    ),
+                    body := '{}'::jsonb,
+                    timeout_milliseconds := 10000
+                  );
+                \\$command\\$
+              );
+            END IF;
+          END
+          \\$vault\\$;"
+          vault_payload="$(jq -n --arg query "$vault_sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$vault_payload" >/dev/null
+
+          # Verify both Edge Function secrets and the active scheduled dispatcher.
+          runtime_secret_names="$(supabase secrets list --remote="$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
+          for secret in FIREBASE_SERVICE_ACCOUNT_JSON VOW_PUSH_INTERNAL_SECRET; do
+            if ! grep -Fxq "$secret" <<< "$runtime_secret_names"; then
+              echo "::error::Supabase runtime secret $secret was not present after synchronization."
+              exit 1
+            fi
+          done
+
+          verify_sql="select
+            exists(select 1 from vault.decrypted_secrets where name = 'vow_push_internal_secret') as vault_secret_exists,
+            exists(select 1 from cron.job where jobname = 'vow-push-dispatch-every-minute' and active = true) as dispatcher_cron_active"
+          verify_payload="$(jq -n --arg query "$verify_sql" '{query: $query}')"
+          verify_result="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$verify_payload")"
+          echo "$verify_result" | jq -e '
+            (type == "array") and (length == 1) and
+            (.[0].vault_secret_exists == true) and
+            (.[0].dispatcher_cron_active == true)
+          ' >/dev/null
+
+          echo "Remote push Firebase credential, shared secret, Vault entry and active dispatcher verified."
