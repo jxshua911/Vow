@@ -267,3 +267,12 @@ test('every initial goal clarification is classified and researched as an open-w
   assert.match(edge, /plannerSpecialistSector\(\s*b\?\.sector/);
   assert.match(edge, /knowledge_usage_note: "Entries marked retrieval_scope=cross_domain_foundation/);
 });
+
+
+test('saved goal reference lists preserve podcasts as a first-class resource type', () => {
+  const referenceList = readFileSync(
+    new URL('../src/components/GoalReferenceList.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(referenceList, /\['youtube', 'instagram', 'image', 'video', 'podcast', 'link'\]/);
+});
