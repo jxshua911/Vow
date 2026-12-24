@@ -187,7 +187,9 @@ export function analyseGoalForEvidence(input: {
 
   return {
     category: match.category,
-    sector: match.category,
+    // This is a specialist starting hint, not the broad UI category.
+    // The server still runs open-world classification for every goal.
+    sector: match.goal_type,
     goal_type: match.goal_type,
     metric: match.metric,
     evidence: match.evidence,
