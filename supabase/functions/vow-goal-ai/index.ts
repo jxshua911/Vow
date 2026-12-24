@@ -1811,6 +1811,32 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           // Invalid or non-HTTPS results are excluded.
         }
       };
+      const verifiedVideoUrls = new Set(
+        researchRows
+          .filter((row) => row.source === "Goal-specific video" && row.url)
+          .map((row) => {
+            try { return new URL(String(row.url)).toString(); } catch { return ""; }
+          })
+          .filter(Boolean)
+      );
+      const sanitizeVideoUrls = (value: any, depth = 0): void => {
+        if (!value || typeof value !== "object" || depth > 8) return;
+        if (Array.isArray(value)) {
+          value.forEach((item) => sanitizeVideoUrls(item, depth + 1));
+          return;
+        }
+        if (typeof value.video_url === "string") {
+          try {
+            const url = new URL(value.video_url).toString();
+            if (verifiedVideoUrls.has(url)) value.video_url = url;
+            else delete value.video_url;
+          } catch {
+            delete value.video_url;
+          }
+        }
+        for (const child of Object.values(value)) sanitizeVideoUrls(child, depth + 1);
+      };
+      sanitizeVideoUrls(b);
       const directVideo = researchRows.find((row) => row.source === "Goal-specific video");
       const directWebsite = researchRows.find((row) => row.source === "Goal-specific website") ||
         researchRows.find((row) => ["Open Library", "Wikipedia"].includes(String(row.source)));
