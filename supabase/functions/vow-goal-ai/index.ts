@@ -339,7 +339,59 @@ async function searchKnowledge(query: string) {
     }));
 
     const seen = new Set<string>();
-    return [...original, ...concepts]
+    const matched = [...original, ...concepts]
+      .filter((x: any) => {
+        const key = (x.domain + "|" + x.topic + "|" + x.title).toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 10);
+
+    // A finite catalogue cannot contain every legitimate specialist field.
+    // When the goal has little or no catalogue coverage, add only two explicitly
+    // labelled cross-domain foundations. These help structure execution without
+    // pretending they are subject-matter research for the user's actual sector.
+    if (matched.length >= 4) return matched;
+
+    const [projectFallback, practiceFallback] = await Promise.all([
+      clientDb.rpc("match_vow_knowledge_keyword", {
+        query_text: "project execution",
+        domain_filter: null,
+        match_count: 8,
+      }),
+      clientDb.rpc("match_vow_knowledge_keyword", {
+        query_text: "deliberate practice",
+        domain_filter: null,
+        match_count: 8,
+      }),
+    ]);
+
+    const projectPrinciple = (projectFallback.data || []).find(
+      (row: any) => row.title === "Outcome-to-deliverable progression",
+    );
+    const practicePrinciple = (practiceFallback.data || []).find(
+      (row: any) => row.title === "Deliberate practice",
+    );
+    const foundationRows = [projectPrinciple, practicePrinciple]
+      .filter(Boolean)
+      .map((x: any) => ({
+        domain: str(x.domain, 80),
+        topic: str(x.topic, 120),
+        title: str(x.title, 180),
+        content: str(x.content, 450),
+        principles: Array.isArray(x.principles) ? x.principles.slice(0, 4) : [],
+        recommended_actions: Array.isArray(x.recommended_actions)
+          ? x.recommended_actions.slice(0, 4)
+          : [],
+        metrics: Array.isArray(x.metrics) ? x.metrics.slice(0, 4) : [],
+        cautions: Array.isArray(x.cautions) ? x.cautions.slice(0, 4) : [],
+        source_url: str(x.source_url, 500),
+        retrieval_scope: "cross_domain_foundation",
+        retrieval_note: "General execution foundation only; not specialist-sector evidence.",
+      }));
+
+    return [...matched, ...foundationRows]
       .filter((x: any) => {
         const key = (x.domain + "|" + x.topic + "|" + x.title).toLowerCase();
         if (seen.has(key)) return false;
@@ -1455,6 +1507,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         why_it_matters: str(item?.why_it_matters, 240),
       })),
       knowledge,
+      knowledge_usage_note: "Entries marked retrieval_scope=cross_domain_foundation provide general execution principles only. Never present them as specialist-sector evidence or use them to override domain-specific research.",
       research,
       scope_assessment: scopeAssessment,
     };
