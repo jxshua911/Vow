@@ -57,3 +57,43 @@ export function recommendIntegrations(goals: string[]): IntegrationDefinition[] 
     .sort((a, b) => b.score - a.score || Number(b.integration.status === 'available') - Number(a.integration.status === 'available'))
     .map(({ integration }) => integration);
 }
+
+
+export interface DiscoveredGoalTool {
+  id: string;
+  url: string;
+  title: string;
+  sector: string;
+  created_at: string;
+}
+
+/** Parse saved goal-specific tool links without treating them as live account connections. */
+export function parseDiscoveredGoalTool(value: unknown): DiscoveredGoalTool | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  const id = typeof row.id === 'string' ? row.id : '';
+  const title = typeof row.title === 'string' ? row.title.trim() : '';
+  const rawUrl = typeof row.url === 'string' ? row.url : '';
+  if (!id || !title.startsWith('Suggested tool')) return null;
+
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+
+  const prefix = /^Suggested tool\\s*\\[([^\\]]+)\\]\\s*—\\s*/i.exec(title);
+  if (!prefix?.[1]?.trim()) return null;
+  const toolTitle = title.slice(prefix[0].length).trim();
+  if (!toolTitle) return null;
+
+  return {
+    id,
+    url: url.toString(),
+    title: toolTitle.slice(0, 200),
+    sector: prefix[1].trim().slice(0, 120),
+    created_at: typeof row.created_at === 'string' ? row.created_at : '',
+  };
+}
