@@ -96,3 +96,50 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  enable-auth-leaked-password-protection:
+    name: Enable and verify Supabase leaked-password protection
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'feat/vow-integrated-2.0.6-sector-release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable and verify Supabase Auth leaked-password protection
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is not configured."
+            exit 1
+          fi
+
+          endpoint="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
+          current="$(curl --fail-with-body --silent --show-error \
+            --request GET \
+            --url "$endpoint" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Accept: application/json")"
+
+          if jq -e '.password_hibp_enabled == true' <<< "$current" >/dev/null; then
+            echo "Leaked-password protection is already enabled."
+          else
+            curl --fail-with-body --silent --show-error \
+              --request PATCH \
+              --url "$endpoint" \
+              --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data '{"password_hibp_enabled":true}' >/dev/null
+            echo "Requested leaked-password protection enablement."
+          fi
+
+          verified="$(curl --fail-with-body --silent --show-error \
+            --request GET \
+            --url "$endpoint" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Accept: application/json")"
+          jq -e '.password_hibp_enabled == true' <<< "$verified" >/dev/null
+          echo "Verified: Supabase Auth leaked-password protection is enabled."
