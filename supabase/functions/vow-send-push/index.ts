@@ -2,6 +2,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parsePushRequest } from "./pushPayload.ts";
 
+// Internal FCM validation requests are non-delivering and must never prune tokens.
+
 const MAX_REQUEST_BYTES = 16 * 1024;
 const MAX_REGISTERED_DEVICES = 100;
 
