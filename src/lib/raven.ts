@@ -60,15 +60,24 @@ function weekEnd(start: Date) {
   return d;
 }
 
-function observedSessionDate(session: Session, now: Date): Date | null {
-  // Completed flexible-day sessions have no scheduled_at. Their recorded
-  // completion timestamp is the authoritative date for progress and streaks.
-  const value = session.status === 'completed'
-    ? session.completed_at || session.scheduled_at
-    : session.scheduled_at;
+function safeObservedDate(value: string | null, now: Date): Date | null {
   if (!value) return null;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date <= now ? date : null;
+}
+
+function observedSessionDate(session: Session, now: Date): Date | null {
+  // Scheduled work belongs to the week it was committed to. Flexible-day
+  // completions have no scheduled_at, so use their actual completion date.
+  return safeObservedDate(
+    session.scheduled_at || (session.status === 'completed' ? session.completed_at : null),
+    now,
+  );
+}
+
+function actualCompletionDate(session: Session, now: Date): Date | null {
+  if (session.status !== 'completed') return null;
+  return safeObservedDate(session.completed_at || session.scheduled_at, now);
 }
 
 export function buildRavenWeeks(sessions: Session[], now = new Date()): RavenWeek[] {
@@ -106,7 +115,7 @@ export function calculateStreaks(sessions: Session[], now = new Date()) {
   const completedDays = new Set(
     sessions
       .filter((session) => session.status === 'completed')
-      .map((session) => observedSessionDate(session, now))
+      .map((session) => actualCompletionDate(session, now))
       .filter((date): date is Date => date !== null)
       .map((date) => isoDate(date)),
   );
