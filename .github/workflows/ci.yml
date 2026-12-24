@@ -127,12 +127,22 @@ jobs:
           if jq -e '.password_hibp_enabled == true' <<< "$current" >/dev/null; then
             echo "Leaked-password protection is already enabled."
           else
-            curl --fail-with-body --silent --show-error \
+            patch_body="$(mktemp)"
+            patch_status="$(curl --silent --show-error --output "$patch_body" --write-out '%{http_code}' \
               --request PATCH \
               --url "$endpoint" \
               --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --header "Content-Type: application/json" \
-              --data '{"password_hibp_enabled":true}' >/dev/null
+              --data '{"password_hibp_enabled":true}' || true)"
+            if [ "$patch_status" = "402" ]; then
+              echo "::warning::Supabase Auth leaked-password protection requires a paid project plan; this project's current Free plan does not permit the setting. No Auth configuration was changed."
+              exit 0
+            fi
+            if [ "$patch_status" -lt 200 ] 2>/dev/null || [ "$patch_status" -ge 300 ] 2>/dev/null; then
+              cat "$patch_body"
+              echo "::error::Supabase Auth configuration update failed (HTTP $patch_status)."
+              exit 1
+            fi
             echo "Requested leaked-password protection enablement."
           fi
 
