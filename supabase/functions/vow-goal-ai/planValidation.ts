@@ -113,7 +113,9 @@ export function hasMeasurableEvidence(task: string): boolean {
 const CATEGORY_ALIASES: Record<string, string> = {
   learning: "study", education: "study", academic: "study", reading: "study",
   money: "financial", finance: "financial", budgeting: "financial",
-  career: "business", career_projects: "business", technology_projects: "business", projects: "business", project: "business", product: "business",
+  // Do not collapse broad career, technology, or project sectors into business.
+  // Exact business goals still use the business detail signal; other sectors remain open-world.
+  business: "business",
   creative: "skill", music: "skill", cooking: "skill", language: "skill", languages: "skill", crafts: "skill", crafts_hobbies: "skill", creative_skills: "skill", practical_skills: "skill",
   travel: "personal", personal_development: "personal", productivity: "personal", life_admin: "personal", lifeadmin: "personal",
   organisation: "home", organization: "home", household: "home",
@@ -121,11 +123,10 @@ const CATEGORY_ALIASES: Record<string, string> = {
   wellbeing: "health", wellness: "health",
   relationships: "relationship", social: "relationship", communication: "relationship",
   habits: "mindfulness", mental_wellbeing: "mindfulness",
-  technology: "business",
 };
 
 const CATEGORY_SIGNALS: Record<string, RegExp> = {
-  fitness: /\b(?:run|walk|cycle|swim|lift|squat|push.?up|pull.?up|plank|workout|training|mobility|stretch|strength|cardio|technique|warm.?up|cool.?down|interval|drill|pace|distance|exercise|recovery|rowing|rowing machine|sport|football|sailing|tennis|basketball)\b/i,
+  fitness: /\b(?:run(?:ning)?|jog(?:ging)?|walk(?:ing)?|cycl(?:e|ing)|swim(?:ming)?|lift(?:ing)?|squat|push.?up|pull.?up|plank|workout|training|mobility|stretch|strength|cardio|technique|warm.?up|cool.?down|interval|drill|pace|distance|exercise|recovery|rowing|rowing machine|sport|football|sailing|tennis|basketball)\b/i,
   study: /\b(?:solve|problem|read|chapter|revise|revision|recall|flashcards?|quiz|test|essay|summari[sz]e|explain|derive|calculate|practice|practise|questions?|notes?|worked example|mark scheme|vocabulary|grammar|concept|formula|lecture|lesson|topic|exam|course|textbook|comprehension)\b/i,
   financial: /\b(?:budget|save|saving|expense|spend|income|cost|price|money|deposit|transfer|debt|payment|transaction|invest|currency|contribution|balance|quote|purchase|cash.?flow|statement|allocation|bank|interest|repayment|subscription|savings)\b/i,
   business: /\b(?:customer|client|market|competitor|offer|product|service|sales?|revenue|interview|validate|prototype|launch|distribution|audience|conversion|pitch|outreach|feature|acceptance criteria|deliverable|test case|deploy|ship|pricing|retention|user research|roadmap|release|business model|customer support)\b/i,
