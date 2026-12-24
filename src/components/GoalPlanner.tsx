@@ -215,8 +215,7 @@ function normalizePlan(
   raw: Plan,
   durationWeeks: number,
   domain: GoalDomain,
-  goalText: string,
-  whyItMatters: string
+  goalText: string
 ): Plan | null {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.schedule) || !Array.isArray(raw.milestones))
     return null;
@@ -1011,7 +1010,7 @@ export function GoalPlanner({
       const next = data.structured as Plan;
       if (next.duration_weeks !== selectedDurationWeeks)
         throw new Error('VOW AI returned a plan for a different duration than you selected. Please try again.');
-      const normalized = normalizePlan(next, selectedDurationWeeks, domain, rawInput.trim(), why.trim());
+      const normalized = normalizePlan(next, selectedDurationWeeks, domain, rawInput.trim());
       if (!normalized) throw new Error('VOW AI returned an incomplete plan. Please try again.');
       normalized.schedule = normalized.schedule.map((item) => { const mode = modeForDay(item.day); return { ...item, schedule_mode: mode, preferred_time: mode === 'timed' ? (sessionTimes[item.day] || item.preferred_time || null) : null, scheduled_at: null }; });
       normalized.session_schedule_modes = Object.fromEntries(availableDays.map((day) => [day, modeForDay(day)]));
