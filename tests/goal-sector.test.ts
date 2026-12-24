@@ -265,6 +265,5 @@ test('every initial goal clarification is classified and researched as an open-w
   assert.match(edge, /mode === "goal-plan" \|\| mode === "goal-clarify" \|\| researchRequired/);
   assert.match(edge, /plannerSpecialistSector\(\s*r\.sector/);
   assert.match(edge, /plannerSpecialistSector\(\s*b\?\.sector/);
-  assert.match(edge, /retrieval_scope: "cross_domain_foundation"/);
-  assert.match(edge, /Never present them as specialist-sector evidence/);
+  assert.match(edge, /knowledge_usage_note: "Entries marked retrieval_scope=cross_domain_foundation/);
 });
