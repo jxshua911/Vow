@@ -547,7 +547,16 @@ export function GoalPlanner({
           if (savedDraft.answerHistory) setAnswerHistory(savedDraft.answerHistory);
           if (typeof savedDraft.isPlanFollowup === 'boolean') setIsPlanFollowup(savedDraft.isPlanFollowup);
           if (Array.isArray(savedDraft.answers)) setAnswers(savedDraft.answers);
-          if (savedDraft.domain) setDomain(savedDraft.domain);
+          if (savedDraft.domain) {
+            const savedDomain = savedDraft.domain as Partial<GoalDomain>;
+            const savedCategory = normalizeGoalCategory(savedDomain.category) || 'general';
+            const savedGoalType = normalizeGoalSector(savedDomain.goal_type, 'Personal goal');
+            setDomain({
+              category: savedCategory,
+              sector: normalizeGoalSector(savedDomain.sector, savedGoalType),
+              goal_type: savedGoalType,
+            });
+          }
           if (savedDraft.plan && Array.isArray(savedDraft.plan.schedule) && Array.isArray(savedDraft.plan.milestones)) {
             setPlan(savedDraft.plan);
           }
@@ -1359,7 +1368,6 @@ export function GoalPlanner({
               {plan.schedule.map((item, i) => {
                 const scheduleKey = `${item.week}-${item.day}-${i}`;
                 const expanded = expandedScheduleKey === scheduleKey;
-                const videoSearch = youtubeSearchReference(item.task, domain?.goal_type || 'goal-specific practice');
                 return (
                   <div key={scheduleKey} className="py-3">
                     <button
@@ -1391,13 +1399,17 @@ export function GoalPlanner({
                           <p className="text-sm leading-6 text-vow-muted" data-i18n-ignore>{item.target_metric || 'Complete the session and record what you practised.'}</p>
                         </div>
                         <p className="text-xs text-vow-muted">{item.preferred_time ? `Planned time: ${item.preferred_time} · ` : 'Day-based session · '}{item.duration_minutes} minutes</p>
-                        <button
-                          type="button"
-                          onClick={() => void openPlanReference(item.video_url || videoSearch.url)}
-                          className="text-sm text-vow-ink underline underline-offset-4"
-                        >
-                          {item.video_url && !item.video_url.includes('/results?') ? 'Watch the recommended session video' : 'Find videos for this session'}
-                        </button>
+                        {item.video_url && isDirectYoutubeVideoUrl(item.video_url) ? (
+                          <button
+                            type="button"
+                            onClick={() => void openPlanReference(item.video_url!)}
+                            className="text-sm text-vow-ink underline underline-offset-4"
+                          >
+                            Watch the recommended session video
+                          </button>
+                        ) : (
+                          <p className="text-xs text-vow-muted">No verified direct video was found for this session.</p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1493,15 +1505,8 @@ export function GoalPlanner({
         />
         <div className="max-w-xl space-y-6">
           <section className="border border-vow-border p-4" aria-live="polite">
-            <p className="vow-label mb-1">Recommended YouTube videos</p>
-            <p className="text-xs leading-5 text-vow-muted mb-3">A goal-specific video search is available now while VOW prepares your plan.</p>
-            <button
-              type="button"
-              onClick={() => void openPlanReference(youtubeSearchReference(rawInput.trim(), domain?.goal_type || '').url)}
-              className="text-sm text-vow-ink underline underline-offset-4"
-            >
-              Browse YouTube videos for this goal
-            </button>
+            <p className="vow-label mb-1">Goal-specific resources</p>
+            <p className="text-xs leading-5 text-vow-muted">As VOW builds your plan, it researches direct video links, relevant website resources and sector-specific tools. Search-result pages are not saved as recommendations.</p>
           </section>
           {clarification.questions.map((question, index) => (
             <div key={`${index}-${question}`}>
