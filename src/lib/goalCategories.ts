@@ -108,10 +108,85 @@ const CATEGORY_ALIASES: Record<string, GoalCategory> = {
   organization: 'home',
   general: 'general',
   'general goal': 'general',
+  engineering: 'career',
+  engineering projects: 'career',
+  manufacturing: 'career',
+  construction: 'career',
+  architecture: 'career',
+  law: 'career',
+  legal: 'career',
+  public service: 'career',
+  government: 'career',
+  policy: 'career',
+  research: 'learning',
+  science: 'learning',
+  mathematics: 'learning',
+  agriculture: 'personal',
+  farming: 'personal',
+  environment: 'personal',
+  sustainability: 'personal',
+  conservation: 'personal',
+  climate: 'personal',
+  volunteering: 'relationship',
+  nonprofit: 'career',
+  ngo: 'career',
+  entrepreneurship: 'career',
+  marketing: 'career',
+  sales: 'career',
+  operations: 'career',
+  management: 'career',
+  leadership: 'career',
+  finance: 'money',
+  investing: 'money',
+  accounting: 'money',
+  entrepreneurship: 'career',
+  culinary: 'creative',
+  food: 'creative',
+  hospitality: 'career',
+  tourism: 'personal',
+  culture: 'creative',
+  media: 'creative',
+  film: 'creative',
+  video: 'creative',
+  design: 'creative',
+  fashion: 'creative',
+  gaming: 'creative',
+  game development: 'career',
+  communication: 'relationship',
+  public speaking: 'relationship',
+  faith: 'personal',
+  spiritual: 'personal',
+  ministry: 'relationship',
+  parenting: 'relationship',
+  childcare: 'relationship',
+  caregiving: 'relationship',
+  logistics: 'career',
+  supply chain: 'career',
+  real estate: 'money',
+  property: 'money',
+  security: 'personal',
+  safety: 'personal',
+  transport: 'personal',
+  automotive: 'personal',
+  aviation: 'personal',
+  maritime: 'personal',
+  marine: 'personal',
+  'general goal': 'general',
 };
 
 export function normalizeGoalCategory(value: unknown): GoalCategory | null {
   const raw = String(value ?? '').trim().toLowerCase();
   if (!raw) return null;
   return CATEGORY_ALIASES[raw] ?? 'general';
+}
+
+
+/** Keeps the user's actual specialist sector even when it is not in the coarse UI category list. */
+export function normalizeGoalSector(value: unknown, fallback = 'General'): string {
+  const sector = String(value ?? '')
+    .normalize('NFKC')
+    .replace(/[\\s\\u00a0]+/g, ' ')
+    .trim()
+    .slice(0, 100);
+  return sector || fallback;
 }
