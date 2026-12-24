@@ -113,7 +113,9 @@ export function hasMeasurableEvidence(task: string): boolean {
 const CATEGORY_ALIASES: Record<string, string> = {
   learning: "study", education: "study", academic: "study", reading: "study",
   money: "financial", finance: "financial", budgeting: "financial",
-  career: "business", career_projects: "business", technology_projects: "business", projects: "business", project: "business", product: "business",
+  // Do not collapse broad career, technology, or project sectors into business.
+  // Exact business goals still use the business detail signal; other sectors remain open-world.
+  business: "business",
   creative: "skill", music: "skill", cooking: "skill", language: "skill", languages: "skill", crafts: "skill", crafts_hobbies: "skill", creative_skills: "skill", practical_skills: "skill",
   travel: "personal", personal_development: "personal", productivity: "personal", life_admin: "personal", lifeadmin: "personal",
   organisation: "home", organization: "home", household: "home",
@@ -121,7 +123,6 @@ const CATEGORY_ALIASES: Record<string, string> = {
   wellbeing: "health", wellness: "health",
   relationships: "relationship", social: "relationship", communication: "relationship",
   habits: "mindfulness", mental_wellbeing: "mindfulness",
-  technology: "business",
 };
 
 const CATEGORY_SIGNALS: Record<string, RegExp> = {
