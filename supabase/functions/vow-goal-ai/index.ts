@@ -1455,6 +1455,11 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       detectAmbiguousTerms(g?.outcome || "") ||
       hasNamedEntity ||
       /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
+    const sectorForResearch = plannerSpecialistSector(
+      domain?.sector,
+      domain?.goal_type,
+      str(g?.title || g?.outcome, 100),
+    );
     const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
       searchKnowledge(knowledgeQuery),
@@ -1462,7 +1467,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         ? researchGoalFacts(
             str(g?.title || g?.outcome, 300),
             str(g?.why_it_matters, 500),
-            str(domain?.sector || domain?.goal_type || domain?.category, 120),
+            str(sectorForResearch || domain?.category, 120),
           )
         : Promise.resolve([]),
     ]);
