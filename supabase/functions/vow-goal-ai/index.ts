@@ -2,7 +2,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
-import { plannerCategory, plannerSector } from "./goalDomain.ts";
+import { plannerCategory, plannerSector, plannerSpecialistSector } from "./goalDomain.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -1576,17 +1576,12 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       }
       r.questions = questions;
       r.category = plannerCategory(r.category || fallbackCategory);
-      r.sector = plannerSector(r.sector, plannerSector(domain?.sector, "Unclassified"));
       r.goal_type = plannerSector(r.goal_type, str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal");
-      const broadSectorLabels = new Set([
-        "fitness", "learning", "career", "creative", "mindfulness",
-        "relationship", "health", "personal", "money", "home", "general",
-      ]);
-      if (broadSectorLabels.has(r.sector.toLowerCase())) {
-        // Never save a broad compatibility bucket as though it were the user's
-        // specialist sector. Prefer the more specific activity/goal label.
-        r.sector = plannerSector(r.goal_type, "Unclassified");
-      }
+      r.sector = plannerSpecialistSector(
+        r.sector,
+        r.goal_type,
+        str(g?.title || g?.outcome, 100) || plannerSector(domain?.sector, "Unclassified"),
+      );
       const classificationConfidence = Number(r.classification_confidence);
       const domainConfidence = Number(domain?.confidence);
       r.classification_confidence = Number.isFinite(classificationConfidence)
@@ -1668,8 +1663,12 @@ Each detailed week's sessions must advance that week's focus rather than repeati
         });
       }
       b.category = plannerCategory(b?.category || domain?.category);
-      b.sector = plannerSector(b?.sector, plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)));
       b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
+      b.sector = plannerSpecialistSector(
+        b?.sector,
+        b.goal_type,
+        plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)),
+      );
 
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
