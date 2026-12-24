@@ -1504,6 +1504,8 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
     console.log("[VOW] Clarification answer summary:", { answer_count: answers.length, unresolved_count: unresolved });
     const knowledgeQuery = [
       str(g?.title || g?.outcome, 500),
+      str(domain?.sector, 120),
+      str(domain?.goal_type, 120),
       str(g?.why_it_matters, 300),
       ...answers.map((a: any) => str(a.answer, 350)),
       message.slice(0, 700),
