@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
 import { plannerCategory, plannerSector, plannerSpecialistSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
+import { selectCrossDomainKnowledgeFoundations } from '../supabase/functions/vow-goal-ai/knowledgeFallback.ts';
 import { inferGoalResourceType } from '../src/lib/goalResources.ts';
 import { parseDiscoveredGoalTool } from '../src/lib/integrations/catalog.ts';
 import { validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
@@ -146,4 +147,35 @@ test('database accepts podcast resources while preserving every existing goal re
   for (const resourceType of ['youtube', 'instagram', 'image', 'video', 'podcast', 'link']) {
     assert.ok(migration.includes(`'${resourceType}'`), `missing ${resourceType} resource type`);
   }
+});
+
+
+test('uncatalogued sectors receive only explicitly labelled general execution foundations', () => {
+  const foundations = selectCrossDomainKnowledgeFoundations(
+    [
+      { title: 'Outcome-to-deliverable progression', domain: 'projects', topic: 'project_execution',
+        content: 'Define the finished outcome and identify dependencies.',
+        principles: ['Define the finished outcome'], recommended_actions: ['Write acceptance criteria'],
+        metrics: ['deliverables completed'], cautions: ['Avoid scope that does not serve the outcome'] },
+      { title: 'Unrelated project template', domain: 'projects', topic: 'other' },
+    ],
+    [
+      { title: 'Deliberate practice', domain: 'learning', topic: 'deliberate_practice',
+        content: 'Target weaknesses and use feedback.',
+        principles: ['Target weaknesses'], recommended_actions: ['Practise a manageable chunk'],
+        metrics: ['quality repetitions'], cautions: ['High volume without attention is not deliberate practice'] },
+    ],
+  );
+
+  assert.equal(foundations.length, 2);
+  assert.deepEqual(foundations.map((item) => item.title), [
+    'Outcome-to-deliverable progression',
+    'Deliberate practice',
+  ]);
+  assert.ok(foundations.every((item) => item.retrieval_scope === 'cross_domain_foundation'));
+  assert.ok(foundations.every((item) => item.retrieval_note.includes('not specialist-sector evidence')));
+  assert.deepEqual(
+    selectCrossDomainKnowledgeFoundations([], []),
+    [],
+  );
 });
