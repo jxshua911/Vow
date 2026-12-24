@@ -58,7 +58,7 @@ const PLANNER_CATEGORIES = new Set([
   "relationship", "health", "personal", "money", "home", "general",
 ]);
 function plannerCategory(value: unknown): string {
-  const raw = str(value, 80).toLowerCase().replace(/[\\s/-]+/g, "_");
+  const raw = str(value, 80).toLowerCase().replace(/[\s/-]+/g, "_");
   const aliases: Record<string, string> = {
     sports: "fitness", sport: "fitness", exercise: "fitness", running: "fitness",
     education: "learning", study: "learning", languages: "learning", reading: "learning",
@@ -73,7 +73,7 @@ function plannerCategory(value: unknown): string {
   return PLANNER_CATEGORIES.has(mapped) ? mapped : "general";
 }
 function plannerSector(value: unknown, fallback = "Unclassified"): string {
-  const sector = str(value, 120).normalize("NFKC").replace(/\\s+/g, " ");
+  const sector = str(value, 120).normalize("NFKC").replace(/\s+/g, " ");
   return sector || fallback;
 }
 const arr = (x: unknown, n = 8) =>
