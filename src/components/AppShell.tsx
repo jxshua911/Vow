@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { BrandLogo } from './BrandLogo';
 import { IS_PREMIUM_BUILD } from '@/lib/buildTier';
 
-export type View = 'dashboard' | 'calendar' | 'goals' | 'review' | 'profile' | 'upgrade' | 'legal' | 'support';
+export type View = 'dashboard' | 'calendar' | 'goals' | 'review' | 'profile' | 'connect' | 'upgrade' | 'legal' | 'support';
 
 interface AppShellProps { currentView: View; onNavigate: (view: View) => void; children: ReactNode; }
 
