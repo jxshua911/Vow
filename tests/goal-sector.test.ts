@@ -263,7 +263,7 @@ test('every initial goal clarification is classified and researched as an open-w
   assert.match(edge, /There is no exhaustive sector list/);
   assert.match(edge, /if \(mode === "goal-clarify" \|\| !domain\?\.sector/);
   assert.match(edge, /mode === "goal-plan" \|\| mode === "goal-clarify" \|\| researchRequired/);
-  assert.match(edge, /plannerSpecialistSector\(\s*r\?\.sector/);
+  assert.match(edge, /plannerSpecialistSector\(\s*r\.sector/);
   assert.match(edge, /plannerSpecialistSector\(\s*b\?\.sector/);
   assert.match(edge, /retrieval_scope: "cross_domain_foundation"/);
   assert.match(edge, /Never present them as specialist-sector evidence/);
