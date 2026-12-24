@@ -40,3 +40,27 @@ export function plannerSector(value: unknown, fallback = "Unclassified"): string
   const sector = safeText(value, 120).normalize("NFKC").replace(/\s+/g, " ");
   return sector || fallback;
 }
+
+
+const BROAD_SECTOR_LABELS = new Set([
+  "fitness", "sports", "learning", "education", "career", "creative",
+  "mindfulness", "relationship", "personal", "money", "financial",
+  "finance", "home", "general", "business", "technology", "arts",
+  "hobbies", "wellbeing", "wellness", "productivity", "life admin",
+  "life_admin", "travel", "career/projects", "technology/projects",
+]);
+
+/** Reject broad UI buckets when a more useful specialist activity or goal is available. */
+export function plannerSpecialistSector(
+  value: unknown,
+  goalType: unknown,
+  fallback: unknown = "Unclassified",
+): string {
+  const sector = plannerSector(value, plannerSector(fallback));
+  if (!BROAD_SECTOR_LABELS.has(sector.toLowerCase())) return sector;
+  const specialist = plannerSector(goalType, plannerSector(fallback));
+  if (specialist.toLowerCase() === "specialist goal") {
+    return plannerSector(fallback, "Unclassified");
+  }
+  return specialist;
+}
