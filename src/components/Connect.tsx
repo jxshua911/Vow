@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from './AppShell';
-import { INTEGRATIONS, type IntegrationCategory } from '@/lib/integrations/catalog';
+import { INTEGRATIONS, parseDiscoveredGoalTool, type IntegrationCategory, type DiscoveredGoalTool } from '@/lib/integrations/catalog';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { App } from '@capacitor/app';
@@ -11,13 +11,7 @@ import { ArrowLeft } from '@/lib/ui-icons';
 import { openExternalLink } from '@/lib/externalLinks';
 
 type ConnectState = Record<string, 'connected' | 'setup'>;
-type GoalToolRecommendation = {
-  id: string;
-  url: string;
-  title: string;
-  sector: string;
-  created_at: string;
-};
+type GoalToolRecommendation = DiscoveredGoalTool;
 
 const categories: { id: IntegrationCategory | 'all' | 'goal-tools'; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'goal-tools', label: 'Goal tools' },
@@ -47,6 +41,13 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
   const [googleCalendarAvailable, setGoogleCalendarAvailable] = useState(false);
   const [googleCalendarError, setGoogleCalendarError] = useState('');
   const [showAll, setShowAll] = useState(() => localStorage.getItem(FIRST_VIEW_KEY) === 'true');
+
+  const categoryOptions = useMemo(() => [
+    ...categories,
+    ...Array.from(new Set(goalToolRecommendations.map((item) => item.sector)))
+      .sort((a, b) => a.localeCompare(b))
+      .map((sector) => ({ id: `sector:${sector}`, label: sector })),
+  ], [goalToolRecommendations]);
 
   useEffect(() => {
     if (!userId) {
@@ -87,22 +88,10 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
       }
       const seen = new Set<string>();
       const suggestions = (data || []).flatMap((item) => {
-        try {
-          const parsed = new URL(String(item.url || ''));
-          if (parsed.protocol !== 'https:' || seen.has(parsed.toString())) return [];
-          seen.add(parsed.toString());
-          const title = String(item.title || 'Recommended tool').trim();
-          const sectorMatch = /^Suggested tool\s*[·:]\s*([^:]+):\s*/i.exec(title);
-          return [{
-            id: String(item.id),
-            url: parsed.toString(),
-            title: title.replace(/^Suggested tool\s*[·:]\s*[^:]+:\s*/i, '') || 'Recommended tool',
-            sector: sectorMatch?.[1]?.trim() || 'Goal-specific',
-            created_at: String(item.created_at || ''),
-          }];
-        } catch {
-          return [];
-        }
+        const parsed = parseDiscoveredGoalTool(item);
+        if (!parsed || seen.has(parsed.url)) return [];
+        seen.add(parsed.url);
+        return [parsed];
       });
       setGoalToolRecommendations(suggestions);
     })();
@@ -227,7 +216,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
 
   const integrations = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = category === 'goal-tools' ? [] : INTEGRATIONS.filter((integration) => {
+    const filtered = category === 'goal-tools' || category.startsWith('sector:') ? [] : INTEGRATIONS.filter((integration) => {
       const categoryMatch = category === 'all' || integration.category === category;
       const queryMatch = !q || `${integration.name} ${integration.description} ${integration.category}`.toLowerCase().includes(q);
       return categoryMatch && queryMatch;
@@ -240,10 +229,12 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
 
   const goalTools = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const selectedSector = category.startsWith('sector:') ? category.slice('sector:'.length) : null;
     return goalToolRecommendations.filter((item) =>
-      !q || `${item.title} ${item.sector} ${item.url}`.toLowerCase().includes(q)
+      (!selectedSector || item.sector === selectedSector) &&
+      (!q || `${item.title} ${item.sector} ${item.url}`.toLowerCase().includes(q))
     );
-  }, [goalToolRecommendations, query]);
+  }, [goalToolRecommendations, query, category]);
 
   async function connectIntegration(id: string) {
     if (!session || connecting) return;
@@ -277,8 +268,8 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
     {googleCalendarError && <p role="alert" className="mb-4 border-l-2 border-vow-ink pl-3 text-xs text-vow-muted">{googleCalendarError}</p>}
     <section className="mb-8 border border-vow-border p-5 md:p-6"><h2 className="text-sm font-medium text-vow-ink mb-1">Connections and goal-specific discovery</h2><p className="text-sm text-vow-muted leading-relaxed">Verified connections show which services can actually share data with VOW. Goal-specific tools are discovered from your plans across any sector and are shown separately as external recommendations. A recommendation does not mean an account connection is available.</p></section>
     <div className="mb-5"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search connections" aria-label="Search connections" className="w-full border border-vow-border bg-transparent px-4 py-3 text-sm text-vow-ink outline-none focus:border-vow-ink" /></div>
-    <div className="flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-hide">{categories.map((item) => <button key={item.id} onClick={() => setCategory(item.id)} className={`whitespace-nowrap px-3 py-2 text-xs border transition-colors ${category === item.id ? 'border-vow-ink text-vow-ink' : 'border-vow-border text-vow-muted hover:text-vow-ink'}`}>{item.label}</button>)}</div>
-    {(category === 'all' || category === 'goal-tools') && <section className="mb-8">
+    <div className="flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-hide">{categoryOptions.map((item) => <button key={item.id} onClick={() => setCategory(item.id)} className={`whitespace-nowrap px-3 py-2 text-xs border transition-colors ${category === item.id ? 'border-vow-ink text-vow-ink' : 'border-vow-border text-vow-muted hover:text-vow-ink'}`}>{item.label}</button>)}</div>
+    {(category === 'all' || category === 'goal-tools' || category.startsWith('sector:')) && <section className="mb-8">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div><h2 className="text-sm font-medium text-vow-ink">Goal-specific tools</h2><p className="mt-1 text-xs leading-5 text-vow-muted">External tools discovered for your own goals, with the sector kept beside each recommendation.</p></div>
         <span className="shrink-0 text-[11px] text-vow-muted">{goalTools.length} saved</span>
@@ -289,7 +280,7 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
         <button type="button" onClick={() => void openExternalLink(item.url).catch(() => setGoalToolLoadError('This recommendation could not be opened.'))} className="shrink-0 border border-vow-ink px-3 py-2 text-xs text-vow-ink">Open tool</button>
       </div>)}</div> : <p className="border border-dashed border-vow-border p-4 text-xs leading-5 text-vow-muted">No saved tool recommendations yet. When VOW builds a goal plan in any sector, suitable tools discovered for that goal will appear here. Recommendations are not presented as connected services.</p>}
     </section>}
-    {category !== 'goal-tools' && <div className="space-y-2">{integrations.map((integration) => {
+    {category !== 'goal-tools' && !category.startsWith('sector:') && <div className="space-y-2">{integrations.map((integration) => {
       const isConnected = integration.id === 'google-calendar' ? googleCalendarConnected : connected[integration.id] === 'connected';
       const needsReauth = integration.id === 'google-calendar' && !isConnected && googleCalendarNeedsReauth;
       const unavailable = integration.status === 'setup-required' || (integration.id === 'google-calendar' && !googleCalendarAvailable);
@@ -299,6 +290,6 @@ export function ConnectPage({ onBack }: { onBack?: () => void }) {
         <button disabled={isConnected || unavailable || connecting === integration.id} onClick={() => connectIntegration(integration.id)} className={`shrink-0 px-3 py-2 text-xs border transition-colors ${isConnected ? 'border-vow-border text-vow-muted' : unavailable ? 'border-vow-border text-vow-muted opacity-50 cursor-not-allowed' : 'border-vow-ink text-vow-ink hover:bg-vow-border/40 disabled:opacity-50'}`}>{isConnected ? 'Connected' : unavailable ? 'Unavailable' : connecting === integration.id ? 'Connecting…' : needsReauth ? 'Reconnect' : 'Connect'}</button>
       </div>;
     })}</div>}
-    {category !== 'goal-tools' && isLimited && <div className="mt-6 flex flex-col items-center gap-2 border-t border-vow-border pt-6"><p className="text-xs text-vow-muted">Showing the connections most relevant to a first VOW setup.</p><button onClick={revealAll} className="border border-vow-ink px-4 py-2 text-xs text-vow-ink">Explore all connections</button></div>}
+    {category !== 'goal-tools' && !category.startsWith('sector:') && isLimited && <div className="mt-6 flex flex-col items-center gap-2 border-t border-vow-border pt-6"><p className="text-xs text-vow-muted">Showing the connections most relevant to a first VOW setup.</p><button onClick={revealAll} className="border border-vow-ink px-4 py-2 text-xs text-vow-ink">Explore all connections</button></div>}
   </div>;
 }
