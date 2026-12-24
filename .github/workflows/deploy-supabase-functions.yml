@@ -10,6 +10,11 @@ on:
       - '.github/workflows/deploy-supabase-functions.yml'
   workflow_dispatch:
     inputs:
+      deploy_push_stack:
+        description: 'Deploy the remote push sender and dispatcher together'
+        required: false
+        default: false
+        type: boolean
       function:
         description: 'Optional function name to deploy explicitly'
         required: false
@@ -39,12 +44,236 @@ jobs:
         uses: supabase/setup-cli@v3
         with:
           version: 3.7.0
+      - name: Apply remote push queue migration when changed
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        run: |
+          set -euo pipefail
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="${GITHUB_SHA}^"
+          fi
+          migration="supabase/migrations/20261223193706_add_remote_push_dispatch_queue.sql"
+          if ! git diff --name-only "$base" "$GITHUB_SHA" -- "$migration" | grep -Fxq "$migration"; then
+            echo "Remote push queue migration unchanged; skipping."
+            exit 0
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to apply the remote push queue migration."
+            exit 1
+          fi
+
+          migration_sql="$(cat "$migration")"
+          sql="BEGIN;
+          $migration_sql
+          INSERT INTO supabase_migrations.schema_migrations (version, name, created_by)
+          SELECT '20261223193706', 'add_remote_push_dispatch_queue', 'github-actions'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223193706'
+          );
+          COMMIT;"
+          payload="$(jq -n --arg query "$sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$payload" >/dev/null
+
+          verify_sql="select
+            to_regclass('public.vow_push_dispatch_queue') is not null as queue_exists,
+            to_regprocedure('public.vow_claim_push_jobs(integer)') is not null as claim_rpc_exists,
+            to_regprocedure('public.vow_finish_push_job(uuid,text,integer,text)') is not null as finish_rpc_exists,
+            exists(select 1 from pg_trigger where tgname = 'vow_queue_session_push' and not tgisinternal) as session_trigger_exists,
+            exists(select 1 from pg_trigger where tgname = 'vow_queue_session_action_push' and not tgisinternal) as action_trigger_exists,
+            exists(select 1 from supabase_migrations.schema_migrations where version = '20261223193706') as migration_recorded"
+          verify_payload="$(jq -n --arg query "$verify_sql" '{query: $query}')"
+          verify_result="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$verify_payload")"
+          echo "$verify_result" | jq -e '
+            (type == "array") and (length == 1) and
+            (.[0].queue_exists == true) and
+            (.[0].claim_rpc_exists == true) and
+            (.[0].finish_rpc_exists == true) and
+            (.[0].session_trigger_exists == true) and
+            (.[0].action_trigger_exists == true) and
+            (.[0].migration_recorded == true)
+          ' >/dev/null
+          echo "Remote push queue, RPCs, triggers and migration history verified."
+
+      - name: Apply remote push action index migration when changed
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        run: |
+          set -euo pipefail
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="${GITHUB_SHA}^"
+          fi
+          migration="supabase/migrations/20261223194532_index_remote_push_action_fk.sql"
+          if ! git diff --name-only "$base" "$GITHUB_SHA" -- "$migration" | grep -Fxq "$migration"; then
+            echo "Remote push action index migration unchanged; skipping."
+            exit 0
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to apply the push action index migration."
+            exit 1
+          fi
+
+          migration_sql="$(cat "$migration")"
+          sql="BEGIN;
+          $migration_sql
+          INSERT INTO supabase_migrations.schema_migrations (version, name, created_by)
+          SELECT '20261223194532', 'index_remote_push_action_fk', 'github-actions'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223194532'
+          );
+          COMMIT;"
+          payload="$(jq -n --arg query "$sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$payload" >/dev/null
+
+          verify_sql="select
+            to_regclass('public.vow_push_dispatch_action_idx') is not null as action_index_exists,
+            exists(select 1 from supabase_migrations.schema_migrations where version = '20261223194532') as migration_recorded"
+          verify_payload="$(jq -n --arg query "$verify_sql" '{query: $query}')"
+          verify_result="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$verify_payload")"
+          echo "$verify_result" | jq -e '
+            (type == "array") and (length == 1) and
+            (.[0].action_index_exists == true) and
+            (.[0].migration_recorded == true)
+          ' >/dev/null
+          echo "Remote push action foreign-key index and migration history verified."
+
+      - name: Apply private entitlement search-path hardening when changed
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        run: |
+          set -euo pipefail
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="${GITHUB_SHA}^"
+          fi
+          migration="supabase/migrations/20261223194929_harden_private_entitlement_search_path.sql"
+          if ! git diff --name-only "$base" "$GITHUB_SHA" -- "$migration" | grep -Fxq "$migration"; then
+            echo "Private entitlement search-path migration unchanged; skipping."
+            exit 0
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to apply the entitlement security migration."
+            exit 1
+          fi
+
+          migration_sql="$(cat "$migration")"
+          sql="BEGIN;
+          $migration_sql
+          INSERT INTO supabase_migrations.schema_migrations (version, name, created_by)
+          SELECT '20261223194929', 'harden_private_entitlement_search_path', 'github-actions'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223194929'
+          );
+          COMMIT;"
+          payload="$(jq -n --arg query "$sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$payload" >/dev/null
+
+          verify_sql="select
+            (select proconfig @> array['search_path=""'] from pg_proc where oid = 'private.vow_consume_entitlement(text,jsonb)'::regprocedure) as consume_path_hardened,
+            (select proconfig @> array['search_path=""'] from pg_proc where oid = 'private.vow_get_entitlement_snapshot()'::regprocedure) as snapshot_path_hardened,
+            exists(select 1 from supabase_migrations.schema_migrations where version = '20261223194929') as migration_recorded"
+          verify_payload="$(jq -n --arg query "$verify_sql" '{query: $query}')"
+          verify_result="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$verify_payload")"
+          echo "$verify_result" | jq -e '
+            (type == "array") and (length == 1) and
+            (.[0].consume_path_hardened == true) and
+            (.[0].snapshot_path_hardened == true) and
+            (.[0].migration_recorded == true)
+          ' >/dev/null
+          echo "Private entitlement search paths and migration history verified."
+
+      - name: Apply push expiry claim fix when changed
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        run: |
+          set -euo pipefail
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="${GITHUB_SHA}^"
+          fi
+          migration="supabase/migrations/20261223195158_exclude_expired_push_jobs_from_claim.sql"
+          if ! git diff --name-only "$base" "$GITHUB_SHA" -- "$migration" | grep -Fxq "$migration"; then
+            echo "Push expiry claim migration unchanged; skipping."
+            exit 0
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is required to apply the push claim migration."
+            exit 1
+          fi
+          migration_sql="$(cat "$migration")"
+          sql="BEGIN;
+          $migration_sql
+          INSERT INTO supabase_migrations.schema_migrations (version, name, created_by)
+          SELECT '20261223195158', 'exclude_expired_push_jobs_from_claim', 'github-actions'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223195158'
+          );
+          COMMIT;"
+          payload="$(jq -n --arg query "$sql" '{query: $query}')"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$payload" >/dev/null
+          verify_sql="select
+            pg_get_functiondef('public.vow_claim_push_jobs(integer)'::regprocedure) like '%scheduled_at >= pg_catalog.now() - interval ''10 minutes''%' as expired_window_guard,
+            exists(select 1 from supabase_migrations.schema_migrations where version = '20261223195158') as migration_recorded"
+          verify_payload="$(jq -n --arg query "$verify_sql" '{query: $query}')"
+          verify_result="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$verify_payload")"
+          echo "$verify_result" | jq -e '
+            (type == "array") and (length == 1) and
+            (.[0].expired_window_guard == true) and
+            (.[0].migration_recorded == true)
+          ' >/dev/null
+          echo "Push job claim expiry window and migration history verified."
 
       - name: Deploy changed Edge Functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
           DEPLOY_FUNCTION: ${{ inputs.function }}
+          DEPLOY_PUSH_STACK: ${{ inputs.deploy_push_stack }}
           VERIFY_SECRETS: ${{ inputs.verify_secrets }}
           RESTORE_AI_RPC_GRANTS: ${{ inputs.restore_ai_rpc_grants }}
         run: |
@@ -88,10 +317,10 @@ jobs:
             exit 0
           elif [ "$VERIFY_SECRETS" = "true" ]; then
             echo "Deployed Edge Functions:"
-            supabase functions list --project-ref "$SUPABASE_PROJECT_REF"
+            supabase functions list --remote="$SUPABASE_PROJECT_REF"
 
             echo "Checking required Edge Function secret names (values are never displayed):"
-            secret_names="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
+            secret_names="$(supabase secrets list --remote="$SUPABASE_PROJECT_REF" --output json | jq -r '.[].name')"
             missing=0
             required_secrets=(
               GROQ_API_KEY
@@ -109,6 +338,7 @@ jobs:
               GOOGLE_CALENDAR_CLIENT_ID
               GOOGLE_CALENDAR_CLIENT_SECRET
               GOOGLE_CALENDAR_REDIRECT_URI
+              FIREBASE_SERVICE_ACCOUNT_JSON
             )
             optional_secrets=(OPENAI_API_KEY MISTRAL_API_KEY DASHSCOPE_API_KEY AWS_BEARER_TOKEN_BEDROCK VOW_PREMIUM_YEARLY_PRODUCT_ID)
             for secret in "${required_secrets[@]}"; do
@@ -126,8 +356,20 @@ jobs:
                 echo "$secret=NOT_SET (optional provider)"
               fi
             done
+            # This internal dispatcher credential is generated and stored in Vault
+            # by the deployment workflow when Firebase push credentials are supplied.
+            if grep -Fxq "VOW_PUSH_INTERNAL_SECRET" <<< "$secret_names"; then
+              echo "VOW_PUSH_INTERNAL_SECRET=SET (workflow-managed)"
+            elif grep -Fxq "FIREBASE_SERVICE_ACCOUNT_JSON" <<< "$secret_names"; then
+              echo "VOW_PUSH_INTERNAL_SECRET=MISSING (expected after Firebase sync)"
+              missing=1
+            else
+              echo "VOW_PUSH_INTERNAL_SECRET=NOT_SET (generated after Firebase setup)"
+            fi
             exit "$missing"
 
+          elif [ "$DEPLOY_PUSH_STACK" = "true" ]; then
+            functions=(vow-send-push vow-dispatch-push)
           elif [ -n "$DEPLOY_FUNCTION" ]; then
             if [[ ! "$DEPLOY_FUNCTION" =~ ^[a-z0-9-]+$ ]] || [ ! -d "supabase/functions/$DEPLOY_FUNCTION" ]; then
               echo "Invalid or unknown Edge Function: $DEPLOY_FUNCTION" >&2
@@ -244,7 +486,7 @@ jobs:
             changed_files="$(git diff --name-only "$base" "$GITHUB_SHA" -- 'supabase/functions/*')"
             mapfile -t functions < <(
               printf '%s\n' "$changed_files" |
-                awk -F/ 'NF >= 3 {print $3}' |
+                awk -F/ 'NF >= 4 && $3 != "_shared" {print $3}' |
                 sort -u
             )
           fi
@@ -259,10 +501,11 @@ jobs:
             # Google must reach the OAuth callback without a Supabase JWT.
             # google-calendar-auth validates JWTs itself for POST actions; GET is
             # the provider callback and is authenticated by its single-use OAuth state.
-            if [ "$function" = "vow-blind-benchmark" ] || [ "$function" = "google-calendar-auth" ]; then
-              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+            if [ "$function" = "vow-blind-benchmark" ] || [ "$function" = "google-calendar-auth" ] || [ "$function" = "vow-send-push" ] || [ "$function" = "vow-dispatch-push" ]; then
+              # These functions validate their own narrowly scoped one-time/internal secrets.
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --yes --no-verify-jwt --yes
             else
-              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF" --yes
+              supabase functions deploy "$function" --remote="$SUPABASE_PROJECT_REF"
             fi
           done
 

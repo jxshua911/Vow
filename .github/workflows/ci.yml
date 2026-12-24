@@ -24,6 +24,15 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          ruby -ryaml -e '
+            Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |workflow|
+              YAML.parse_file(workflow)
+              puts "Valid workflow YAML: #{workflow}"
+            end
+          '
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -31,6 +40,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Verify Android version metadata
+        run: node scripts/verify-android-version.mjs
 
       - name: Typecheck
         run: npm run typecheck

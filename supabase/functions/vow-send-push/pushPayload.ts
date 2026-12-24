@@ -3,7 +3,6 @@ export type PushRequest = {
   title: string;
   body: string;
   data?: Record<string, string>;
-  validate_only?: boolean;
 };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -21,7 +20,6 @@ export function parsePushRequest(value: unknown): PushRequest | null {
 
   if (typeof input.user_id !== "string" || !UUID_PATTERN.test(input.user_id)) return null;
   if (typeof input.title !== "string" || typeof input.body !== "string") return null;
-  if (input.validate_only !== undefined && typeof input.validate_only !== "boolean") return null;
 
   const title = input.title.trim();
   const body = input.body.trim();
@@ -47,11 +45,5 @@ export function parsePushRequest(value: unknown): PushRequest | null {
     data = normalized;
   }
 
-  return {
-    user_id: input.user_id,
-    title,
-    body,
-    ...(data ? { data } : {}),
-    ...(input.validate_only === true ? { validate_only: true } : {}),
-  };
+  return { user_id: input.user_id, title, body, ...(data ? { data } : {}) };
 }

@@ -11,11 +11,9 @@ import { languageName, SUPPORTED_VOW_LANGUAGES } from '@/lib/i18n';
 import {
   cancelAllVowNotifications,
   clearCloudPushRegistration,
-  isRemotePushConfigured,
   requestNotificationPermission,
   getNotificationPermission,
   getNotificationPreferences,
-  setupCloudPushNotifications,
   setNotificationPreferences,
 } from '@/lib/notifications';
 
@@ -154,13 +152,8 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
       const preferences = await setNotificationPreferences({ enabled: true });
       setNotificationsEnabled(preferences.enabled && permission === 'granted');
       await refreshNotificationState();
-      if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
-        try {
-          await setupCloudPushNotifications();
-        } catch (error) {
-          console.error('[VOW] Remote push registration failed; local reminders remain enabled:', error);
-        }
-      }
+      // setNotificationPreferences performs the single FCM registration
+      // when it enables reminders. Avoid a second native token registration here.
     } catch (error) {
       console.error('[VOW] Enabling session reminders failed:', error);
       void refreshNotificationState();
