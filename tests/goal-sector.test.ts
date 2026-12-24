@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeGoalCategory, normalizeGoalSector } from '../src/lib/goalCategories.ts';
 import { plannerCategory, plannerSector } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
+import { parseDiscoveredGoalTool } from '../src/lib/integrations/catalog.ts';
 
 test('goal sectors remain open vocabulary instead of being forced into a fixed list', () => {
   const sectors = [
@@ -58,4 +59,30 @@ test('server goal-generation preserves any specialist sector independently', () 
   }
   assert.equal(plannerSector('  Marine   Engineering  '), 'Marine Engineering');
   assert.equal(plannerSector(''), 'Unclassified');
+});
+
+test('the integrations catalogue parses sector-tagged external tools without treating them as connected accounts', () => {
+  const tool = parseDiscoveredGoalTool({
+    id: 'resource-1',
+    title: 'Suggested tool [Marine conservation] — NOAA Ocean Service',
+    url: 'https://oceanservice.noaa.gov/',
+    created_at: '2026-12-24T00:00:00.000Z',
+  });
+  assert.deepEqual(tool, {
+    id: 'resource-1',
+    url: 'https://oceanservice.noaa.gov/',
+    title: 'NOAA Ocean Service',
+    sector: 'Marine conservation',
+    created_at: '2026-12-24T00:00:00.000Z',
+  });
+  assert.equal(parseDiscoveredGoalTool({
+    id: 'resource-2',
+    title: 'Suggested tool [Marine conservation] — Unsafe',
+    url: 'http://example.com',
+  }), null);
+  assert.equal(parseDiscoveredGoalTool({
+    id: 'resource-3',
+    title: 'Suggested app: not a discovered tool',
+    url: 'https://example.com/resource',
+  }), null);
 });
