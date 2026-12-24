@@ -570,7 +570,7 @@ jobs:
           # Keep the same high-entropy dispatcher secret in Vault so pg_cron can
           # call the Edge Function. Its encoded form is never printed.
           encoded_secret="$(printf '%s' "$VOW_PUSH_INTERNAL_SECRET" | base64 | tr -d '\n')"
-          vault_sql="DO \\$vault\\$
+          vault_sql="DO \$vault\$
           DECLARE
             secret_id uuid;
             secret_value text := convert_from(decode('$encoded_secret', 'base64'), 'UTF8');
@@ -595,7 +595,7 @@ jobs:
               PERFORM cron.schedule(
                 'vow-push-dispatch-every-minute',
                 '* * * * *',
-                \\$command\\$
+                \$command\$
                   SELECT net.http_post(
                     url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-dispatch-push',
                     headers := jsonb_build_object(
@@ -606,11 +606,11 @@ jobs:
                     body := '{}'::jsonb,
                     timeout_milliseconds := 10000
                   );
-                \\$command\\$
+                \$command\$
               );
             END IF;
           END
-          \\$vault\\$;"
+          \$vault\$;"
           vault_payload="$(jq -n --arg query "$vault_sql" '{query: $query}')"
           curl --fail-with-body --silent --show-error \
             --request POST \
