@@ -10,7 +10,7 @@ function safeText(value: unknown, limit: number): string {
 }
 
 export function plannerCategory(value: unknown): string {
-  const raw = safeText(value, 80).toLowerCase().replace(/[\\s/-]+/g, "_");
+  const raw = safeText(value, 80).toLowerCase().replace(/[\s/-]+/g, "_");
   const aliases: Record<string, string> = {
     sports: "fitness", sport: "fitness", exercise: "fitness", running: "fitness",
     education: "learning", study: "learning", languages: "learning", reading: "learning",
@@ -37,6 +37,6 @@ export function plannerCategory(value: unknown): string {
 
 /** Preserve the exact user-facing field independently of the broad compatibility category. */
 export function plannerSector(value: unknown, fallback = "Unclassified"): string {
-  const sector = safeText(value, 120).normalize("NFKC").replace(/\\s+/g, " ");
+  const sector = safeText(value, 120).normalize("NFKC").replace(/\s+/g, " ");
   return sector || fallback;
 }
