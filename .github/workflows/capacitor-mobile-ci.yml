@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Check out branch
         uses: actions/checkout@v4
@@ -97,30 +97,26 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Typecheck Edge Functions
+      - name: Typecheck every Supabase Edge Function
+        timeout-minutes: 25
         run: |
+          set -uo pipefail
+          mapfile -t files < <(find supabase/functions -mindepth 2 -maxdepth 2 -type f -name index.ts -print | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No Supabase Edge Function entrypoints were found."
+            exit 1
+          fi
+          echo "Typechecking ${#files[@]} Edge Function entrypoints."
           status=0
-          for file in \
-            supabase/functions/vow-goal-ai/index.ts \
-            supabase/functions/vow-send-push/index.ts \
-            supabase/functions/vow-dispatch-push/index.ts \
-            supabase/functions/vow-create-checkout/index.ts \
-            supabase/functions/vow-create-portal/index.ts \
-            supabase/functions/vow-google-play-verify/index.ts \
-            supabase/functions/vow-stripe-webhook/index.ts \
-            supabase/functions/vow-account-delete/index.ts \
-            supabase/functions/vow-account-purge-expired/index.ts \
-            supabase/functions/vow-account-deletion-confirmation-email/index.ts \
-            supabase/functions/vow-premium-confirmation-email/index.ts \
-            supabase/functions/vow-support/index.ts \
-            supabase/functions/google-calendar-auth/index.ts \
-            supabase/functions/google-calendar-events/index.ts \
-            supabase/functions/strava-oauth/index.ts \
-            supabase/functions/vow-google-play-rtdn/index.ts
-          do
-            if ! deno check --node-modules-dir=auto --no-lock "$file"; then
+          for file in "${files[@]}"; do
+            echo "::group::deno check $file"
+            if deno check --node-modules-dir=auto --no-lock "$file"; then
+              echo "PASS $file"
+            else
+              echo "::error::Deno typecheck failed: $file"
               status=1
             fi
+            echo "::endgroup::"
           done
           exit "$status"
       - name: Unit tests
