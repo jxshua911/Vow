@@ -22,6 +22,28 @@ function bearerRole(request: Request): string | null {
   }
 }
 
+
+async function dispatchVowEmail(input: Record<string, unknown>) {
+  const internalSecret = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+  if (!internalSecret || !supabaseUrl) return { accepted: false, status: "not_configured", provider_message_id: null as string | null };
+  try {
+    const response = await fetch(`${supabaseUrl}/functions/v1/vow-email-dispatch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-vow-internal-secret": internalSecret },
+      body: JSON.stringify({ action: "send", ...input }),
+    });
+    const result = await response.json().catch(() => ({}));
+    return {
+      accepted: response.ok && result?.status === "accepted",
+      status: typeof result?.status === "string" ? result.status : "failed",
+      provider_message_id: typeof result?.provider_message_id === "string" ? result.provider_message_id : null,
+    };
+  } catch {
+    return { accepted: false, status: "request_failed", provider_message_id: null as string | null };
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   // The Supabase gateway validates the JWT; require the trusted server role as
@@ -105,46 +127,35 @@ Deno.serve(async (request) => {
   ].join("\n");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p>Your <strong>VOW Premium access is now active.</strong></p><p>Your billing plan is ${escapeHtml(billingPeriod)}. ${escapeHtml(periodText)}</p><p>Open VOW to continue planning toward your goals.</p><p>If your account does not show Premium as active, reopen the app and check My Account.</p><p>VOW Support<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
 
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `vow-premium-${provider}-${providerEventId}`,
-      },
-      body: JSON.stringify({
-        from,
-        to: [user.email],
-        subject: "Your VOW Premium access is active",
-        text,
-        html,
-        tags: [{ name: "category", value: "premium-activation" }],
-      }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || typeof result?.id !== "string") {
-      await db.from("vow_payment_events").update({
-        status: "failed",
-        metadata: { ...(emailEvent.metadata || {}), provider_http_status: response.status },
-      }).eq("provider", provider).eq("provider_event_id", eventKey);
-      console.error("[VOW Premium Email] Provider did not accept the message:", response.status);
-      return json({ error: "Email delivery failed. The subscription remains active." }, 502);
-    }
+  const delivery = await dispatchVowEmail({
+    event_key: `premium-confirmation-${provider}-${providerEventId}`,
+    department: "premium",
+    email_type: "transactional",
+    template_key: "premium-activation",
+    to: user.email,
+    reply_to: "premium@vowglobal.online",
+    subject: "Your VOW Premium access is active",
+    text,
+    html,
+    metadata: { user_id: userId, provider, provider_event_id: providerEventId, billing_period: billingPeriod },
+  });
 
-    const { error: updateError } = await db.from("vow_payment_events").update({
-      status: "sent",
-      metadata: { ...(emailEvent.metadata || {}), resend_message_id: result.id },
+  if (!delivery.accepted || !delivery.provider_message_id) {
+    await db.from("vow_payment_events").update({
+      status: "failed",
+      metadata: { ...(emailEvent.metadata || {}), email_dispatch_status: delivery.status },
     }).eq("provider", provider).eq("provider_event_id", eventKey);
-    if (updateError) {
-      console.error("[VOW Premium Email] Could not record provider acceptance.");
-      return json({ error: "Email status could not be recorded." }, 503);
-    }
-    return json({ sent: true });
-  } catch {
-    await db.from("vow_payment_events").update({ status: "failed" })
-      .eq("provider", provider).eq("provider_event_id", eventKey);
-    console.error("[VOW Premium Email] Delivery request failed.");
+    console.error("[VOW Premium Email] Shared email dispatch did not accept the activation email.");
     return json({ error: "Email delivery failed. The subscription remains active." }, 502);
   }
+
+  const { error: updateError } = await db.from("vow_payment_events").update({
+    status: "sent",
+    metadata: { ...(emailEvent.metadata || {}), resend_message_id: delivery.provider_message_id },
+  }).eq("provider", provider).eq("provider_event_id", eventKey);
+  if (updateError) {
+    console.error("[VOW Premium Email] Could not record provider acceptance.");
+    return json({ error: "Email status could not be recorded." }, 503);
+  }
+  return json({ sent: true });
 });
