@@ -64,6 +64,24 @@ create table if not exists public.vow_email_webhook_events (
 create index if not exists vow_email_webhook_events_message_idx
   on public.vow_email_webhook_events(provider_message_id, processed_at desc);
 
+-- Encrypted configuration for the Resend delivery webhook. The encryption
+-- key is derived from the existing server-only VOW internal secret at runtime.
+create table if not exists public.vow_email_webhook_config (
+  id smallint primary key check (id = 1),
+  webhook_id text not null unique,
+  endpoint_url text not null,
+  signing_secret_ciphertext text not null,
+  signing_secret_nonce text not null,
+  events text[] not null,
+  enabled boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.vow_email_webhook_config enable row level security;
+revoke all on table public.vow_email_webhook_config from anon, authenticated;
+grant all on table public.vow_email_webhook_config to service_role;
+
+
 create table if not exists public.vow_email_unsubscribe_tokens (
   id uuid primary key default gen_random_uuid(),
   event_key text not null unique references public.vow_email_events(event_key) on delete cascade,
