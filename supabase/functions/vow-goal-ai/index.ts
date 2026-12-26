@@ -1794,6 +1794,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
         validationError = "MISSING_SCOPE_ADJUSTMENT";
       }
       let validationRetryRateLimited = false;
+      let validationRetryUnavailable = false;
       if (validationError && (
         validationError === "GENERIC_SESSION_TASK" ||
         validationError === "REPETITIVE_SCHEDULE" ||
@@ -1849,19 +1850,26 @@ Each detailed week's sessions must advance that week's focus rather than repeati
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError);
           validationRetryRateLimited = ["GROQ_429", "MISTRAL_429"].includes(retryErrorMessage);
+          validationRetryUnavailable = validationRetryRateLimited || retryErrorMessage === "MISTRAL_PROVIDER_ERROR_402";
           console.warn("[VOW AI] Plan quality retry failed", {
             validation_error: validationError,
-            error_code: validationRetryRateLimited ? retryErrorMessage : "PLAN_RETRY_FAILED",
+            error_code: validationRetryUnavailable ? retryErrorMessage : "PLAN_RETRY_FAILED",
           });
         }
       }
-      if (validationError && validationRetryRateLimited) {
+      if (validationError && validationRetryUnavailable) {
         await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
+        if (validationRetryRateLimited) {
+          return json(
+            { error: "VOW's planning service is temporarily busy. Your goal is saved; please try again shortly.", code: "PLAN_PROVIDER_BUSY", request_id: requestId },
+            429,
+            { "Retry-After": "30" }
+          );
+        }
         return json(
-          { error: "VOW AI is temporarily busy and could not repair the draft plan. Please try again shortly." },
-          429,
-          { "Retry-After": "30" }
+          { error: "VOW's planning service is temporarily unavailable. Your goal is saved; please try again shortly.", code: "PLAN_PROVIDER_UNAVAILABLE", request_id: requestId },
+          503
         );
       }
       if (validationError) {
