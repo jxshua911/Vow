@@ -1337,7 +1337,7 @@ export function GoalPlanner({
 
   if (planning && !clarification && !plan) return (
     <div className="vow-goal-stage max-w-xl mx-auto py-12 text-center" role="status" aria-live="polite">
-      <PageHeader title="Preparing your questions" subtitle="VOW is checking your goal and building useful follow-up questions." />
+      <PageHeader title="Preparing your questions" subtitle="VOW is reviewing your goal and preparing a few focused questions." />
       <div className="vow-loading-dots mx-auto mt-6" aria-hidden="true"><span /><span /><span /></div>
     </div>
   );
@@ -1512,7 +1512,7 @@ export function GoalPlanner({
         <div className="max-w-xl space-y-6">
           <section className="border border-vow-border p-4" aria-live="polite">
             <p className="vow-label mb-1">Goal-specific resources</p>
-            <p className="text-xs leading-5 text-vow-muted">As VOW builds your plan, it researches direct video links, relevant website resources and sector-specific tools. Search-result pages are not saved as recommendations.</p>
+            <p className="text-xs leading-5 text-vow-muted">VOW looks for useful videos, trusted website resources and tools related to your goal.</p>
           </section>
           {clarification.questions.map((question, index) => (
             <div key={`${index}-${question}`}>
