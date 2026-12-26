@@ -25,6 +25,22 @@ function bearerRole(request: Request): string | null {
   }
 }
 
+
+async function dispatchVowEmail(input: Record<string, unknown>) {
+  const internalSecret = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+  if (!internalSecret || !supabaseUrl) return { accepted: false, status: "not_configured" };
+  try {
+    const response = await fetch(`${supabaseUrl}/functions/v1/vow-email-dispatch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-vow-internal-secret": internalSecret },
+      body: JSON.stringify({ action: "send", ...input }),
+    });
+    const result = await response.json().catch(() => ({}));
+    return { accepted: response.ok && result?.status === "accepted", status: String(result?.status || "failed") };
+  } catch { return { accepted: false, status: "request_failed" }; }
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (bearerRole(request) !== "service_role") return json({ error: "Not authorized." }, 403);
@@ -70,7 +86,7 @@ Deno.serve(async (request) => {
 
   const rawName = user.user_metadata?.full_name || user.user_metadata?.name || user.email.split("@")[0];
   const displayName = String(rawName).trim().slice(0, 100) || "there";
-  const from = (Deno.env.get("VOW_SUPPORT_FROM_EMAIL") || "VOW <noreply@vowglobal.online>").trim();
+
   const restoreDate = new Date(restorableUntil).toLocaleDateString("en-US", {
     year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
   });
@@ -83,31 +99,20 @@ Deno.serve(async (request) => {
   ].join("\n");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p>We received your request to delete your VOW account.</p><p>Your account is scheduled for deletion. You have 14 days to restore it by signing back in before <strong>${escapeHtml(restoreDate)}</strong>.</p><p>If you did not request this, sign in to restore your account and contact VOW Support.</p><p>VOW Support<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
 
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `vow-account-deletion-${userId}-${Date.parse(deletedAt)}`,
-      },
-      body: JSON.stringify({
-        from,
-        to: [user.email],
-        subject: "Your VOW account deletion request",
-        text,
-        html,
-        tags: [{ name: "category", value: "account-deletion-confirmation" }],
-      }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || typeof result?.id !== "string") {
-      console.error("[VOW Account Deletion Email] Provider rejected delivery:", response.status);
-      return json({ error: "Email delivery failed." }, 502);
-    }
-    return json({ sent: true });
-  } catch {
-    console.error("[VOW Account Deletion Email] Delivery request failed.");
+  const delivery = await dispatchVowEmail({
+    event_key: `account-deletion-${userId}-${Date.parse(deletedAt)}`,
+    department: "support",
+    email_type: "transactional",
+    template_key: "account-deletion-confirmation",
+    to: user.email,
+    subject: "Your VOW account deletion request",
+    text,
+    html,
+    metadata: { user_id: userId, deleted_at: deletedAt, restorable_until: restorableUntil },
+  });
+  if (!delivery.accepted) {
+    console.error("[VOW Account Deletion Email] Shared email dispatch did not accept the message.");
     return json({ error: "Email delivery failed." }, 502);
   }
+  return json({ sent: true });
 });
