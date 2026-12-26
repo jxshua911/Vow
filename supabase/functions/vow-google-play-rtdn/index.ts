@@ -217,7 +217,7 @@ Deno.serve(async (req) => {
                 email_type: "transactional",
                 template_key: emailTemplate.template,
                 to: recipient,
-                reply_to: "premium@vowglobal.online",
+                reply_to: "vowglobalapp@gmail.com",
                 subject: emailTemplate.subject,
                 text: textBody,
                 html: htmlBody,
