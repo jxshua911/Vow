@@ -174,10 +174,73 @@ Deno.serve(async (req) => {
     });
     if (writeError) throw new Error("SUBSCRIPTION_STATE_WRITE_FAILED");
 
+    const notificationType = Number(notification.notificationType);
+    const lifecycleMessages: Record<number, { template: string; subject: string; paragraphs: string[] }> = {
+      4: { template: "premium-activation", subject: "Your VOW Premium access is active", paragraphs: ["Your VOW Premium subscription is now active.", "Open VOW and visit your dashboard to start planning with your Premium benefits."] },
+      2: { template: "premium-renewal-confirmation", subject: "Your VOW Premium subscription has renewed", paragraphs: ["Your VOW Premium subscription has renewed successfully.", "Thank you for continuing with VOW."] },
+      1: { template: "premium-payment-recovered", subject: "Your VOW Premium subscription is back on track", paragraphs: ["Your subscription payment issue has been resolved and your VOW Premium access is active again.", "You can continue planning in VOW."] },
+      3: { template: "premium-cancellation-scheduled", subject: "Your VOW Premium cancellation is scheduled", paragraphs: ["Your subscription is set not to renew.", "Your Premium access remains available until the end of the current billing period. You can check the date in VOW under My Account."] },
+      5: { template: "premium-payment-on-hold", subject: "Action needed: your VOW Premium payment is on hold", paragraphs: ["Google Play reports that your VOW Premium subscription is on hold.", "Please review your payment method and billing details in Google Play to restore your subscription."] },
+      6: { template: "premium-payment-grace-period", subject: "Please check your VOW Premium payment", paragraphs: ["Google Play reports a payment issue with your VOW Premium subscription.", "Your subscription may currently be in its grace period. Please update your payment method in Google Play to avoid losing Premium access."] },
+      7: { template: "premium-subscription-restarted", subject: "Your VOW Premium subscription has restarted", paragraphs: ["Your VOW Premium subscription has restarted successfully.", "Your Premium benefits are available again in VOW."] },
+      12: { template: "premium-subscription-revoked", subject: "Your VOW Premium subscription has ended", paragraphs: ["Your VOW Premium subscription has been revoked and is no longer active.", "Your account can continue using VOW on the available Free plan."] },
+      13: { template: "premium-subscription-expired", subject: "Your VOW Premium subscription has expired", paragraphs: ["Your VOW Premium subscription has expired.", "Your account can continue using VOW on the available Free plan. You can review your plan in My Account."] },
+    };
+
+    // The Play Developer API response above is the source of truth for the
+    // current subscription state. Email delivery is queued separately and
+    // cannot block acknowledgement of a successfully processed RTDN event.
+    const emailTemplate = lifecycleMessages[notificationType];
+    if (emailTemplate && record.user_id) {
+      const { data: userResult, error: userError } = await serviceClient.auth.admin.getUserById(record.user_id);
+      const recipient = userResult?.user?.email;
+      if (!userError && recipient) {
+        const rawName = userResult.user.user_metadata?.full_name || userResult.user.user_metadata?.name || "";
+        const displayName = String(rawName).trim().slice(0, 80);
+        const greeting = displayName ? "Hi " + displayName + "," : "Hi there,";
+        const textBody = [greeting, "", ...emailTemplate.paragraphs, "", "VOW Premium", "https://vowglobal.online"].join("\\n");
+        const safe = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+        }[character] || character));
+        const htmlBody = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>' + safe(greeting) + "</p>" + emailTemplate.paragraphs.map((p) => "<p>" + safe(p) + "</p>").join("") + '<p>VOW Premium<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>';
+        const internalSecret = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+        if (internalSecret && supabaseUrl) {
+          try {
+            const emailResponse = await fetch(supabaseUrl + "/functions/v1/vow-email-dispatch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "x-vow-internal-secret": internalSecret },
+              body: JSON.stringify({
+                action: "send",
+                event_key: "premium-google-play-" + messageId,
+                department: "premium",
+                email_type: "transactional",
+                template_key: emailTemplate.template,
+                to: recipient,
+                reply_to: "premium@vowglobal.online",
+                subject: emailTemplate.subject,
+                text: textBody,
+                html: htmlBody,
+                metadata: { user_id: record.user_id, google_play_message_id: messageId, notification_type: notificationType, product_id: productId, subscription_status: status, current_period_end: lineItem.expiryTime ?? null },
+              }),
+            });
+            const emailResult = await emailResponse.json().catch(() => ({}));
+            if (!emailResponse.ok || emailResult?.status !== "accepted") {
+              console.warn("[VOW Google Play] Premium email is queued or failed; subscription state has still been processed.");
+            }
+          } catch {
+            console.warn("[VOW Google Play] Premium email dispatch was unavailable; subscription state has still been processed.");
+          }
+        } else {
+          console.warn("[VOW Google Play] Email dispatch is not configured.");
+        }
+      }
+    }
+
     await serviceClient.from("vow_google_play_notifications")
       .update({
         purchase_token: purchaseToken,
-        notification_type: notification.notificationType ?? null,
+        notification_type: notificationType,
         event_time: decoded.eventTimeMillis
           ? new Date(Number(decoded.eventTimeMillis)).toISOString()
           : null,
