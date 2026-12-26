@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { buildSupportEmail } from './emailTemplate.ts';
 
 const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
@@ -22,8 +23,29 @@ function secretKey(): string {
   }
   return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 }
-const escapeHtml = (value: string) => value.replace(/[&<>\'\"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] || character);
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+
+
+async function dispatchVowEmail(input: Record<string, unknown>) {
+  const internalSecret = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+  if (!internalSecret || !supabaseUrl) return { accepted: false, status: "not_configured", provider_message_id: null as string | null };
+  try {
+    const response = await fetch(`${supabaseUrl}/functions/v1/vow-email-dispatch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-vow-internal-secret": internalSecret },
+      body: JSON.stringify({ action: "send", ...input }),
+    });
+    const result = await response.json().catch(() => ({}));
+    return {
+      accepted: response.ok && result?.status === "accepted",
+      status: typeof result?.status === "string" ? result.status : "failed",
+      provider_message_id: typeof result?.provider_message_id === "string" ? result.provider_message_id : null,
+    };
+  } catch {
+    return { accepted: false, status: "request_failed", provider_message_id: null as string | null };
+  }
+}
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers });
@@ -124,38 +146,61 @@ Deno.serve(async (request) => {
     }
     return true;
   };
-  const resendKey = Deno.env.get('RESEND_API_KEY')?.trim();
-  const recipient = (Deno.env.get('SUPPORT_RECIPIENT_EMAIL') || 'support@vowglobal.online').trim();
-  const from = (Deno.env.get('VOW_SUPPORT_FROM_EMAIL') || Deno.env.get('SUPPORT_FROM_EMAIL') || 'VOW Support <support@vowglobal.online>').trim();
-  if (!resendKey || !recipient || !from) {
-    const recorded = await recordDelivery({ delivery_status: 'failed', delivery_error: !resendKey ? 'Resend API key is not configured' : 'Support sender or recipient is not configured' });
-    return json({ accepted: false, persisted: true, delivery_status: recorded ? 'failed' : 'unknown', delivery_configured: false, status_recorded: recorded });
-  }
   const received = new Date(submission.created_at).toISOString();
-  const subject = `[VOW Support] ${issue.replace(/[\r\n]+/g, ' ').slice(0, 120)}`;
-  const replyInstructions = email
-    ? 'Reply directly to this email to respond to the requester; the reply-to address is set to the requester.'
-    : 'No reply email was provided, so this message does not have a requester reply-to address.';
-  const plainText = ['New support request', '', replyInstructions, '', `Name: ${name}`, `Email: ${email || 'Not provided'}`, `Issue: ${issue}`, '', 'Message', message, '', `Reference: ${submission.id}`, `Received: ${received}`].join('\n');
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;color:#111;background:#fff;line-height:1.5"><h1 style="font-size:20px;font-weight:600;margin:0 0 16px">New support request</h1><p style="padding:12px;background:#f2f5f8;border-radius:6px;font-size:14px">${escapeHtml(replyInstructions)}</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><td style="padding:6px 16px 6px 0;font-weight:600;vertical-align:top">Name</td><td style="padding:6px 0">${escapeHtml(name)}</td></tr><tr><td style="padding:6px 16px 6px 0;font-weight:600;vertical-align:top">Email</td><td style="padding:6px 0">${escapeHtml(email || 'Not provided')}</td></tr><tr><td style="padding:6px 16px 6px 0;font-weight:600;vertical-align:top">Issue</td><td style="padding:6px 0">${escapeHtml(issue)}</td></tr></table><h2 style="font-size:15px;margin:28px 0 8px">Message</h2><div style="white-space:pre-wrap;border-left:2px solid #111;padding-left:14px">${escapeHtml(message)}</div><p style="font-size:12px;color:#555;margin-top:28px">Reference: ${escapeHtml(submission.id)}<br>Received: ${escapeHtml(received)} UTC</p></div>`;
-  try {
-    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `vow-support-${submission.id}` }, body: JSON.stringify({ from, to: [recipient], reply_to: email || undefined, subject, text: plainText, html }) });
-    const providerResult = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error('[VOW Support] Email provider rejected support notification:', response.status);
-      const recorded = await recordDelivery({ delivery_status: 'failed', delivery_error: `Resend HTTP ${response.status}` });
-      return json({ accepted: false, persisted: true, delivery_status: recorded ? 'failed' : 'unknown', delivery_configured: true, status_recorded: recorded });
-    }
-    const deliveryId = typeof providerResult?.id === 'string' ? providerResult.id.trim() : '';
-    if (!deliveryId) {
-      const recorded = await recordDelivery({ delivery_status: 'failed', delivery_error: 'Resend returned no message ID; provider acceptance could not be tracked' });
-      console.error('[VOW Support] Resend returned success without a message ID.');
-      return json({ accepted: false, persisted: true, delivery_status: recorded ? 'failed' : 'unknown', delivery_configured: true, status_recorded: recorded });
-    }
-    const recorded = await recordDelivery({ delivery_status: 'accepted', delivery_id: deliveryId, delivery_error: null });
-    return json({ accepted: true, persisted: true, delivery_status: 'accepted', status_recorded: recorded });
-  } catch (_error) {
-    const recorded = await recordDelivery({ delivery_status: 'failed', delivery_error: 'Resend request failed; check provider logs before retrying' });
-    return json({ accepted: false, persisted: true, delivery_status: recorded ? 'failed' : 'unknown', delivery_configured: true, status_recorded: recorded });
+  const { subject, text: plainText, html } = buildSupportEmail({
+    name,
+    email,
+    issue,
+    message,
+    submissionId: submission.id,
+    receivedAt: received,
+  });
+
+  const notification = await dispatchVowEmail({
+    event_key: `support-request-${submission.id}`,
+    department: "support",
+    email_type: "transactional",
+    template_key: "support-request-notification",
+    to: "support@vowglobal.online",
+    reply_to: email || "support@vowglobal.online",
+    subject,
+    text: plainText,
+    html,
+    metadata: { support_submission_id: submission.id, user_id: user.id },
+  });
+
+  const recorded = await recordDelivery({
+    delivery_status: notification.accepted ? "accepted" : "failed",
+    delivery_id: notification.provider_message_id,
+    delivery_error: notification.accepted ? null : `Shared email dispatch ${notification.status}`,
+  });
+
+  const displayName = String(user.user_metadata?.full_name || user.user_metadata?.name || "").trim().slice(0, 80);
+  const greeting = displayName ? `Hi ${displayName},` : "Hi there,";
+  const acknowledgement = await dispatchVowEmail({
+    event_key: `support-request-ack-${submission.id}`,
+    department: "support",
+    email_type: "transactional",
+    template_key: "support-request-acknowledgement",
+    to: user.email || email,
+    subject: "We received your VOW Support request",
+    text: `${greeting}\n\nThank you for contacting VOW Support. Your request has been received and saved. Our team will review it.\n\nReference: ${submission.id}\n\nVOW Support\nhttps://vowglobal.online`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>${greeting}</p><p>Thank you for contacting VOW Support. Your request has been received and saved. Our team will review it.</p><p style="font-size:12px;color:#666">Reference: ${submission.id}</p><p>VOW Support<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`,
+    metadata: { support_submission_id: submission.id, user_id: user.id },
+  });
+
+  if (!notification.accepted) {
+    console.error("[VOW Support] Shared email dispatch did not accept the support notification.");
+    return json({ accepted: false, persisted: true, delivery_status: notification.status, delivery_configured: notification.status !== "not_configured", status_recorded: recorded });
   }
+  if (!acknowledgement.accepted) {
+    console.error("[VOW Support] Customer acknowledgement email was not accepted.");
+  }
+  return json({
+    accepted: true,
+    persisted: true,
+    delivery_status: "accepted",
+    status_recorded: recorded,
+    acknowledgement_status: acknowledgement.status,
+  });
 });
