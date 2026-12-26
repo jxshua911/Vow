@@ -18,10 +18,27 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[c] || c));
 
+
+async function dispatchVowEmail(input: Record<string, unknown>) {
+  const internalSecret = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+  if (!internalSecret || !supabaseUrl) return { accepted: false, status: "not_configured" };
+  try {
+    const response = await fetch(`${supabaseUrl}/functions/v1/vow-email-dispatch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-vow-internal-secret": internalSecret },
+      body: JSON.stringify({ action: "send", ...input }),
+    });
+    const result = await response.json().catch(() => ({}));
+    return { accepted: response.ok && result?.status === "accepted", status: String(result?.status || "failed"), duplicate: result?.duplicate === true };
+  } catch {
+    return { accepted: false, status: "request_failed" };
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json({ error: "Sign in to continue." }, 401);
 
@@ -49,45 +66,30 @@ Deno.serve(async (request) => {
 
   const displayNameRaw = user.user_metadata?.full_name || user.user_metadata?.name || user.email.split("@")[0];
   const displayName = String(displayNameRaw).trim().slice(0, 100) || "there";
-  const from = Deno.env.get("PREMIUM_FROM_EMAIL") || "VOW Premium <premium@vowglobal.online>";
   const subject = "Your VOW Premium access is active";
   const text = [
-    `Hi ${displayName},`,
-    "",
-    "Your VOW account has been updated successfully. Premium access is now active.",
-    "",
-    "Open VOW and visit your dashboard to start planning with your Premium benefits.",
-    "",
-    'If your account does not show "Premium · Active", reopen the app and check My Account.',
-    "",
-    "Thanks for being part of VOW.",
-    "",
-    "VOW Support",
-    "https://vowglobal.online",
+    `Hi ${displayName},`, "",
+    "Your VOW account has been updated successfully. Premium access is now active.", "",
+    "Open VOW and visit your dashboard to start planning with your Premium benefits.", "",
+    'If your account does not show "Premium · Active", reopen the app and check My Account.', "",
+    "Thanks for being part of VOW.", "", "VOW Premium", "https://vowglobal.online",
   ].join("\n");
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p>Your VOW account has been updated successfully. <strong>Premium access is now active.</strong></p><p>Open VOW and visit your dashboard to start planning with your Premium benefits.</p><p>If your account does not show “Premium · Active”, reopen the app and check My Account.</p><p>Thanks for being part of VOW.</p><p>VOW Support<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
-
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to: [user.email],
-        subject,
-        text,
-        html,
-        tags: [{ name: "category", value: "premium-activation" }],
-      }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error("[VOW Premium Email] Provider rejected delivery:", response.status, result?.message || result?.name || "unknown");
-      return json({ sent: false, error: "The email provider could not accept this message. Check the verified sender domain and Resend configuration." }, 502);
-    }
-    return json({ sent: true, message: "Premium activation email accepted for delivery." });
-  } catch (error) {
-    console.error("[VOW Premium Email] Delivery request failed:", error instanceof Error ? error.message : "unknown error");
-    return json({ sent: false, error: "Email delivery is temporarily unavailable." }, 502);
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p>Your VOW account has been updated successfully. <strong>Premium access is now active.</strong></p><p>Open VOW and visit your dashboard to start planning with your Premium benefits.</p><p>If your account does not show “Premium · Active”, reopen the app and check My Account.</p><p>Thanks for being part of VOW.</p><p>VOW Premium<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
+  const periodKey = typeof snapshot?.current_period_end === "string" ? snapshot.current_period_end : "current";
+  const delivery = await dispatchVowEmail({
+    event_key: `premium-self-service-${user.id}-${periodKey}`,
+    department: "premium",
+    email_type: "transactional",
+    template_key: "premium-activation",
+    to: user.email,
+    subject,
+    text,
+    html,
+    metadata: { user_id: user.id, source: "premium-email-endpoint" },
+  });
+  if (!delivery.accepted) {
+    console.error("[VOW Premium Email] Shared email dispatch did not accept the activation email.");
+    return json({ sent: false, status: delivery.status, error: "Premium activation email could not be queued." }, 502);
   }
+  return json({ sent: true, message: "Premium activation email accepted for delivery." });
 });
