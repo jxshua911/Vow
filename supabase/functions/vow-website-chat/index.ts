@@ -61,7 +61,7 @@ async function dispatchVowEmail(input: Record<string, unknown>) {
 
 async function sendContactNotification(input: { id: string; name: string; email: string; subject: string; message: string; channel: ContactChannel }) {
   const isGeneral = input.channel === "general";
-  const recipient = isGeneral ? "vowglobalapp@gmail.com" : "support@vowglobal.online";
+  const recipient = "vowglobalapp@gmail.com";
   const department = isGeneral ? "hello" : "support";
   const label = isGeneral ? "Enquiry" : "Support";
   const safeName = escapeHtml(input.name || "Not provided");
