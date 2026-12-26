@@ -145,12 +145,12 @@ export function ReviewPage() {
       const earnedRavenAwards = getRavenAwards(ravenSnapshot, storedRavenAwards);
       const ravenWeek = ravenSnapshot.recent_weeks.find((week) => week.week_start === weekStart);
       const ravenSummary = ravenWeek ? [
-        `Raven progress signal: ${ravenSnapshot.score}/100 (${ravenSnapshot.trend === 'new' ? 'new baseline' : ravenSnapshot.trend === 'up' ? 'improving' : ravenSnapshot.trend === 'down' ? 'needs attention' : 'holding steady'}).`,
+        `VOW progress signal: ${ravenSnapshot.score}/100 (${ravenSnapshot.trend === 'new' ? 'new baseline' : ravenSnapshot.trend === 'up' ? 'improving' : ravenSnapshot.trend === 'down' ? 'needs attention' : 'holding steady'}).`,
         `Consistency: ${ravenWeek.completed} of ${ravenWeek.committed} observed sessions completed; current streak ${ravenSnapshot.current_streak} days.`,
         ...ravenSnapshot.signals.slice(0, 3),
       ].join('\n') : 'Raven progress signal: no completed or due sessions have been recorded for this week yet.';
-      const baseCoachingText = allSessions.length === 0 ? "" : buildCoachingText(weekSessions, patterns, settings, whyItMatters);
-      const coachingText = [baseCoachingText, ravenSummary].filter(Boolean).join('\n\n');
+      const baseCoachingText = weekSessions.length === 0 ? "" : buildCoachingText(weekSessions, patterns, settings, whyItMatters);
+      const coachingText = weekSessions.length === 0 ? "" : [baseCoachingText, ravenSummary].filter(Boolean).join('\n\n');
 
       const recommendations = patterns.map((p) => ({
         title: p.description,
@@ -220,7 +220,7 @@ export function ReviewPage() {
         }, { onConflict: 'user_id,week_start' });
         if (ravenSnapshotError) {
           console.warn('[VOW] Raven weekly snapshot could not be saved from Weekly Review:', ravenSnapshotError.message);
-          setActionError('Your weekly review was saved, but VOW could not update the progress snapshot. Open Progress and refresh to retry.');
+          setActionError('Your weekly review was saved, but VOW could not refresh the progress summary. Try refreshing this review.');
         }
       }
       if (earnedRavenAwards.length > 0) {
@@ -236,7 +236,7 @@ export function ReviewPage() {
         );
         if (ravenAwardError) {
           console.warn('[VOW] Raven awards could not be saved from Weekly Review:', ravenAwardError.message);
-          setActionError('Your weekly review was saved, but VOW could not update progress awards. Open Progress and refresh to retry.');
+          setActionError('Your weekly review was saved, but VOW could not refresh the progress awards. Try refreshing this review.');
         }
       }
       if (planningReservationId) {
@@ -426,7 +426,7 @@ function ReviewContent({ review }: { review: Review }) {
   return (
     <div className="space-y-10">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-vow-border border border-vow-border"><MetricCell label="Sessions planned" value={review.committed_count} /><MetricCell label="Sessions completed" value={review.completed_count} /><MetricCell label="Sessions missed" value={review.missed_count} /><MetricCell label="Sessions rescheduled" value={review.moved_count} /></div><p className="text-xs text-vow-muted mt-2">These numbers count individual sessions during this week, not goals. “Rescheduled” means a session was moved to a different time.</p>
-      {review.committed_count > 0 ? <div className="flex items-center gap-8"><div className="relative w-20 h-20 flex-shrink-0"><svg className="w-20 h-20 -rotate-90" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#E2E2DF" strokeWidth="2" /><circle cx="50" cy="50" r="44" fill="none" stroke="#111111" strokeWidth="2" strokeLinecap="square" strokeDasharray={`${(review.completion_pct / 100) * 276.46} 276.46`} className="transition-all duration-1000" /></svg><div className="absolute inset-0 flex items-center justify-center"><span className="text-lg vow-heading text-vow-ink">{Math.round(review.completion_pct)}%</span></div></div><div><p className="vow-label mb-1">Completion rate</p><p className="text-sm text-vow-ink">You completed {review.completed_count} of {review.committed_count} sessions.</p></div></div> : <div className="bg-vow-surface/45 border border-vow-border p-5"><p className="vow-label mb-2">First week</p><p className="text-sm text-vow-ink">This is your first review. Complete your commitments this week and VOW will use your actual progress to shape what comes next.</p></div>}
+      {review.committed_count > 0 ? <div className="flex items-center gap-8"><div className="relative w-20 h-20 flex-shrink-0"><svg className="w-20 h-20 -rotate-90" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#E2E2DF" strokeWidth="2" /><circle cx="50" cy="50" r="44" fill="none" stroke="#111111" strokeWidth="2" strokeLinecap="square" strokeDasharray={`${(review.completion_pct / 100) * 276.46} 276.46`} className="transition-all duration-1000" /></svg><div className="absolute inset-0 flex items-center justify-center"><span className="text-lg vow-heading text-vow-ink">{Math.round(review.completion_pct)}%</span></div></div><div><p className="vow-label mb-1">Completion rate</p><p className="text-sm text-vow-ink">You completed {review.completed_count} of {review.committed_count} sessions.</p></div></div> : <div className="bg-vow-surface/45 border border-vow-border p-5"><p className="vow-label mb-2">First week</p><p className="text-sm text-vow-ink">No sessions were scheduled during this week. Once you add a plan and complete some sessions, VOW will use that activity to make future reviews more useful.</p></div>}
       <div className="grid md:grid-cols-2 gap-px bg-vow-border border border-vow-border">{review.biggest_win && <div className="bg-vow-bg p-5"><p className="vow-label mb-2">Biggest win</p><p className="text-sm text-vow-ink">{review.biggest_win}</p></div>}{review.biggest_setback && <div className="bg-vow-bg p-5"><p className="vow-label mb-2">Biggest setback</p><p className="text-sm text-vow-ink">{review.biggest_setback}</p></div>}</div>
       {review.coaching_text?.trim() && !review.coaching_text.startsWith("No sessions were completed this week.") && <div className="border-t border-vow-border pt-8"><p className="vow-label mb-4">Your coach</p><div className="text-sm text-vow-ink whitespace-pre-wrap leading-relaxed">{review.coaching_text}</div></div>}
       {commitments.length > 0 && <div className="border-t border-vow-border pt-8"><p className="vow-label mb-4">Proposed next week</p><div className="space-y-px border border-vow-border">{commitments.map((c, i) => <div key={i} className="bg-vow-bg px-4 py-3 flex items-center justify-between"><div className="min-w-0 flex-1"><div className="text-sm text-vow-ink truncate" data-i18n-ignore>{c.goal_title}</div>{c.notes && <div className="text-xs text-vow-muted mt-0.5" data-i18n-ignore>{c.notes}</div>}</div><div className="text-sm text-vow-ink font-medium flex-shrink-0 ml-3">{c.sessions_per_week}x/week</div></div>)}</div></div>}
