@@ -5,9 +5,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 const DEPARTMENTS = {
-  hello: { from: "VOW Team <hello@vowglobal.online>", replyTo: "hello@vowglobal.online" },
-  support: { from: "VOW Support <support@vowglobal.online>", replyTo: "support@vowglobal.online" },
-  premium: { from: "VOW Premium <premium@vowglobal.online>", replyTo: "premium@vowglobal.online" },
+  hello: { from: "VOW Team <hello@vowglobal.online>", replyTo: "vowglobalapp@gmail.com" },
+  support: { from: "VOW Support <support@vowglobal.online>", replyTo: "vowglobalapp@gmail.com" },
+  premium: { from: "VOW Premium <premium@vowglobal.online>", replyTo: "vowglobalapp@gmail.com" },
 } as const;
 
 type Department = keyof typeof DEPARTMENTS;
