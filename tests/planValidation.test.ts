@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessGoalScope, ensureCompleteActionTree, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
+import { assessGoalScope, ensureCompleteActionTree, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, repairReusableSessionTemplates, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
 
 const task = (title: string) => ({
   type: 'task',
@@ -216,4 +216,50 @@ test('uses milestones when the model omits all focus statements', () => {
   ]);
   assert.match(expanded[0], /First checkpoint/);
   assert.match(expanded[1], /Final checkpoint/);
+});
+
+
+test('repairs missing reusable templates from valid detailed sessions for the same day', () => {
+  const actions = [
+    task('Interview five potential customers'),
+    task('Record willingness to pay'),
+    task('Compare the responses against the proposed pricing'),
+  ];
+  const plan: Record<string, unknown> = {
+    session_templates: [{ day: 'Monday', task: 'Prepare customer interviews', actions }],
+    weekly_session_templates: [{
+      week: 1,
+      sessions: [
+        { day: 'Wednesday', task: 'Interview potential users', purpose: 'Validate demand', target_metric: 'Five interviews', duration_minutes: 45, actions },
+        { day: 'Friday', task: 'Compare pricing feedback', purpose: 'Refine the offer', target_metric: 'Three pricing insights', duration_minutes: 45, actions },
+      ],
+    }],
+  };
+
+  const missing = repairReusableSessionTemplates(plan, ['Monday', 'Wednesday', 'Friday']);
+
+  assert.deepEqual(missing, []);
+  const templates = plan.session_templates as Array<Record<string, unknown>>;
+  assert.deepEqual(templates.map((item) => item.day), ['Monday', 'Wednesday', 'Friday']);
+  assert.deepEqual(templates[1].actions, actions);
+  assert.deepEqual(templates[2].actions, actions);
+});
+
+test('does not repair a missing reusable template from an incomplete detailed session', () => {
+  const plan: Record<string, unknown> = {
+    session_templates: [{ day: 'Monday', task: 'Prepare interviews', actions: [
+      task('Prepare the interview guide'),
+      task('Run the interviews'),
+      task('Summarise the responses'),
+    ] }],
+    weekly_session_templates: [{
+      week: 1,
+      sessions: [{ day: 'Wednesday', task: 'Interview users', actions: [task('Only one action')] }],
+    }],
+  };
+
+  const missing = repairReusableSessionTemplates(plan, ['Monday', 'Wednesday']);
+
+  assert.deepEqual(missing, ['Wednesday']);
+  assert.deepEqual((plan.session_templates as Array<Record<string, unknown>>).map((item) => item.day), ['Monday']);
 });
