@@ -42,13 +42,140 @@ function adminClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+function toBase64(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes));
+}
+function fromBase64(value: string) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+async function webhookCryptoKey(internalSecret: string) {
+  const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("vow-email-webhook-config-v1:" + internalSecret));
+  return crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+async function encryptSigningSecret(signingSecret: string, internalSecret: string) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const key = await webhookCryptoKey(internalSecret);
+  const ciphertext = await crypto.subtle.encrypt({
+    name: "AES-GCM", iv: nonce, additionalData: new TextEncoder().encode("vow-email-webhook-config-v1"),
+  }, key, new TextEncoder().encode(signingSecret));
+  return { nonce: toBase64(nonce), ciphertext: toBase64(new Uint8Array(ciphertext)) };
+}
+async function decryptSigningSecret(ciphertext: string, nonce: string, internalSecret: string) {
+  const key = await webhookCryptoKey(internalSecret);
+  const plaintext = await crypto.subtle.decrypt({
+    name: "AES-GCM", iv: fromBase64(nonce), additionalData: new TextEncoder().encode("vow-email-webhook-config-v1"),
+  }, key, fromBase64(ciphertext));
+  return new TextDecoder().decode(plaintext);
+}
+async function getSigningSecret(db: ReturnType<typeof adminClient>, internalSecret: string) {
+  const envSecret = Deno.env.get("RESEND_WEBHOOK_SECRET")?.trim();
+  if (envSecret) return envSecret;
+  const { data, error } = await db.from("vow_email_webhook_config")
+    .select("signing_secret_ciphertext,signing_secret_nonce")
+    .eq("id", 1).eq("enabled", true).maybeSingle();
+  if (error || !data) return "";
+  try {
+    return await decryptSigningSecret(data.signing_secret_ciphertext, data.signing_secret_nonce, internalSecret);
+  } catch {
+    console.error("[VOW Email Webhook] Stored webhook signing secret could not be decrypted.");
+    return "";
+  }
+}
+async function registerResendWebhook(db: ReturnType<typeof adminClient>, internalSecret: string) {
+  const apiKey = Deno.env.get("RESEND_API_KEY")?.trim() || "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+  if (!apiKey || !supabaseUrl) return json({ configured: false, error: "Resend API configuration is missing." }, 503);
+  const endpoint = supabaseUrl.replace(/\/$/, "") + "/functions/v1/vow-email-webhook";
+  const events = ["email.sent", "email.delivered", "email.delivery_delayed", "email.bounced", "email.complained", "email.failed"];
+
+  let webhook: Record<string, unknown> | null = null;
+  const listResponse = await fetch("https://api.resend.com/webhooks?limit=100", {
+    headers: { Authorization: "Bearer " + apiKey },
+  });
+  const listBody = await listResponse.json().catch(() => ({}));
+  if (listResponse.ok) {
+    const listData = Array.isArray(listBody?.data) ? listBody.data : Array.isArray(listBody) ? listBody : [];
+    webhook = listData.find((item: Record<string, unknown>) => item.endpoint === endpoint) || null;
+  } else if (listResponse.status === 401 || listResponse.status === 403) {
+    return json({ configured: false, error: "The configured Resend key cannot manage webhooks. A full-access key or a webhook created in the Resend dashboard is required." }, 403);
+  } else {
+    return json({ configured: false, error: "Resend webhook configuration could not be checked." }, 502);
+  }
+
+  if (webhook && typeof webhook.signing_secret !== "string") {
+    const id = typeof webhook.id === "string" ? webhook.id : "";
+    if (id) {
+      const detailsResponse = await fetch("https://api.resend.com/webhooks/" + encodeURIComponent(id), {
+        headers: { Authorization: "Bearer " + apiKey },
+      });
+      const detailsBody = await detailsResponse.json().catch(() => ({}));
+      if (detailsResponse.ok) webhook = detailsBody?.data || detailsBody;
+    }
+  }
+
+  if (!webhook || typeof webhook.signing_secret !== "string") {
+    const createResponse = await fetch("https://api.resend.com/webhooks", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint, events }),
+    });
+    const createBody = await createResponse.json().catch(() => ({}));
+    if (!createResponse.ok) {
+      if (createResponse.status === 401 || createResponse.status === 403) {
+        return json({ configured: false, error: "The configured Resend key cannot manage webhooks. A full-access key or a webhook created in the Resend dashboard is required." }, 403);
+      }
+      console.error("[VOW Email Webhook] Resend did not accept webhook registration; HTTP", createResponse.status);
+      return json({ configured: false, error: "Resend did not accept webhook registration." }, 502);
+    }
+    webhook = createBody?.data || createBody;
+  }
+
+  const webhookId = typeof webhook?.id === "string" ? webhook.id : "";
+  const signingSecret = typeof webhook?.signing_secret === "string" ? webhook.signing_secret : "";
+  if (!webhookId || !signingSecret.startsWith("whsec_")) {
+    return json({ configured: false, error: "Resend did not return a usable webhook signing secret." }, 502);
+  }
+  const encrypted = await encryptSigningSecret(signingSecret, internalSecret);
+  const { error: saveError } = await db.from("vow_email_webhook_config").upsert({
+    id: 1, webhook_id: webhookId, endpoint_url: endpoint,
+    signing_secret_ciphertext: encrypted.ciphertext, signing_secret_nonce: encrypted.nonce,
+    events, enabled: true, updated_at: new Date().toISOString(),
+  }, { onConflict: "id" });
+  if (saveError) throw new Error("EMAIL_WEBHOOK_CONFIG_SAVE_FAILED");
+  return json({ configured: true, webhook_id: webhookId, endpoint, events, signing_secret_stored_encrypted: true });
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  const webhookSecret = Deno.env.get("RESEND_WEBHOOK_SECRET")?.trim() || "";
-  if (!webhookSecret) return json({ error: "Webhook verification is not configured." }, 503);
-
   const raw = await request.text();
   if (new TextEncoder().encode(raw).byteLength > 256 * 1024) return json({ error: "Payload too large." }, 413);
+
+  const expectedInternal = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+  const providedInternal = request.headers.get("x-vow-internal-secret")?.trim() || "";
+  if (expectedInternal && constantTimeEqual(providedInternal, expectedInternal)) {
+    let command: Record<string, unknown>;
+    try { command = JSON.parse(raw); } catch { return json({ error: "Invalid internal request." }, 400); }
+    if (command.action === "register") {
+      try { return await registerResendWebhook(adminClient(), expectedInternal); }
+      catch {
+        console.error("[VOW Email Webhook] Internal registration failed.");
+        return json({ configured: false, error: "Webhook registration could not be completed." }, 500);
+      }
+    }
+    if (command.action === "status") {
+      const { data, error } = await adminClient().from("vow_email_webhook_config")
+        .select("webhook_id,endpoint_url,events,enabled,updated_at").eq("id", 1).maybeSingle();
+      if (error) return json({ configured: false }, 503);
+      return json({ configured: Boolean(data?.enabled), webhook: data || null });
+    }
+    return json({ error: "Unsupported internal action." }, 400);
+  }
+
+  const internalSecret = expectedInternal;
+  const db = adminClient();
+  const webhookSecret = await getSigningSecret(db, internalSecret);
+  if (!webhookSecret) return json({ error: "Webhook verification is not configured." }, 503);
   if (!(await verifySvix(raw, request, webhookSecret))) return json({ error: "Invalid webhook signature." }, 400);
 
   let event: Record<string, unknown>;
@@ -60,7 +187,6 @@ Deno.serve(async (request: Request) => {
   if (!eventId || !eventType || !messageId) return json({ error: "Incomplete email event." }, 400);
 
   try {
-    const db = adminClient();
     const inserted = await db.from("vow_email_webhook_events").insert({
       provider_event_id: eventId, event_type: eventType, provider_message_id: messageId, payload: {
         type: eventType, email_id: messageId,
