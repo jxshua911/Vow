@@ -272,7 +272,19 @@ export function CalendarPage() {
     const normalizeTitle = (value: string) => value.trim().toLocaleLowerCase()
       .replace(/^vow\s*[·:-]\s*/i, '')
       .replace(/\s+/g, ' ');
-    const combined: CalendarEvent[] = [...googleEvents, ...nativeEvents];
+    const nativeExternalEvents = nativeEvents.filter((event) => {
+      const isVowPrefixed = /^vow\\s*[·:-]\\s*/i.test(String(event.summary || ''));
+      if (!isVowPrefixed) return true;
+      const eventStart = eventDate(event)?.getTime();
+      const mirrorsVowSession = sessions.some((item) => {
+        if (!item.scheduled_at || eventStart == null) return false;
+        const sessionStart = new Date(item.scheduled_at).getTime();
+        return Number.isFinite(sessionStart) && Math.abs(eventStart - sessionStart) <= 5 * 60 * 1000;
+      });
+      const hasVowDescription = /commitment created from VOW\\./i.test(String(event.description || ''));
+      return !mirrorsVowSession && !hasVowDescription;
+    });
+    const combined: CalendarEvent[] = [...googleEvents, ...nativeExternalEvents];
     const seen: CalendarEvent[] = [];
     for (const event of combined) {
       const title = normalizeTitle(String(event.summary || ''));

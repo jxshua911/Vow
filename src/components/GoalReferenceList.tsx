@@ -15,7 +15,7 @@ function referencesFromPlan(value: unknown): GoalResource[] {
     if (!url.startsWith('https://')) return [];
     const title = 'title' in reference && typeof reference.title === 'string' ? reference.title : null;
     const resourceType = 'resource_type' in reference ? reference.resource_type : null;
-    const allowedTypes = ['youtube', 'instagram', 'image', 'video', 'link'];
+    const allowedTypes = ['youtube', 'instagram', 'image', 'video', 'podcast', 'link'];
     return [{
       id: url || `plan-reference-${index}`,
       url,

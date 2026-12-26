@@ -50,3 +50,28 @@ test('relative-date empty labels and translated Today use the selected locale', 
     setActiveLanguage(original);
   }
 });
+
+
+test('new onboarding and reminder copy is translated in every launch language', () => {
+  const original = getActiveLanguage();
+  const expected = {
+    sw: { dashboard: 'Dashibodi', quiet: 'Hakuna muda wa utulivu uliowekwa.' },
+    fr: { dashboard: 'Tableau de bord', quiet: 'Aucune période de silence n’est définie.' },
+    ar: { dashboard: 'لوحة التحكم', quiet: 'لم يتم تعيين فترة هدوء.' },
+    es: { dashboard: 'Panel', quiet: 'No hay un período de silencio configurado.' },
+  } as const;
+  try {
+    for (const locale of locales) {
+      setActiveLanguage(locale);
+      if (locale === 'en') {
+        assert.equal(translateUiText(locale, 'Dashboard'), 'Dashboard');
+        assert.equal(translateUiText(locale, 'No quiet period is set.'), 'No quiet period is set.');
+      } else {
+        assert.equal(translateUiText(locale, 'Dashboard'), expected[locale].dashboard);
+        assert.equal(translateUiText(locale, 'No quiet period is set.'), expected[locale].quiet);
+      }
+    }
+  } finally {
+    setActiveLanguage(original);
+  }
+});

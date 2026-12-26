@@ -113,7 +113,9 @@ export function hasMeasurableEvidence(task: string): boolean {
 const CATEGORY_ALIASES: Record<string, string> = {
   learning: "study", education: "study", academic: "study", reading: "study",
   money: "financial", finance: "financial", budgeting: "financial",
-  career: "business", career_projects: "business", technology_projects: "business", projects: "business", project: "business", product: "business",
+  // Do not collapse broad career, technology, or project sectors into business.
+  // Exact business goals still use the business detail signal; other sectors remain open-world.
+  business: "business",
   creative: "skill", music: "skill", cooking: "skill", language: "skill", languages: "skill", crafts: "skill", crafts_hobbies: "skill", creative_skills: "skill", practical_skills: "skill",
   travel: "personal", personal_development: "personal", productivity: "personal", life_admin: "personal", lifeadmin: "personal",
   organisation: "home", organization: "home", household: "home",
@@ -121,11 +123,10 @@ const CATEGORY_ALIASES: Record<string, string> = {
   wellbeing: "health", wellness: "health",
   relationships: "relationship", social: "relationship", communication: "relationship",
   habits: "mindfulness", mental_wellbeing: "mindfulness",
-  technology: "business",
 };
 
 const CATEGORY_SIGNALS: Record<string, RegExp> = {
-  fitness: /\b(?:run|walk|cycle|swim|lift|squat|push.?up|pull.?up|plank|workout|training|mobility|stretch|strength|cardio|technique|warm.?up|cool.?down|interval|drill|pace|distance|exercise|recovery|rowing|rowing machine|sport|football|sailing|tennis|basketball)\b/i,
+  fitness: /\b(?:run(?:ning)?|jog(?:ging)?|walk(?:ing)?|cycl(?:e|ing)|swim(?:ming)?|lift(?:ing)?|squat|push.?up|pull.?up|plank|workout|training|mobility|stretch|strength|cardio|technique|warm.?up|cool.?down|interval|drill|pace|distance|exercise|recovery|rowing|rowing machine|sport|football|sailing|tennis|basketball)\b/i,
   study: /\b(?:solve|problem|read|chapter|revise|revision|recall|flashcards?|quiz|test|essay|summari[sz]e|explain|derive|calculate|practice|practise|questions?|notes?|worked example|mark scheme|vocabulary|grammar|concept|formula|lecture|lesson|topic|exam|course|textbook|comprehension)\b/i,
   financial: /\b(?:budget|save|saving|expense|spend|income|cost|price|money|deposit|transfer|debt|payment|transaction|invest|currency|contribution|balance|quote|purchase|cash.?flow|statement|allocation|bank|interest|repayment|subscription|savings)\b/i,
   business: /\b(?:customer|client|market|competitor|offer|product|service|sales?|revenue|interview|validate|prototype|launch|distribution|audience|conversion|pitch|outreach|feature|acceptance criteria|deliverable|test case|deploy|ship|pricing|retention|user research|roadmap|release|business model|customer support)\b/i,
@@ -142,12 +143,28 @@ function normalizeCategory(category: string): string {
   return CATEGORY_ALIASES[normalized] || normalized;
 }
 
+const SAFE_COMPATIBILITY_FALLBACKS = new Set([
+  "fitness", "study", "financial", "skill", "mindfulness",
+  "relationship", "health", "home", "business",
+]);
+
 export function validateCategorySpecificDetail(
   category: string,
   detailText: string,
   _plannedSessionCount: number,
+  compatibilityCategory = "",
 ): string | null {
-  const normalized = normalizeCategory(category);
+  const specialist = normalizeCategory(category);
+  const compatibility = normalizeCategory(compatibilityCategory);
+  // Use a direct specialist validator when one exists. Otherwise fall back
+  // only to a narrow, meaningful compatibility bucket. Broad labels such as
+  // career/personal/general are deliberately excluded so they cannot impose
+  // unrelated checks on open-world sectors.
+  const normalized = CATEGORY_SIGNALS[specialist]
+    ? specialist
+    : SAFE_COMPATIBILITY_FALLBACKS.has(compatibility) && CATEGORY_SIGNALS[compatibility]
+      ? compatibility
+      : specialist;
   const signal = CATEGORY_SIGNALS[normalized];
   if (!signal || typeof detailText !== "string" || !detailText.trim()) return null;
   return signal.test(detailText) ? null : "CATEGORY_DETAIL_" + normalized.toUpperCase();
@@ -223,4 +240,65 @@ export function ensureCompleteActionTree(
   _context: { task: string; purpose?: string; targetMetric?: string; substeps?: string[] },
 ): Array<Record<string, unknown>> {
   return hasCompleteActionTree(actions) ? actions as Array<Record<string, unknown>> : [];
+}
+
+
+const PLAN_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function canonicalPlanDay(value: unknown): string | null {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return PLAN_DAYS.find((day) => day.toLowerCase() === normalized || day.slice(0, 3).toLowerCase() === normalized) ?? null;
+}
+
+/**
+ * Reuse the model's detailed weekly session for a day when its separate
+ * reusable template is missing. This is a deterministic structural repair:
+ * it never invents actions or turns an incomplete action tree into a valid one.
+ */
+export function repairReusableSessionTemplates(plan: unknown, selectedDays: string[]): string[] {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
+    return selectedDays.map(canonicalPlanDay).filter((day): day is string => Boolean(day));
+  }
+
+  const value = plan as Record<string, unknown>;
+  const days = [...new Set(selectedDays.map(canonicalPlanDay).filter((day): day is string => Boolean(day)))];
+  const byDay = new Map<string, Record<string, unknown>>();
+  const reusable = Array.isArray(value.session_templates) ? value.session_templates : [];
+
+  for (const item of reusable) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const template = item as Record<string, unknown>;
+    const day = canonicalPlanDay(template.day);
+    if (day && hasCompleteActionTree(template.actions) && !byDay.has(day)) {
+      byDay.set(day, { ...template, day });
+    }
+  }
+
+  const detailedWeeks = Array.isArray(value.weekly_session_templates)
+    ? [...value.weekly_session_templates]
+        .filter((week) => week && typeof week === "object" && !Array.isArray(week))
+        .sort((a, b) => Number((a as Record<string, unknown>).week || 1) - Number((b as Record<string, unknown>).week || 1))
+    : [];
+
+  for (const day of days) {
+    if (byDay.has(day)) continue;
+    let source: Record<string, unknown> | null = null;
+    for (const week of detailedWeeks) {
+      const sessions = (week as Record<string, unknown>).sessions;
+      if (!Array.isArray(sessions)) continue;
+      const candidate = sessions.find((session) => {
+        if (!session || typeof session !== "object" || Array.isArray(session)) return false;
+        const item = session as Record<string, unknown>;
+        return canonicalPlanDay(item.day) === day && hasCompleteActionTree(item.actions);
+      });
+      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+        source = candidate as Record<string, unknown>;
+        break;
+      }
+    }
+    if (source) byDay.set(day, { ...source, day });
+  }
+
+  value.session_templates = days.map((day) => byDay.get(day)).filter((item): item is Record<string, unknown> => Boolean(item));
+  return days.filter((day) => !byDay.has(day));
 }

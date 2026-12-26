@@ -1,7 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, repairReusableSessionTemplates, validateCategorySpecificDetail } from "./planValidation.ts";
+import { plannerCategory, plannerSector, plannerSpecialistSector } from "./goalDomain.ts";
+import { selectCrossDomainKnowledgeFoundations } from "./knowledgeFallback.ts";
+import { collectGoalSafetyText } from "./inputSafety.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -50,6 +53,7 @@ const db = () =>
   });
 const str = (x: unknown, n = 500) =>
   typeof x === "string" ? x.trim().slice(0, n) : "";
+
 const arr = (x: unknown, n = 8) =>
   Array.isArray(x)
     ? x
@@ -159,18 +163,18 @@ function clarificationFallback(goal: string, category: string, selectedDays: str
     };
   }
 
-  const startingPointQuestion = normalizedCategory.includes("sport")
-    ? "What is your current fitness or skill level for this activity?"
-    : normalizedCategory.includes("language")
-    ? "What can you currently understand or say in this language?"
-    : normalizedCategory.includes("education") || normalizedCategory.includes("learning")
-    ? "What have you already studied or practised in this subject?"
-    : normalizedCategory.includes("career")
-    ? "What experience or qualifications do you already have for this next step?"
-    : normalizedCategory.includes("creative") || normalizedCategory.includes("craft")
-    ? "What have you already made or practised in this area?"
-    : normalizedCategory.includes("finance")
-    ? "What is your current starting point or monthly amount you can set aside?"
+  const startingPointQuestion = normalizedCategory === "fitness"
+    ? "What is your current experience or starting point in this activity?"
+    : normalizedCategory === "learning"
+    ? "What have you already studied, practised or completed in this subject?"
+    : normalizedCategory === "career"
+    ? "What experience, resources or qualifications do you already have for this next step?"
+    : normalizedCategory === "creative"
+    ? "What have you already made, performed or practised in this area?"
+    : normalizedCategory === "money"
+    ? "What is your current financial starting point, in the currency you use?"
+    : normalizedCategory === "health"
+    ? "What relevant professional guidance or existing routine should VOW account for?"
     : "What have you already tried, and what is your current starting point?";
   const timingQuestion = hasDeadline
     ? "What makes your target date important, and is it flexible?"
@@ -337,7 +341,40 @@ async function searchKnowledge(query: string) {
     }));
 
     const seen = new Set<string>();
-    return [...original, ...concepts]
+    const matched = [...original, ...concepts]
+      .filter((x: any) => {
+        const key = (x.domain + "|" + x.topic + "|" + x.title).toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 10);
+
+    // A finite catalogue cannot contain every legitimate specialist field.
+    // When the goal has little or no catalogue coverage, add only two explicitly
+    // labelled cross-domain foundations. These help structure execution without
+    // pretending they are subject-matter research for the user's actual sector.
+    if (matched.length >= 4) return matched;
+
+    const [projectFallback, practiceFallback] = await Promise.all([
+      clientDb.rpc("match_vow_knowledge_keyword", {
+        query_text: "project execution",
+        domain_filter: null,
+        match_count: 8,
+      }),
+      clientDb.rpc("match_vow_knowledge_keyword", {
+        query_text: "deliberate practice",
+        domain_filter: null,
+        match_count: 8,
+      }),
+    ]);
+
+    const foundationRows = selectCrossDomainKnowledgeFoundations(
+      (projectFallback.data || []) as any[],
+      (practiceFallback.data || []) as any[],
+    );
+
+    return [...matched, ...foundationRows]
       .filter((x: any) => {
         const key = (x.domain + "|" + x.topic + "|" + x.title).toLowerCase();
         if (seen.has(key)) return false;
@@ -732,7 +769,7 @@ async function ai(req: Request, userId: string, parentRequestId: string, message
     await releaseGuardrail(userId, requestId);
   }
 }
-async function researchGoalFacts(goalTitle: string, why: string) {
+async function researchGoalFacts(goalTitle: string, why: string, sector = "") {
   const title = str(goalTitle, 300);
   if (!title) return [];
   const sources: Array<{ source: string; title: string; summary: string; url: string }> = [];
@@ -791,14 +828,29 @@ async function researchGoalFacts(goalTitle: string, why: string) {
   jobs.push(isNutritionGoal && foodQuery
     ? fetchJson("https://world.openfoodfacts.org/cgi/search.pl?search_terms=" + encodeURIComponent(foodQuery) + "&search_simple=1&action=process&json=1&page_size=3&fields=product_name,brands,nutriments,code")
     : Promise.resolve(null));
-  const searchTerms = title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim();
+  // Only the goal title and sector are sent to public search; personal context
+  // (why_it_matters) stays inside the authenticated VOW planning request.
+  const searchTerms = [
+    sector && !["unclassified", "general", "specialist goal"].includes(sector.trim().toLowerCase()) ? sector : "",
+    title.replace(/^\s*(?:i want to|i want|want to|save up to buy|save up for|save up to|save for|buy|purchase|learn about|learn|train for|prepare for)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "").trim(),
+  ].filter(Boolean).join(" ").slice(0, 500);
   const isPurchaseGoal = /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(title + " " + why);
-  const researchSuffix = isPurchaseGoal ? " current price cost market value" : " authoritative guide beginner steps";
-  const webSearchPromise = searchTerms
-    ? fetchText("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(searchTerms + researchSuffix))
-    : Promise.resolve("");
-  const [bookData, wikiData, foodData, webSearchResult] = await Promise.all([...jobs, webSearchPromise]);
+  const webQuery = searchTerms + (isPurchaseGoal ? " current price cost market value" : " authoritative guide official resource tutorial");
+  const videoQuery = "site:youtube.com/watch " + searchTerms + " tutorial demonstration lesson";
+  const podcastQuery = searchTerms + " expert podcast episode interview discussion";
+  const toolQuery = searchTerms + " official software platform tool app service";
+  const ddg = (query: string) => "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+  const [bookData, wikiData, foodData, webSearchResult, videoSearchResult, podcastSearchResult, toolSearchResult] = await Promise.all([
+    ...jobs,
+    searchTerms ? fetchText(ddg(webQuery), 3500) : Promise.resolve(""),
+    searchTerms ? fetchText(ddg(videoQuery), 3500) : Promise.resolve(""),
+    searchTerms ? fetchText(ddg(podcastQuery), 3500) : Promise.resolve(""),
+    searchTerms ? fetchText(ddg(toolQuery), 3500) : Promise.resolve(""),
+  ]);
   const webSearchHtml = typeof webSearchResult === "string" ? webSearchResult : "";
+  const videoSearchHtml = typeof videoSearchResult === "string" ? videoSearchResult : "";
+  const podcastSearchHtml = typeof podcastSearchResult === "string" ? podcastSearchResult : "";
+  const toolSearchHtml = typeof toolSearchResult === "string" ? toolSearchResult : "";
   const docs = Array.isArray((bookData as any)?.docs) ? (bookData as any).docs.slice(0, 3) : [];
   for (const doc of docs) {
     const bookTitle = str(doc?.title, 180);
@@ -825,24 +877,48 @@ async function researchGoalFacts(goalTitle: string, why: string) {
     return { source: "Wikipedia", title: pageTitle, summary: extract, url: pageUrl };
   }));
   sources.push(...summaries.filter((item): item is { source: string; title: string; summary: string; url: string } => Boolean(item)));
-  const webResults: Array<{ source: string; title: string; summary: string; url: string }> = [];
-  const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = resultPattern.exec(webSearchHtml)) && webResults.length < 4) {
-    let url = match[1].replace(/&amp;/g, "&");
-    const redirected = /[?&]uddg=([^&]+)/.exec(url);
-    if (redirected) {
-      try { url = decodeURIComponent(redirected[1]); } catch { /* Keep original URL if decoding fails. */ }
+  type ResearchHit = { source: string; title: string; summary: string; url: string };
+  function parseSearchResults(html: string, source: string, limit: number, kind: "video" | "website" | "podcast" | "tool"): ResearchHit[] {
+    const found: ResearchHit[] = [];
+    const resultPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = resultPattern.exec(html)) && found.length < limit) {
+      let url = match[1].replace(/&amp;/g, "&");
+      const redirected = /[?&]uddg=([^&]+)/.exec(url);
+      if (redirected) {
+        try { url = decodeURIComponent(redirected[1]); } catch { /* Keep original URL if decoding fails. */ }
+      }
+      const titleText = cleanHtml(match[2]).slice(0, 180);
+      const tail = html.slice(match.index, match.index + 5000);
+      const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div)>/i.exec(tail);
+      const summary = snippetMatch ? cleanHtml(snippetMatch[1]).slice(0, 700) : "";
+      try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        if (parsed.protocol !== "https:" || !titleText || !summary) continue;
+        if (["duckduckgo.com", "html.duckduckgo.com"].includes(host)) continue;
+        if (kind === "video") {
+          const directVideo = (host === "youtu.be" && parsed.pathname.split("/").filter(Boolean).length === 1) ||
+            ((host === "youtube.com" || host.endsWith(".youtube.com")) && parsed.pathname === "/watch" && Boolean(parsed.searchParams.get("v")));
+          if (!directVideo) continue;
+        } else {
+          if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtu.be") continue;
+          if ((kind === "website" || kind === "podcast") && parsed.pathname === "/" && !parsed.search) continue;
+          const podcastText = (titleText + " " + summary).toLowerCase();
+          if (kind === "podcast" && !["podcast", "episode", "listen", "audio", "show", "interview"].some((term) => podcastText.includes(term))) continue;
+        }
+        found.push({ source, title: titleText, summary, url: parsed.toString() });
+      } catch {
+        continue;
+      }
     }
-    const titleText = cleanHtml(match[2]).slice(0, 180);
-    const tail = webSearchHtml.slice(match.index, match.index + 5000);
-    const snippetMatch = /<(?:a|div)[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div)>/i.exec(tail);
-    const summary = snippetMatch ? cleanHtml(snippetMatch[1]).slice(0, 700) : "";
-    if (/^https?:\/\//i.test(url) && titleText && summary) {
-      webResults.push({ source: "Web search", title: titleText, summary, url });
-    }
+    return found;
   }
-  sources.push(...webResults);
+  const videoResults = parseSearchResults(videoSearchHtml, "Goal-specific video", 3, "video");
+  const webResults = parseSearchResults(webSearchHtml, "Goal-specific website", 4, "website");
+  const podcastResults = parseSearchResults(podcastSearchHtml, "Goal-specific podcast", 3, "podcast");
+  const toolResults = parseSearchResults(toolSearchHtml, "Goal-specific tool", 3, "tool");
+  sources.push(...videoResults, ...webResults, ...podcastResults, ...toolResults);
   const products = Array.isArray((foodData as any)?.products) ? (foodData as any).products.slice(0, 3) : [];
   for (const product of products) {
     const productName = str(product?.product_name, 140);
@@ -861,7 +937,7 @@ async function researchGoalFacts(goalTitle: string, why: string) {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 5);
+  }).slice(0, 12);
 }
 
 function meaningfulTokens(text: string) {
@@ -876,7 +952,7 @@ function meaningfulTokens(text: string) {
   );
 }
 
-function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, category = "", language = "en") {
+function validatePlan(b: any, w: number, ds: string[], goalContext = "", scheduleTimesEnabled = true, sector = "", language = "en", compatibilityCategory = "") {
   const milestones = Array.isArray(b?.milestones) ? b.milestones : [];
   const weekly = Array.isArray(b?.weekly_session_templates) ? b.weekly_session_templates : [];
   if (milestones.length < 2) return "INSUFFICIENT_MILESTONES";
@@ -949,7 +1025,9 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
     if (planned.length && weakSpecificity / planned.length > 0.6) return "GENERIC_SESSION_TASK";
 
     // A valid-looking schedule must still contain actions from the goal's domain.
-    const normalizedCategory = String(category || b?.category || "").toLowerCase();
+    // Use the exact specialist sector here. Broad compatibility categories
+    // can apply unrelated keyword rules to interdisciplinary or unfamiliar work.
+    const normalizedSector = String(sector || b?.sector || "").toLowerCase();
     const detailText = planned.map((item: any) => [
       str(item?.task, 350),
       str(item?.purpose, 250),
@@ -963,8 +1041,8 @@ function validatePlan(b: any, w: number, ds: string[], goalContext = "", schedul
         return collectActionText(action);
       }) : []),
     ].join(" ")).join(" ").toLowerCase();
-    const categoryValidationError = validateCategorySpecificDetail(normalizedCategory, detailText, planned.length);
-    if (categoryValidationError) return categoryValidationError;
+    const sectorValidationError = validateCategorySpecificDetail(normalizedSector, detailText, planned.length, compatibilityCategory);
+    if (sectorValidationError) return sectorValidationError;
   }
 
   return null;
@@ -1078,6 +1156,68 @@ function schedule(b: any, w: number, ds: string[], startDate: string, scheduleTi
   return out;
 }
 
+
+async function moderateGoalPayload(req: Request, payload: Record<string, unknown>, userId: string, requestId: string, mode: string) {
+  const text = collectGoalSafetyText(payload);
+  if (!text) return { allowed: true as const };
+
+  const apiKey = req.headers.get("apikey") ||
+    Deno.env.get("SUPABASE_ANON_KEY") ||
+    (() => {
+      try {
+        return JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}").default || "";
+      } catch {
+        return "";
+      }
+    })();
+  const baseUrl = Deno.env.get("SUPABASE_URL");
+  if (!baseUrl || !apiKey) {
+    await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "error", 0, "CONTENT_SAFETY_UNAVAILABLE");
+    return { allowed: false as const, response: json({ error: "VOW could not complete its safety check. Please try again.", code: "CONTENT_SAFETY_UNAVAILABLE" }, 503) };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const response = await fetch(baseUrl.replace(/\/+$/, "") + "/functions/v1/vow-content-safety", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: req.headers.get("Authorization") || "",
+        apikey: apiKey,
+      },
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || typeof result.status !== "string") {
+      await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "error", 0, "CONTENT_SAFETY_UNAVAILABLE");
+      return { allowed: false as const, response: json({ error: "VOW could not complete its safety check. Please try again.", code: "CONTENT_SAFETY_UNAVAILABLE" }, 503) };
+    }
+
+    if (result.status !== "safe") {
+      const code = "CONTENT_SAFETY_" + String(result.status).toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 24);
+      await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "blocked", 0, code);
+      return {
+        allowed: false as const,
+        response: json({
+          error: typeof result.message === "string" && result.message
+            ? result.message
+            : "Please revise this request before continuing.",
+          code,
+          safety_status: result.status,
+        }, 403),
+      };
+    }
+    return { allowed: true as const };
+  } catch {
+    await record(userId, requestId, mode === "goal-replan" ? "goal-plan" : (mode as "goal-clarify" | "goal-plan" | "chat"), "error", 0, "CONTENT_SAFETY_UNAVAILABLE");
+    return { allowed: false as const, response: json({ error: "VOW could not complete its safety check. Please try again.", code: "CONTENT_SAFETY_UNAVAILABLE" }, 503) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -1138,6 +1278,8 @@ Deno.serve(async (req) => {
     if (rawTitle.length > 300 || rawWhy.length > 500 || rawMessage.length > 3000)
       return json({ error: "One or more planning inputs are too long." }, 413);
     const message0 = str(rawMessage, 3000);
+    const safety = await moderateGoalPayload(req, p as Record<string, unknown>, uid, requestId, mode);
+    if (!safety.allowed) return safety.response;
     if (mode !== "chat" && !str(g?.title || g?.outcome, 300))
       return json(
         { error: "A goal description is required for planning." },
@@ -1352,24 +1494,6 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
             .filter((r: any) => /^https?:\/\//i.test(r.url))
         : [],
       message = message0;
-    const scopeAssessment = assessGoalScope(
-      str(g?.title || g?.outcome, 300),
-      w,
-      str(domain?.category, 80),
-    );
-    const clean = answers.map((item: any) => String(item.answer ?? "").trim());
-    const unknown = /^(i\s*(don['']?t|do not)\s*know|not sure|unsure|unknown|n\/a)$/i;
-    const isUnanswered = (a: string) => !a || unknown.test(a);
-    const unresolved = clean.filter(isUnanswered).length;
-    console.log("[VOW] Clarification answer summary:", { answer_count: answers.length, unresolved_count: unresolved });
-    const knowledgeQuery = [
-      str(g?.title || g?.outcome, 500),
-      str(g?.why_it_matters, 300),
-      ...answers.map((a: any) => str(a.answer, 350)),
-      message.slice(0, 700),
-    ]
-      .filter(Boolean)
-      .join(" ");
     const titleForResearch = str(g?.title || g?.outcome, 300);
     const hasNamedEntity = /(?:^|\s)[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*(?=$|\s)/.test(titleForResearch.split(/\s+/).slice(1).join(" "));
     const researchRequired =
@@ -1378,11 +1502,97 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       detectAmbiguousTerms(g?.outcome || "") ||
       hasNamedEntity ||
       /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
+    console.log("[VOW AI] Initial domain.category:", domain?.category);
+    let fallbackCategory = plannerCategory(domain?.category, rawTitle);
+    domain.category = fallbackCategory;
+    domain.sector = plannerSector(domain?.sector, str(domain?.goal_type, 100) || "Unclassified");
+    console.log("[VOW AI] Initial open-world domain:", {
+      category: domain.category,
+      sector: domain.sector,
+      goal_type: domain.goal_type,
+    });
+    // Every goal receives specialist-sector classification. The deterministic
+    // catalogue is a useful starting signal, never proof that the goal belongs
+    // to a complete list of known sectors.
+    if (mode === "goal-clarify" || !domain?.sector || domain.sector === "Unclassified" || !str(domain?.goal_type, 100)) {
+      try {
+        console.log("[VOW AI] Classifying an uncatalogued goal sector...");
+        const classResult = await ai(req, uid, requestId, [
+          {
+            role: "system",
+            content: `You are VOW's open-world goal-domain classifier. There is no exhaustive sector list. Identify the exact real-world sector or field implied by the user's goal, including unfamiliar, niche, interdisciplinary, emerging or future-facing fields. Never force a goal into the nearest example or replace an unknown field with personal development. Return ONLY JSON with: category (one broad compatibility bucket from fitness, learning, career, business, creative, mindfulness, relationship, health, personal, money, home, general), sector (the specific field/industry/domain, up to 100 characters), goal_type (the exact specialist activity or outcome, up to 100 characters), confidence (0 to 1). The sector is open vocabulary; examples such as agriculture, engineering, law, science, maritime, public service, caregiving, manufacturing, hospitality, environment, arts, logistics, finance and education are examples only, not a closed list. Do not return a broad compatibility category such as "fitness", "career", "learning" or "personal" as the sector. Identify the specific applied discipline, profession, practice, industry or field indicated by the actual goal. A specific activity label is acceptable when that is the most accurate level (for example, endurance running, conversational Spanish, marine conservation, contract law, or embedded systems engineering). Use the supplied goal, context and clarification answers to classify accurately. Treat app or product monetization, revenue strategy, pricing, subscriptions, payment processing and customer acquisition as business goals; distinguish these from career goals such as finding a job, earning a promotion or developing professional skills. The subsequent research pass will use this classification to retrieve sector-specific evidence. If the user's meaning is genuinely unclear, preserve the most likely sector and a low confidence rather than inventing a different one.`
+          },
+          { role: "user", content: JSON.stringify({
+            goal: str(g?.title || g?.outcome, 300),
+            context: str(g?.why_it_matters, 500),
+            clarification_answers: answers.slice(0, 8),
+            research_retrieval: "Runs after classification using the resolved specialist sector.",
+            current_domain: domain,
+          }) }
+        ], "clarify", researchRequired, usageLedger);
+        const modelCategory = plannerCategory(classResult?.category, rawTitle);
+        const modelSector = plannerSector(classResult?.sector, domain.sector);
+        const modelGoalType = plannerSector(classResult?.goal_type, str(g?.title || g?.outcome, 100));
+        const modelConfidence = Number(classResult?.confidence);
+        fallbackCategory = modelCategory;
+        domain.category = modelCategory;
+        domain.sector = modelSector;
+        domain.goal_type = modelGoalType;
+        domain.confidence = Number.isFinite(modelConfidence)
+          ? Math.max(0, Math.min(1, modelConfidence))
+          : 0.65;
+        console.log("[VOW AI] Open-world domain classification:", {
+          category: domain.category, sector: domain.sector,
+          goal_type: domain.goal_type, confidence: domain.confidence,
+        });
+      } catch (e) {
+        console.warn("[VOW AI] Open-world classification failed; retaining the user's actual goal wording.", e);
+        fallbackCategory = plannerCategory(domain?.category, rawTitle);
+        domain.category = fallbackCategory;
+        domain.category = "general";
+        domain.sector = plannerSector(domain.sector, "Unclassified");
+        domain.goal_type = plannerSector(domain.goal_type, str(g?.title || g?.outcome, 100));
+        domain.confidence = 0.25;
+      }
+    }
+    console.log("[VOW AI] Final open-world domain:", {
+      category: fallbackCategory, sector: domain.sector, goal_type: domain.goal_type,
+    });
+    const scopeAssessment = assessGoalScope(
+      str(g?.title || g?.outcome, 300),
+      w,
+      [domain?.sector, domain?.category].map((value) => str(value, 80)).filter(Boolean).join(" "),
+    );
+
+    const clean = answers.map((item: any) => String(item.answer ?? "").trim());
+    const unknown = /^(i\s*(don['']?t|do not)\s*know|not sure|unsure|unknown|n\/a)$/i;
+    const isUnanswered = (a: string) => !a || unknown.test(a);
+    const unresolved = clean.filter(isUnanswered).length;
+    console.log("[VOW] Clarification answer summary:", { answer_count: answers.length, unresolved_count: unresolved });
+    const knowledgeQuery = [
+      str(g?.title || g?.outcome, 500),
+      str(domain?.sector, 120),
+      str(domain?.goal_type, 120),
+      str(g?.why_it_matters, 300),
+      ...answers.map((a: any) => str(a.answer, 350)),
+      message.slice(0, 700),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const sectorForResearch = plannerSpecialistSector(
+      domain?.sector,
+      domain?.goal_type,
+      str(g?.title || g?.outcome, 100),
+    );
     const [goalsResult, knowledge, research] = await Promise.all([
       client(req).from("goals").select("title, outcome, why_it_matters, created_at").eq("user_id", uid).order("created_at", { ascending: false }).limit(5),
       searchKnowledge(knowledgeQuery),
-      mode === "goal-plan" || researchRequired
-        ? researchGoalFacts(str(g?.title || g?.outcome, 300), str(g?.why_it_matters, 500))
+      mode === "goal-plan" || mode === "goal-clarify" || researchRequired
+        ? researchGoalFacts(
+            str(g?.title || g?.outcome, 300),
+            str(g?.why_it_matters, 500),
+            str(sectorForResearch || domain?.category, 120),
+          )
         : Promise.resolve([]),
     ]);
     const userGoals = goalsResult.data;
@@ -1408,47 +1618,11 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         why_it_matters: str(item?.why_it_matters, 240),
       })),
       knowledge,
+      knowledge_usage_note: "Entries marked retrieval_scope=cross_domain_foundation provide general execution principles only. Never present them as specialist-sector evidence or use them to override domain-specific research.",
       research,
       scope_assessment: scopeAssessment,
     };
-    console.log("[VOW AI] Initial domain.category:", domain?.category);
-    let fallbackCategory = domain?.category;
-    console.log("[VOW AI] Initial domain.category:", domain?.category);
-    if (!fallbackCategory || fallbackCategory === "Unknown" || fallbackCategory === "General") {
-      try {
-        console.log("[VOW AI] Calling AI classification...");
-        const classResult = await ai(req, uid, requestId, [
-          {
-            role: "system",
-            content: `Classify the user's goal into exactly one of these supported categories: Sports, Languages, Crafts/Hobbies, Education, Reading, Mindfulness, Technology/Projects, Career/Projects, Personal Development, Life Admin, Communication, Wellbeing, Creative Skills, Travel, Learning, Practical Skills, Finance, Productivity. Based on the goal title and any provided research or context, determine the single best-fitting category. Return ONLY JSON: {"category": "string"}. Do not return 'General'.`
-          },
-          { role: "user", content: `Goal: ${str(g?.title || g?.outcome, 300)}. Context: ${str(g?.why_it_matters, 500)}` }
-        ], "clarify", researchRequired, usageLedger);
-        console.log("[VOW AI] Classification result:", classResult);
-        
-        const validCategories = ["Sports", "Languages", "Crafts/Hobbies", "Education", "Reading", "Mindfulness", "Technology/Projects", "Career/Projects", "Personal Development", "Life Admin", "Communication", "Wellbeing", "Creative Skills", "Travel", "Learning", "Practical Skills", "Finance", "Productivity"];
-        
-    console.log("[VOW AI] Classification result:", JSON.stringify(classResult));
-        if (classResult && typeof classResult.category === "string" && validCategories.includes(classResult.category)) {
-           fallbackCategory = classResult.category;
-           domain.category = fallbackCategory;
-    console.log("[VOW AI] Final category saved:", domain.category);
-           domain.confidence = Math.max(Number(domain.confidence) || 0, 0.72);
-        } else {
-           fallbackCategory = "Personal Development";
-           domain.category = fallbackCategory;
-    console.log("[VOW AI] Final category saved:", domain.category);
-           domain.confidence = Math.max(Number(domain.confidence) || 0, 0.7);
-        }
-      } catch (e) {
-        console.warn("Groq fallback classification failed", e);
-        fallbackCategory = "Personal Development";
-        domain.category = fallbackCategory;
-    console.log("[VOW AI] Final category saved:", domain.category);
-        domain.confidence = Math.max(Number(domain.confidence) || 0, 0.7);
-      }
-    }
-    console.log("[VOW AI] Final fallbackCategory:", fallbackCategory);
+
 
     if (mode === "goal-clarify") {
       let r: any;
@@ -1458,7 +1632,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           [
             {
               role: "system",
-              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,goal_type:string,classification_confidence:number}. Copy category and goal_type from the supplied domain profile when it is sufficiently specific; otherwise classify the goal accurately and use one supported category. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,sector:string,goal_type:string,classification_confidence:number}. Category must be one broad compatibility bucket: fitness, learning, career, business, creative, mindfulness, relationship, health, personal, money, home or general. Monetizing an app or product, setting its pricing or subscriptions, acquiring paying customers, and building a revenue model belong in business; getting hired, earning a promotion, or developing professional skills belong in career. Sector is OPEN VOCABULARY: name the actual applied discipline, profession, industry, practice or field for this goal; it is not limited to any catalogue or example list. Do NOT repeat the broad compatibility category as the sector (for example, do not return "fitness" as the sector just because category is fitness). Refine it to the relevant field, such as endurance running, language learning, mechanical engineering, marine conservation, or public-sector procurement where the goal calls for that level of specificity. Goal_type is the exact specialist activity or outcome. Refine the supplied sector from the actual goal and context where necessary; never force unfamiliar or interdisciplinary work into an unrelated preset. Preserve the user's true field even when no existing connector is available. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
             },
             {
               role: "system",
@@ -1485,9 +1659,10 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           ...clarificationFallback(goalLabel, str(fallbackCategory, 80), ds, Boolean(str(g?.deadline, 30))),
           recommended_duration_weeks: w,
           rationale: "A few details will help VOW shape a practical plan around your goal and schedule.",
-          category: fallbackCategory || "Personal Development",
-          goal_type: str(domain?.goal_type, 80) || "Personal goal",
-          classification_confidence: Number(domain?.confidence) || 0.6,
+          category: fallbackCategory || "general",
+          sector: plannerSector(domain?.sector, "Unclassified"),
+          goal_type: str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal",
+          classification_confidence: Number(domain?.confidence) || 0.35,
         };
         usedFallback = true;
       }
@@ -1503,15 +1678,21 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           ...r,
           recommended_duration_weeks: w,
           rationale: "A few details will help VOW shape a practical plan around your goal and schedule.",
-          category: fallbackCategory || "Personal Development",
-          goal_type: str(domain?.goal_type, 80) || "Personal goal",
-          classification_confidence: Number(domain?.confidence) || 0.6,
+          category: fallbackCategory || "general",
+          sector: plannerSector(domain?.sector, "Unclassified"),
+          goal_type: str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal",
+          classification_confidence: Number(domain?.confidence) || 0.35,
         };
         usedFallback = true;
       }
       r.questions = questions;
-      r.category = str(r.category, 80) || str(fallbackCategory, 80) || "Personal Development";
-      r.goal_type = str(r.goal_type, 80) || str(domain?.goal_type, 80) || "Personal goal";
+      r.category = plannerCategory(r.category || fallbackCategory, rawTitle);
+      r.goal_type = plannerSector(r.goal_type, str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal");
+      r.sector = plannerSpecialistSector(
+        r.sector,
+        r.goal_type,
+        str(g?.title || g?.outcome, 100) || plannerSector(domain?.sector, "Unclassified"),
+      );
       const classificationConfidence = Number(r.classification_confidence);
       const domainConfidence = Number(domain?.confidence);
       r.classification_confidence = Number.isFinite(classificationConfidence)
@@ -1531,9 +1712,9 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       const planMessages = [
             {
               role: "system",
-              content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. First assess what is achievable within the selected duration, the user's current level, selected days, and session lengths. If the full ambition is too broad for this timeframe, do not reject the goal or pretend the full outcome is achievable. Preserve the original ambition in the goal title, define a concrete and achievable near-term outcome in outcome and success_metric, and provide a concise scope_adjustment explaining what this plan can realistically achieve and what remains a longer-term aim. Make the progression useful rather than trivial, and never promise fluency, mastery, exam passes, revenue, or performance results that the timeframe cannot support. The VOW knowledge base, domain profile, prior goals, and research results are core references: use relevant entries to ground methodology, actions, metrics and cautions before using web research. Use real-time web search and visit authoritative sources when current or specialist information can improve the plan. Use the supplied research results when available. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use prior goals as personal context only when relevant, but never assume that past goals must continue. Journal entries are private and must not be accessed or used for goal planning. Never fill missing personal context with boilerplate. Verify resource URLs with web_search: when suitable, include one direct, genuinely relevant YouTube video and one authoritative website for this exact goal and level. Do not invent titles or URLs; omit an unavailable resource rather than fabricate it. The app may add clearly labelled YouTube searches and app suggestions separately. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
+              content: `You are VOW's expert planning and research engine. Use the supplied research results and cite their URLs in references when relevant. Treat catalogue page counts as edition-dependent estimates. If a public lookup is unavailable, proceed with a transparent assumption rather than pretending research happened. Never make the user supply facts that can reasonably be looked up, and never block a plan because the user cannot know a precise measurement in advance. For unknown personal baselines, choose a safe, adjustable starting estimate or include a short baseline-measuring activity in the first session. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English. Build the best practical plan for the exact goal. First assess what is achievable within the selected duration, the user's current level, selected days, and session lengths. If the full ambition is too broad for this timeframe, do not reject the goal or pretend the full outcome is achievable. Preserve the original ambition in the goal title, define a concrete and achievable near-term outcome in outcome and success_metric, and provide a concise scope_adjustment explaining what this plan can realistically achieve and what remains a longer-term aim. Make the progression useful rather than trivial, and never promise fluency, mastery, exam passes, revenue, or performance results that the timeframe cannot support. The VOW knowledge base, domain profile, prior goals, and research results are core references: use relevant entries to ground methodology, actions, metrics and cautions. VOW supports an OPEN-WORLD range of goals: every real-world sector, industry, profession, discipline, hobby, public-service field, emerging technology, interdisciplinary area and future-facing field is valid. No category list, deterministic rule set, or current integration catalogue is exhaustive. Preserve the exact user sector in the sector field; choose a broad compatibility category separately; infer the goal-specific methodology from the actual work. When the sector is unfamiliar or specialist, use the supplied live research results and authoritative sources to establish accepted practice, prerequisites, evidence, relevant tools and cautions. Never silently map unfamiliar work to a nearby but incorrect field. Do not claim to have performed searches beyond the supplied research. If a specialist term remains ambiguous after lookup, avoid unsupported claims and build a cautious plan around the user's stated meaning or ask one concise clarification only when the ambiguity materially changes the plan. Prefer primary sources, respected institutions and recognised expert frameworks; synthesise research rather than dumping links. Only return clarification_needed:true when a genuinely essential personal choice or safety constraint makes planning inappropriate without an answer. Do not ask for searchable public facts, product/book specifications, nutrition labels, exact future performance, or measurements the user cannot reasonably know. Use assumptions and mark them clearly in assumptions[]. Use prior goals as personal context only when relevant, but never assume that past goals must continue. Journal entries are private and must not be accessed or used for goal planning. Never fill missing personal context with boilerplate. Use only resource URLs present in the supplied research context. When suitable research results exist, include a direct YouTube video URL for this exact goal and level (youtube.com/watch?v=... or youtu.be/<id>), a direct authoritative website article/resource page relevant to the actual task, a relevant podcast episode when one is found, and up to two genuinely relevant sector-specific tools or services. Tool suggestions must be clearly identified as recommendations, not connected integrations; do not imply VOW can read their data unless an actual connector exists. Never use YouTube search/results pages, generic search pages, unrelated homepages as the goal's website reference, fabricated URLs or fabricated resource titles. Podcast references must be direct episode or show resource pages, not generic search pages. Omit unavailable resources rather than inventing them. Select up to two relevant items from the supplied Goal-specific tool research as recommended_tools objects with title,url,reason; each URL must exactly match a supplied Goal-specific tool result. Return an empty array when none is genuinely appropriate. Clock times are optional: when goal.schedule_times_enabled is false, preferred_time must be null and no time of day may be invented. Research named products, vehicles, careers, qualifications, locations, events, and other specific entities instead of treating them as generic goals. For savings or purchase goals, identify the exact target item, research credible current price evidence where available, cite sources, calculate a transparent target and adjustable savings scenarios, and ask only about personal inputs such as currency, current savings, and feasible contribution. If prices vary or live evidence is unavailable, say so and show a labelled estimate rather than pretending to know an exact price. Duration (${w} weeks) and available days (${ds.join(
                 ", "
-              )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with outcome, success_metric, scope_adjustment (a concise explanation when the requested ambition is broader than this timeframe, otherwise null), baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (detailed entries only for weeks 1 through min(duration_weeks, 2); each entry contains week and one concrete, distinct session for every selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions; each detailed session must contain 3-5 meaningful domain-specific actions with type,title,instructions,2-3 ordered substeps, and optional nested children; use category for groups, exercise for physical exercises, task for executable work, or rest for a break; every rest action needs a positive duration_seconds), session_templates (one complete reusable fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions; include at least 3 meaningful actions with clear instructions and 2-3 ordered substeps), weekly_focus (one distinct focus string per week for horizons up to 8 weeks; for longer horizons provide 8 sequential phase-focus strings that VOW expands across the full duration), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-4 objects with url,title,resource_type). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
+              )}) are HARD constraints. Follow-up answers are HARD personal context. Domain profile: ${JSON.stringify(domain)}. Return ONLY JSON with category (one broad compatibility bucket: fitness, learning, career, business, creative, mindfulness, relationship, health, personal, money, home or general), sector (the exact real-world field/industry/domain; open vocabulary, never limited to a preset list), goal_type (the precise specialist activity or outcome), outcome, success_metric, scope_adjustment (a concise explanation when the requested ambition is broader than this timeframe, otherwise null), baseline, assumptions, milestones (2-8 objects with title,description,week), weekly_session_templates (detailed entries only for weeks 1 through min(duration_weeks, 2); each entry contains week and one concrete, distinct session for every selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions; each detailed session must contain 3-5 meaningful domain-specific actions with type,title,instructions,2-3 ordered substeps, and optional nested children; use category for groups, exercise for physical exercises, task for executable work, or rest for a break; every rest action needs a positive duration_seconds), session_templates (one complete reusable fallback template per selected day with day,task,purpose,target_metric,duration_minutes,preferred_time,actions; include at least 3 meaningful actions with clear instructions and 2-3 ordered substeps), weekly_focus (one distinct focus string per week for horizons up to 8 weeks; for longer horizons provide 8 sequential phase-focus strings that VOW expands across the full duration), progression, checkpoints (3-8), risks (3-8), fallback_rules (2-6), summary, references (0-5 objects with url,title,resource_type including podcast when relevant), recommended_tools (0-2 objects with title,url,reason; URLs copied exactly from supplied Goal-specific tool research). Make the plan genuinely domain-specific. Do not invent specialist claims when the knowledge/research does not support them.
 
 DETAIL-BUDGET RULE: Fully detail only the first two weeks in weekly_session_templates. For all later weeks, supply useful per-day session_templates and distinct sequential phase-focus strings so the schedule can progress without duplicating full action trees for every week. Do not return weekly_session_templates beyond week two. The reusable templates must still be specific enough to execute; later phase-focus text must explain how the task changes or becomes more demanding, not merely repeat the goal title. CORE EXECUTION-STRUCTURE RULE: Do NOT use one generic action recipe for every goal. First infer the actual work system implied by the goal, then build each session around that system. A session is an executable work block, not a motivational theme. Its task/title must tell the user what they are doing today; its purpose explains why it matters; its actions and ordered substeps describe exactly what to do; its target_metric defines observable completion. Use meaningful domain-native groupings (for example, concepts and question types for study, project phases and deliverables for product work, muscle groups for training, recipe stages for cooking, transactions and savings calculations for finance, techniques and finished artefacts for creative practice). Do not force irrelevant labels such as muscle groups, sets/reps, or study questions into unrelated domains.
 
@@ -1547,7 +1728,7 @@ CATEGORY-SPECIFIC EXECUTION BLUEPRINTS — choose the matching blueprint from th
 • RELATIONSHIPS / COMMUNICATION / SOCIAL GOALS: define the appropriate interaction or practice, preparation, respectful communication behaviour, listening/response skill and reflection. Use observable actions within the user's control; do not prescribe manipulating, pressuring or controlling another person or treat their response as guaranteed.
 • HEALTH / WELLBEING: give evidence-informed, level-appropriate, measurable actions and monitoring; acknowledge when professional guidance is needed and do not diagnose. Avoid unsafe prescriptions.
 • HOME / ORGANISATION / LIFE ADMIN / TRAVEL: organise by area, task, booking, document, route or dependency. List concrete preparation and execution steps, required materials/documents, realistic time estimates and a verifiable done state.
-• GENERAL / MIXED / UNCERTAIN GOALS: infer the most useful execution model from the actual outcome and research. If genuinely ambiguous in a way that materially changes the plan, ask one targeted question; otherwise state a reasonable assumption and proceed. For compound goals, combine only the relevant blueprints instead of flattening everything into generic tasks.
+• OPEN-WORLD / ANY OTHER SECTOR / MIXED GOALS: this is not a residual category for unsupported domains. Treat every sector as supported. Identify the actual field, its normal work products, standards, tools, prerequisites, safety or professional constraints, and credible ways to measure progress. Research unfamiliar or niche fields rather than guessing. Build sessions from the real activities and deliverables of that field. For interdisciplinary goals, combine the relevant work systems and preserve each sector in the explanation. Ask one targeted question only when unresolved ambiguity would materially change the plan; otherwise state a transparent assumption and proceed. Do not reduce any sector to generic motivation, reading or journalling.
 
 ACTION DETAIL RULES: In weeks 1–4, the 3–6 action objects must represent the meaningful work units for THAT session, not interchangeable filler. Populate the existing fields according to the domain: title is a clear action name; instructions explain how to execute it; sets/reps are only for countable repetitions; duration_minutes is for timed work; rest_seconds is only when relevant; substeps are 2–5 ordered, specific steps with inputs, counts, constraints or technique cues and a clear finish condition. For non-fitness tasks, do not fake sets/reps or rest. If a category needs a grouping, express it clearly in the session task and action titles so related actions remain visibly grouped; keep each action specific enough to execute independently. Use a measurable target_metric for the session as a whole. Do not invent exact values when evidence is unavailable: label assumptions and make them adjustable.
 
@@ -1592,14 +1773,29 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           },
         });
       }
+      b.category = plannerCategory(b?.category || domain?.category, rawTitle);
+      b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
+      b.sector = plannerSpecialistSector(
+        b?.sector,
+        b.goal_type,
+        plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)),
+      );
+
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
         .join(" ");
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase(), preferredLanguage);
+      const missingReusableDays = repairReusableSessionTemplates(b, ds);
+      if (missingReusableDays.length === 0) {
+        console.info("[VOW AI] Reusable session templates checked against detailed sessions.");
+      } else {
+        console.warn("[VOW AI] Reusable session templates could not be derived for selected days.", { missing_days: missingReusableDays });
+      }
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category, rawTitle));
       if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
         validationError = "MISSING_SCOPE_ADJUSTMENT";
       }
       let validationRetryRateLimited = false;
+      let validationRetryUnavailable = false;
       if (validationError && (
         validationError === "GENERIC_SESSION_TASK" ||
         validationError === "REPETITIVE_SCHEDULE" ||
@@ -1619,7 +1815,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           const retry = await ai(req, uid, requestId, [
             {
               role: "system",
-              content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the original ambition, duration, selected days, required fields, and supported references. Repair the stated validation error directly. Assess feasibility against the timeframe and available sessions: if the full ambition is too broad, keep it as the original goal title, narrow outcome and success_metric to an achievable first phase, and explain the boundary in scope_adjustment instead of rejecting the plan. Do not promise mastery or results that the available time cannot support. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
+              content: "You are repairing a VOW plan that failed a quality check. Return the complete corrected JSON object only. Preserve the original ambition, exact sector, specialist goal type, broad category, duration, selected days, required fields, and research-backed direct references. Repair the stated validation error directly. Assess feasibility against the timeframe and available sessions: if the full ambition is too broad, keep it as the original goal title, narrow outcome and success_metric to an achievable first phase, and explain the boundary in scope_adjustment instead of rejecting the plan. Do not promise mastery or results that the available time cannot support. Every session must be concrete, distinct, domain-specific, and measurable. Use 3-5 meaningful actions with clear instructions and at least two ordered substeps per executable action. Do not invent research, facts, or URLs. Keep JSON compact without omitting required fields.",
             },
             {
               role: "user",
@@ -1630,13 +1826,19 @@ Each detailed week's sessions must advance that week's focus rather than repeati
                 duration_weeks: w,
                 available_days: ds,
                 category: str(g?.domain?.category || g?.category || b?.category, 80),
+                compatibility_category: str(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category, 80),
+                sector: str(g?.domain?.sector || b?.sector, 120),
                 draft_plan: b,
               }),
             },
           ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
-            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.category || g?.category || b?.category, 80).toLowerCase(), preferredLanguage);
+            const retryMissingReusableDays = repairReusableSessionTemplates(b, ds);
+            if (retryMissingReusableDays.length > 0) {
+              console.warn("[VOW AI] Repaired retry still lacks reusable session templates.", { missing_days: retryMissingReusableDays });
+            }
+            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category, rawTitle));
             if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
               validationError = "MISSING_SCOPE_ADJUSTMENT";
             }
@@ -1649,19 +1851,26 @@ Each detailed week's sessions must advance that week's focus rather than repeati
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError);
           validationRetryRateLimited = ["GROQ_429", "MISTRAL_429"].includes(retryErrorMessage);
+          validationRetryUnavailable = validationRetryRateLimited || retryErrorMessage === "MISTRAL_PROVIDER_ERROR_402";
           console.warn("[VOW AI] Plan quality retry failed", {
             validation_error: validationError,
-            error_code: validationRetryRateLimited ? retryErrorMessage : "PLAN_RETRY_FAILED",
+            error_code: validationRetryUnavailable ? retryErrorMessage : "PLAN_RETRY_FAILED",
           });
         }
       }
-      if (validationError && validationRetryRateLimited) {
+      if (validationError && validationRetryUnavailable) {
         await releasePlanningEntitlement(uid, entitlementReservationId);
         entitlementReservationId = null;
+        if (validationRetryRateLimited) {
+          return json(
+            { error: "VOW's planning service is temporarily busy. Your goal is saved; please try again shortly.", code: "PLAN_PROVIDER_BUSY", request_id: requestId },
+            429,
+            { "Retry-After": "30" }
+          );
+        }
         return json(
-          { error: "VOW AI is temporarily busy and could not repair the draft plan. Please try again shortly." },
-          429,
-          { "Retry-After": "30" }
+          { error: "VOW's planning service is temporarily unavailable. Your goal is saved; please try again shortly.", code: "PLAN_PROVIDER_UNAVAILABLE", request_id: requestId },
+          503
         );
       }
       if (validationError) {
@@ -1710,6 +1919,83 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           502
         );
       }
+
+      // Build the resource shelf only from direct URLs returned by the live
+      // sector-specific research step. Never save search-result pages or model-
+      // invented URLs as if they were verified recommendations.
+      const researchRows = Array.isArray(research) ? research as Array<{ source?: string; title?: string; summary?: string; url?: string }> : [];
+      const researchReferences: Array<{ url: string; title: string; resource_type: string }> = [];
+      const addResearchReference = (row: { title?: string; url?: string } | undefined, resourceType: "youtube" | "podcast" | "link", titlePrefix = "") => {
+        if (!row?.url || !row?.title) return;
+        try {
+          const parsed = new URL(row.url);
+          if (parsed.protocol !== "https:") return;
+          if (researchReferences.some((item) => item.url === parsed.toString())) return;
+          researchReferences.push({
+            url: parsed.toString(),
+            title: (titlePrefix + str(row.title, 160)).slice(0, 200),
+            resource_type: resourceType,
+          });
+        } catch {
+          // Invalid or non-HTTPS results are excluded.
+        }
+      };
+      const verifiedVideoUrls = new Set(
+        researchRows
+          .filter((row) => row.source === "Goal-specific video" && row.url)
+          .map((row) => {
+            try { return new URL(String(row.url)).toString(); } catch { return ""; }
+          })
+          .filter(Boolean)
+      );
+      const sanitizeVideoUrls = (value: any, depth = 0): void => {
+        if (!value || typeof value !== "object" || depth > 8) return;
+        if (Array.isArray(value)) {
+          value.forEach((item) => sanitizeVideoUrls(item, depth + 1));
+          return;
+        }
+        if (typeof value.video_url === "string") {
+          try {
+            const url = new URL(value.video_url).toString();
+            if (verifiedVideoUrls.has(url)) value.video_url = url;
+            else delete value.video_url;
+          } catch {
+            delete value.video_url;
+          }
+        }
+        for (const child of Object.values(value)) sanitizeVideoUrls(child, depth + 1);
+      };
+      sanitizeVideoUrls(b);
+      const directVideo = researchRows.find((row) => row.source === "Goal-specific video");
+      const directPodcast = researchRows.find((row) => row.source === "Goal-specific podcast");
+      const directWebsite = researchRows.find((row) => row.source === "Goal-specific website") ||
+        researchRows.find((row) => {
+          if (!["Open Library", "Wikipedia"].includes(String(row.source))) return false;
+          try {
+            const url = new URL(String(row.url || ""));
+            return url.protocol === "https:" && url.pathname !== "/";
+          } catch {
+            return false;
+          }
+        });
+      addResearchReference(directVideo, "youtube");
+      addResearchReference(directWebsite, "link");
+      addResearchReference(directPodcast, "podcast");
+      const toolRows = researchRows.filter((item) => item.source === "Goal-specific tool");
+      const selectedToolUrls = new Set(
+        (Array.isArray(b?.recommended_tools) ? b.recommended_tools : [])
+          .map((item: any) => {
+            try { return new URL(str(item?.url, 1000)).toString(); } catch { return ""; }
+          })
+          .filter(Boolean)
+      );
+      for (const row of toolRows.filter((item) => selectedToolUrls.has(item.url)).slice(0, 2)) {
+        addResearchReference(row, "link", `Suggested tool [${plannerSector(domain?.sector, "Other sector")}] — `);
+      }
+      b.category = plannerCategory(b?.category || domain?.category, rawTitle);
+      b.sector = plannerSector(b?.sector, plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)));
+      b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
+      b.references = researchReferences;
 
       const milestones = Array.isArray(b?.milestones)
         ? b.milestones

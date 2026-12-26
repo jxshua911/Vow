@@ -58,7 +58,7 @@ test('the goal AI uses the saved supported locale and retains structural plan va
   const edge = await read('../supabase/functions/vow-goal-ai/index.ts');
   assert.match(edge, /select\("preferred_language"\)/);
   assert.match(edge, /const supportedLanguages = new Set\(\["en", "sw", "fr", "ar", "es"\]\)/);
-  assert.match(edge, /preferredLanguage\);/);
+  assert.match(edge, /preferredLanguage,\s*plannerCategory\(/);
   assert.match(edge, /language === "en"/);
   assert.match(edge, /INCOMPLETE_SESSION_TEMPLATES/);
   assert.match(edge, /INSUFFICIENT_ACTION_TREE/);
@@ -68,9 +68,9 @@ test('JavaScript and Android package metadata agree on the integration version',
   const packageJson = JSON.parse(await read('../package.json')) as { version: string };
   const lock = JSON.parse(await read('../package-lock.json')) as { version: string; packages: { '': { version: string } } };
   const gradle = await read('../android/app/build.gradle');
-  assert.equal(packageJson.version, '2.0.5');
+  assert.equal(packageJson.version, '2.0.6');
   assert.equal(lock.version, packageJson.version);
   assert.equal(lock.packages[''].version, packageJson.version);
-  assert.ok(gradle.includes('?: "33"'));
-  assert.ok(gradle.includes('?: "2.0.5"'));
+  assert.ok(gradle.includes('?: "34"'));
+  assert.ok(gradle.includes('?: "2.0.6"'));
 });

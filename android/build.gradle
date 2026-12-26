@@ -4,6 +4,9 @@ buildscript {
     
     repositories {
         google()
+        // Google-hosted Maven Central mirror reduces exposure to transient
+        // 429 rate limits from repo.maven.apache.org in ephemeral CI runners.
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
         mavenCentral()
     }
     dependencies {
@@ -20,7 +23,24 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Google-hosted Maven Central mirror reduces exposure to transient
+        // 429 rate limits from repo.maven.apache.org in ephemeral CI runners.
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
         mavenCentral()
+    }
+
+    // Kotlin 1.8 merged the JDK 7/8 extension classes into kotlin-stdlib.
+    // Keep older transitive plugin requests aligned with the selected 1.8.22
+    // stdlib so legacy jdk7/jdk8 artifacts do not reintroduce duplicate classes.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == "org.jetbrains.kotlin" &&
+                (details.requested.name == "kotlin-stdlib-jdk7" ||
+                 details.requested.name == "kotlin-stdlib-jdk8")) {
+                details.useVersion "1.8.22"
+                details.because "Align Kotlin JDK variants with kotlin-stdlib to prevent duplicate classes"
+            }
+        }
     }
 }
 

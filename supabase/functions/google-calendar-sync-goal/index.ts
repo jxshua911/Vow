@@ -5,18 +5,18 @@ const API = "https://www.googleapis.com/calendar/v3";
 function json(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }); }
 function tagged(message: string, code: string) { return Object.assign(new Error(message), { code }); }
 async function hashHex(value: string) { const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)); return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join(""); }
-async function refresh(connection: Record<string, unknown>, admin: ReturnType<typeof createClient>) {
+async function refresh(connection: Record<string, unknown>, saveConnection: (values: Record<string, unknown>) => Promise<void>) {
   let token = connection.access_token as string | null;
   if (!connection.expires_at || new Date(String(connection.expires_at)).getTime() > Date.now()) return token;
   if (!connection.refresh_token) throw tagged("Google Calendar authorization has expired. Please reconnect Google Calendar.", "REAUTH_REQUIRED");
   const clientId = Deno.env.get("GOOGLE_CALENDAR_CLIENT_ID"), clientSecret = Deno.env.get("GOOGLE_CALENDAR_CLIENT_SECRET");
   if (!clientId || !clientSecret) throw new Error("Google OAuth configuration is missing");
   const response = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: String(connection.refresh_token), grant_type: "refresh_token" }) });
-  const data = await response.json();
-  if (!response.ok || !data.access_token) throw tagged("Google Calendar authorization is no longer valid. Please reconnect Google Calendar.", "REAUTH_REQUIRED");
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok || typeof data.access_token !== "string" || !data.access_token) throw tagged("Google Calendar authorization is no longer valid. Please reconnect Google Calendar.", "REAUTH_REQUIRED");
   token = data.access_token;
-  const { error } = await admin.from("google_calendar_connections").update({ access_token: token, refresh_token: data.refresh_token ?? connection.refresh_token, expires_at: data.expires_in ? new Date(Date.now() + data.expires_in * 1000).toISOString() : connection.expires_at, updated_at: new Date().toISOString() }).eq("user_id", connection.user_id);
-  if (error) throw error;
+  const expiresIn = typeof data.expires_in === "number" && Number.isFinite(data.expires_in) ? data.expires_in : null;
+  await saveConnection({ access_token: token, refresh_token: typeof data.refresh_token === "string" ? data.refresh_token : connection.refresh_token, expires_at: expiresIn ? new Date(Date.now() + expiresIn * 1000).toISOString() : connection.expires_at as string | null, updated_at: new Date().toISOString() });
   return token;
 }
 async function request(path: string, token: string, init?: RequestInit) {
@@ -61,7 +61,11 @@ serve(async (req) => {
     const granted = new Set(String(connection.scope || "").split(/\s+/).filter(Boolean));
     const required = ["https://www.googleapis.com/auth/calendar.events","https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
     if (!required.every((scope) => granted.has(scope))) return json({ connected: false, needsReauth: true, code: "REAUTH_REQUIRED" }, 401);
-    const token = await refresh(connection as Record<string, unknown>, admin);
+    const adminDb = admin as unknown as { from: (table: string) => { update: (values: Record<string, unknown>) => { eq: (column: string, value: unknown) => Promise<{ error: unknown | null }> } } };
+    const token = await refresh(connection as Record<string, unknown>, async (values) => {
+      const { error } = await adminDb.from("google_calendar_connections").update(values).eq("user_id", user.id);
+      if (error) throw error;
+    });
     if (!token) return json({ connected: false, needsReauth: true }, 401);
     const [{ data: sessions, error: se }, { data: items, error: ie }] = await Promise.all([
       admin.from("sessions").select("id,title,scheduled_at,duration_minutes,notes,external_event_id,status").eq("goal_id", goalId).eq("user_id", user.id),

@@ -19,6 +19,7 @@ import { GoalsJournalWorkspace } from '@/components/GoalsJournalWorkspace';
 import { ReviewPage } from '@/components/WeeklyReview';
 import { ReviewEntitlementBanner } from '@/components/ReviewEntitlementBanner';
 import { ProfilePage } from '@/components/Profile';
+import { ConnectPage } from '@/components/Connect';
 import { CalendarPage } from '@/components/Calendar';
 import { LegalPage } from '@/components/Legal';
 import { SupportPage } from '@/components/Support';
@@ -84,6 +85,16 @@ function AppContent() {
   }, []);
 
   useEffect(() => { viewHistoryRef.current = viewHistory; }, [viewHistory]);
+  useEffect(() => {
+    if (loading || settingsLoading || termsLoading || !session || !termsAccepted) return;
+    try {
+      if (localStorage.getItem('vow:open-connect-after-oauth') !== 'true') return;
+      localStorage.removeItem('vow:open-connect-after-oauth');
+      navigate('connect');
+    } catch {
+      /* OAuth callback navigation is best-effort when browser storage is unavailable. */
+    }
+  }, [session, loading, settingsLoading, termsLoading, termsAccepted, navigate]);
   useEffect(() => {
     const listener = CapacitorApp.addListener('backButton', () => {
       // Give nested planner/detail screens first chance to consume Android back.
@@ -349,12 +360,10 @@ function AppContent() {
         // later manual opt-outs are respected because this prompt runs once.
         if (permission === 'granted') {
           try {
+            // setNotificationPreferences performs the single remote-push
+            // registration after saving the enabled preference. Do not register
+            // again here; duplicate calls can trigger redundant FCM token refreshes.
             await setNotificationPreferences({ enabled: true });
-            if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
-              await setupCloudPushNotifications().catch((pushError) => {
-                console.warn('[VOW] Cloud push setup after first-run grant failed:', pushError);
-              });
-            }
           } catch (preferenceError) {
             console.warn('[VOW] Notification permission was granted, but the reminder preference could not be enabled:', preferenceError);
           }
@@ -379,6 +388,10 @@ function AppContent() {
         if (permission === 'granted' && isRemotePushConfigured()) {
           return setupCloudPushNotifications();
         }
+        // Remove stale remote registrations when this build is local-only or
+        // Android notification permission has been revoked. Local reminders
+        // remain the fallback when the OS permits them.
+        return clearCloudPushRegistration();
       })
       .catch((err) => {
         console.warn('[VOW] Cloud push setup failed:', err);
@@ -540,6 +553,7 @@ function AppContent() {
           {view === 'goals' && <GoalsJournalWorkspace><GoalHistoryActions /></GoalsJournalWorkspace>}
           {view === 'review' && <><ReviewEntitlementBanner /><ReviewPage /></>}
           {view === 'profile' && <ProfilePage onLegal={() => void openLegalWebsite()} preferredLanguage={settings?.preferred_language || 'en'} onLanguageChange={handleLanguageChange} />}
+          {view === 'connect' && <ConnectPage onBack={goBack} />}
           {view === 'upgrade' && <UpgradePage />}
         </AppShell>
       )}

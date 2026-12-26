@@ -24,6 +24,15 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          ruby -ryaml -e '
+            Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |workflow|
+              YAML.parse_file(workflow)
+              puts "Valid workflow YAML: #{workflow}"
+            end
+          '
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -31,6 +40,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Verify Android version metadata
+        run: node scripts/verify-android-version.mjs
 
       - name: Typecheck
         run: npm run typecheck
@@ -84,3 +96,60 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  enable-auth-leaked-password-protection:
+    name: Enable and verify Supabase leaked-password protection
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'feat/vow-integrated-2.0.6-sector-release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable and verify Supabase Auth leaked-password protection
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: vqsrdausvmfjayffxiuh
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is not configured."
+            exit 1
+          fi
+
+          endpoint="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
+          current="$(curl --fail-with-body --silent --show-error \
+            --request GET \
+            --url "$endpoint" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Accept: application/json")"
+
+          if jq -e '.password_hibp_enabled == true' <<< "$current" >/dev/null; then
+            echo "Leaked-password protection is already enabled."
+          else
+            patch_body="$(mktemp)"
+            patch_status="$(curl --silent --show-error --output "$patch_body" --write-out '%{http_code}' \
+              --request PATCH \
+              --url "$endpoint" \
+              --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data '{"password_hibp_enabled":true}' || true)"
+            if [ "$patch_status" = "402" ]; then
+              echo "::warning::Supabase Auth leaked-password protection requires a paid project plan; this project's current Free plan does not permit the setting. No Auth configuration was changed."
+              exit 0
+            fi
+            if [ "$patch_status" -lt 200 ] 2>/dev/null || [ "$patch_status" -ge 300 ] 2>/dev/null; then
+              cat "$patch_body"
+              echo "::error::Supabase Auth configuration update failed (HTTP $patch_status)."
+              exit 1
+            fi
+            echo "Requested leaked-password protection enablement."
+          fi
+
+          verified="$(curl --fail-with-body --silent --show-error \
+            --request GET \
+            --url "$endpoint" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Accept: application/json")"
+          jq -e '.password_hibp_enabled == true' <<< "$verified" >/dev/null
+          echo "Verified: Supabase Auth leaked-password protection is enabled."

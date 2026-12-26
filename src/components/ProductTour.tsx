@@ -21,22 +21,22 @@ const tourSteps = [
     target: '[data-vow-tour="personalised-plan"]',
     fallbackTarget: '[data-vow-tour="goal-detail"]',
     title: 'Your personalised plan',
-    body: 'Open a goal to see its practical steps, milestones and schedule, built around your goal and the time you can commit.',
+    body: 'Open a saved goal to see its plan, milestones and schedule. These sections appear once the plan is active.',
     openFirstGoal: true,
   },
   {
     view: 'goals',
     target: '[data-vow-tour="sessions-progress"]',
-    fallbackTarget: '[data-vow-tour="goal-detail"]',
-    title: 'Sessions and progress',
-    body: 'Work through sessions, record completed commitments and see how your progress is developing.',
+    skipIfMissing: true,
+    title: 'Work through sessions',
+    body: 'Open a planned session, follow its steps and record the work you complete.',
   },
   {
     view: 'goals',
     target: '[data-vow-tour="adapt-plan"]',
-    fallbackTarget: '[data-vow-tour="goal-detail"]',
+    skipIfMissing: true,
     title: 'Adapt when life changes',
-    body: 'Reschedule a session or ask the Planning Assistant to adjust the remaining plan. Completed work stays recorded; VOW should adapt around it.',
+    body: 'Reschedule a session or ask the Planning Assistant to adjust the remaining plan. Completed work stays recorded.',
   },
   {
     view: 'review',
@@ -133,6 +133,18 @@ export function ProductTour({ userId, onNavigate }: { userId: string; onNavigate
     };
   }, [open, index, onNavigate]);
 
+  function nextStep() {
+    setIndex((current) => {
+      let next = Math.min(tourSteps.length - 1, current + 1);
+      while (next < tourSteps.length - 1) {
+        const candidate = tourSteps[next] as { target: string; skipIfMissing?: boolean };
+        if (!candidate.skipIfMissing || document.querySelector(candidate.target)) break;
+        next += 1;
+      }
+      return next;
+    });
+  }
+
   async function finish() {
     setOpen(false);
     setSpotlight(null);
@@ -170,7 +182,7 @@ export function ProductTour({ userId, onNavigate }: { userId: string; onNavigate
         <div className="mt-6 flex gap-3">
           {index > 0 && <button type="button" onClick={() => setIndex((value) => Math.max(0, value - 1))} className="vow-btn-ghost">Back</button>}
           {index < tourSteps.length - 1
-            ? <button type="button" onClick={() => setIndex((value) => Math.min(tourSteps.length - 1, value + 1))} className="vow-btn-primary flex-1">Next</button>
+            ? <button type="button" onClick={nextStep} className="vow-btn-primary flex-1">Next</button>
             : <button type="button" onClick={() => void finish()} className="vow-btn-primary flex-1">Finish guide</button>}
         </div>
       </section>

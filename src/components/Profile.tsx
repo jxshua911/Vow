@@ -11,11 +11,9 @@ import { languageName, SUPPORTED_VOW_LANGUAGES } from '@/lib/i18n';
 import {
   cancelAllVowNotifications,
   clearCloudPushRegistration,
-  isRemotePushConfigured,
   requestNotificationPermission,
   getNotificationPermission,
   getNotificationPreferences,
-  setupCloudPushNotifications,
   setNotificationPreferences,
 } from '@/lib/notifications';
 
@@ -154,13 +152,8 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
       const preferences = await setNotificationPreferences({ enabled: true });
       setNotificationsEnabled(preferences.enabled && permission === 'granted');
       await refreshNotificationState();
-      if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
-        try {
-          await setupCloudPushNotifications();
-        } catch (error) {
-          console.error('[VOW] Remote push registration failed; local reminders remain enabled:', error);
-        }
-      }
+      // setNotificationPreferences performs the single FCM registration
+      // when it enables reminders. Avoid a second native token registration here.
     } catch (error) {
       console.error('[VOW] Enabling session reminders failed:', error);
       void refreshNotificationState();
@@ -304,12 +297,12 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
 
             <div className="py-5">
               <div className="flex items-center justify-between gap-4">
-                <div><p className="text-sm text-vow-ink">Enable notifications</p><p className="text-xs text-vow-muted mt-1">Session reminders</p></div>
+                <div><p className="text-sm text-vow-ink">Session reminders</p><p className="text-xs text-vow-muted mt-1">Receive reminders for upcoming sessions.</p></div>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={notificationsEnabled}
-                  aria-label={notificationsEnabled ? 'Disable notifications' : 'Enable notifications'}
+                  aria-label={notificationsEnabled ? 'Disable session reminders' : 'Enable session reminders'}
                   disabled={updatingNotifications}
                   onClick={() => void (notificationsEnabled ? handleDisableNotifications() : handleEnableNotifications())}
                   className="relative h-11 w-12 shrink-0 p-0 disabled:opacity-50"
@@ -323,10 +316,10 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
             </div>
 
             <div className="py-5">
-              <label className="flex items-center justify-between gap-4 text-sm text-vow-ink"><span><span className="block">Quiet hours</span><span className="block text-xs text-vow-muted mt-1">Reminders are deferred until quiet hours end.</span></span><input type="checkbox" checked={quietHoursEnabled} onChange={(event) => setQuietHoursEnabled(event.target.checked)} aria-label="Enable quiet hours" /></label>
+              <label className="flex items-center justify-between gap-4 text-sm text-vow-ink"><span><span className="block">Quiet hours</span><span className="block text-xs text-vow-muted mt-1">Pause session reminders during the hours you choose.</span></span><input type="checkbox" checked={quietHoursEnabled} onChange={(event) => setQuietHoursEnabled(event.target.checked)} aria-label="Enable quiet hours" /></label>
               {quietHoursEnabled
                 ? <div className="grid grid-cols-2 gap-3 mt-4"><label className="text-xs text-vow-muted">Start<input type="time" value={quietHoursStart} onChange={(event) => setQuietHoursStart(event.target.value)} className="vow-input mt-1" /></label><label className="text-xs text-vow-muted">End<input type="time" value={quietHoursEnd} onChange={(event) => setQuietHoursEnd(event.target.value)} className="vow-input mt-1" /></label></div>
-                : <p className="text-xs text-vow-muted mt-3">Quiet hours are off. Session reminders can arrive at any time.</p>}
+                : <p className="text-xs text-vow-muted mt-3">No quiet period is set.</p>}
               <button type="button" onClick={() => void handleSaveQuietHours()} disabled={savingQuietHours} className="text-xs text-vow-ink underline underline-offset-4 mt-3 disabled:opacity-50">{savingQuietHours ? 'Saving…' : 'Save settings'}</button>
               {quietHoursMessage && <p role="status" className="text-xs text-vow-muted mt-2">{quietHoursMessage}</p>}
             </div>
@@ -349,7 +342,7 @@ export function ProfilePage({ onLegal, preferredLanguage = 'en', onLanguageChang
         <div className="py-6">
           <h2 className="vow-label mb-2">My Account</h2>
           {entitlement?.plan === 'premium' && <div className="border border-vow-border rounded-xl p-4 mb-4 flex items-center justify-between gap-3"><div><p className="text-sm text-vow-ink">Premium active</p></div><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:navigate', { detail: 'upgrade' }))} className="text-xs text-vow-ink underline underline-offset-4 shrink-0">Manage</button></div>}
-          <div className="py-5 border-y border-vow-border mb-5"><p className="text-sm text-vow-ink mb-1">Need a refresher?</p><p className="text-xs text-vow-muted mb-3">Take the short tour of your dashboard, goals, progress and reviews.</p><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:replay-tour'))} className="text-sm text-vow-ink underline underline-offset-4">Replay the VOW guide</button></div>
+          <div className="py-5 border-y border-vow-border mb-5"><p className="text-sm text-vow-ink mb-1">Need a refresher?</p><p className="text-xs text-vow-muted mb-3">Take the short tour of your dashboard, goals, calendar and reviews.</p><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('vow:replay-tour'))} className="text-sm text-vow-ink underline underline-offset-4">Replay the VOW guide</button></div>
           <h2 className="vow-label mb-2">Account settings</h2>
           <div className="divide-y divide-vow-border">
             <div className="py-5">

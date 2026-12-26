@@ -38,22 +38,34 @@ test('rejects non-string, invalid, reserved and oversized FCM data fields', () =
   assert.equal(parsePushRequest({ user_id: userId, title: 'VOW', body: 'Reminder', data: { value: 'x'.repeat(513) } }), null);
 });
 
-test('accepts an internal FCM validate-only request without changing normal delivery payloads', () => {
+test('accepts validation-only FCM requests without changing normal delivery payloads', () => {
   assert.deepEqual(parsePushRequest({
     user_id: userId,
-    title: 'VOW configuration check',
-    body: 'Validate FCM credentials without delivering a notification.',
+    title: 'VOW',
+    body: 'Credential validation',
     validate_only: true,
   }), {
     user_id: userId,
-    title: 'VOW configuration check',
-    body: 'Validate FCM credentials without delivering a notification.',
+    title: 'VOW',
+    body: 'Credential validation',
     validate_only: true,
   });
+
+  assert.deepEqual(parsePushRequest({
+    user_id: userId,
+    title: 'VOW',
+    body: 'Normal delivery',
+    validate_only: false,
+  }), {
+    user_id: userId,
+    title: 'VOW',
+    body: 'Normal delivery',
+  });
+
   assert.equal(parsePushRequest({
     user_id: userId,
     title: 'VOW',
-    body: 'Reminder',
+    body: 'Invalid validation flag',
     validate_only: 'true',
   }), null);
 });

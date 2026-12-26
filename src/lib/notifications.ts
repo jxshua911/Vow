@@ -14,6 +14,7 @@ const PREF_KEY_PREFIX = 'vow:notification-preferences:';
 const LEGACY_PREF_KEY = 'vow:notification-preferences';
 const DEFAULT_PREFERENCES: NotificationPreferences = { enabled: false, sound: true, vibration: true, quietHoursEnabled: false, quietHoursStart: '22:00', quietHoursEnd: '07:00' };
 const PUSH_TOKEN_KEY = 'vow:fcm-token';
+const PUSH_REGISTRATION_ACTIVE_KEY = 'vow:fcm-registration-active';
 let pushListenersReady = false;
 let pushRegistrationWaiter: { resolve: () => void; reject: (error: Error) => void; timeoutId: number } | null = null;
 let cloudPushSetupPromise: Promise<void> | null = null;
@@ -101,18 +102,26 @@ export async function setNotificationPreferences(preferences: Partial<Notificati
 
   if (await getNotificationPermission() === 'granted') {
     await setupNotifications(next);
-    if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
+    if (Capacitor.getPlatform() === 'android' && (next.quietHoursEnabled || !isRemotePushConfigured())) {
+      // Keep the device out of the remote queue when local quiet-hours
+      // scheduling is required or the server-side push service is unavailable.
+      await clearCloudPushRegistration();
+    } else if (Capacitor.getPlatform() === 'android' && isRemotePushConfigured()) {
       const token = await getStoredPushToken();
       if (token) {
-        await supabase.rpc('vow_touch_push_device', {
+        const { error } = await supabase.rpc('vow_touch_push_device', {
           p_token: token,
           p_build_tier: VOW_BUILD_TIER,
           p_channel_id: channelId(next),
-        }).then(({ error }) => {
-          if (error) console.warn('[VOW] Could not sync push notification channel:', error.message);
         });
+        setPushRegistrationActive(!error);
+        if (error) {
+          console.warn('[VOW] Could not sync push notification channel:', error.message);
+          await clearCloudPushRegistration();
+        }
       } else {
         await setupCloudPushNotifications().catch((error) => {
+          setPushRegistrationActive(false);
           console.warn('[VOW] Could not register cloud push after enabling notifications:', error);
         });
       }
@@ -242,6 +251,10 @@ export async function syncSessionActionReminders(sessionId: string, sessionTitle
   if (!Capacitor.isNativePlatform()) return;
   const preferences = getNotificationPreferences();
   if (!preferences.enabled) return;
+  if (await shouldUseRemotePush(preferences)) {
+    await cancelAllVowNotifications();
+    return;
+  }
   if (await getNotificationPermission() !== 'granted') return;
   const { data, error } = await supabase.from('session_actions').select('*').eq('session_id', sessionId).eq('status', 'pending').not('scheduled_at', 'is', null);
   if (error) throw error;
@@ -294,6 +307,10 @@ export async function syncUpcomingSessionNotifications(sessions: Session[]): Pro
 
   const preferences = getNotificationPreferences();
   if (!preferences.enabled) {
+    await cancelAllVowNotifications();
+    return;
+  }
+  if (await shouldUseRemotePush(preferences)) {
     await cancelAllVowNotifications();
     return;
   }
@@ -355,6 +372,10 @@ export async function syncUserUpcomingSessionNotifications(userId: string): Prom
     await cancelAllVowNotifications();
     return;
   }
+  if (await shouldUseRemotePush(preferences)) {
+    await cancelAllVowNotifications();
+    return;
+  }
 
   const { data, error } = await supabase
     .from('sessions')
@@ -389,16 +410,45 @@ async function getStoredPushToken(): Promise<string | null> {
   try { return localStorage.getItem(PUSH_TOKEN_KEY); } catch { return null; }
 }
 
+function setPushRegistrationActive(active: boolean): void {
+  try {
+    if (active) localStorage.setItem(PUSH_REGISTRATION_ACTIVE_KEY, 'true');
+    else localStorage.removeItem(PUSH_REGISTRATION_ACTIVE_KEY);
+  } catch { /* push registration state is best-effort; local reminders remain the fallback */ }
+}
+
+async function shouldUseRemotePush(preferences = getNotificationPreferences()): Promise<boolean> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return false;
+  if (!isRemotePushConfigured() || !preferences.enabled || preferences.quietHoursEnabled) return false;
+  const token = await getStoredPushToken();
+  if (!token) return false;
+  try { return localStorage.getItem(PUSH_REGISTRATION_ACTIVE_KEY) === 'true'; } catch { return false; }
+}
+
 async function clearStoredPushToken(): Promise<void> {
   try { localStorage.removeItem(PUSH_TOKEN_KEY); } catch { /* ignore */ }
+  setPushRegistrationActive(false);
 }
 
 export function setupCloudPushNotifications(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return Promise.resolve();
-  if (!getNotificationPreferences().enabled) return Promise.resolve();
-  if (!isRemotePushConfigured()) return Promise.reject(new Error('REMOTE_PUSH_NOT_CONFIGURED'));
+  const preferences = getNotificationPreferences();
+  if (!preferences.enabled || preferences.quietHoursEnabled || !isRemotePushConfigured()) {
+    return clearCloudPushRegistration().then(() => undefined);
+  }
   if (cloudPushSetupPromise) return cloudPushSetupPromise;
-  cloudPushSetupPromise = registerCloudPushNotifications();
+  cloudPushSetupPromise = registerCloudPushNotifications().then(async () => {
+    setPushRegistrationActive(true);
+    // Once FCM registration is confirmed, server reminders replace local
+    // reminders on this device to avoid duplicate notifications.
+    if (await shouldUseRemotePush()) {
+      await syncCurrentUserUpcomingSessionNotifications();
+    }
+  }).catch(async (error) => {
+    setPushRegistrationActive(false);
+    await clearCloudPushRegistration();
+    throw error;
+  });
   return cloudPushSetupPromise.finally(() => {
     cloudPushSetupPromise = null;
   });
@@ -421,6 +471,7 @@ async function registerCloudPushNotifications(): Promise<void> {
           p_channel_id: channelId(getNotificationPreferences()),
         });
         if (error) throw error;
+        setPushRegistrationActive(true);
         finishPushRegistration();
       } catch (error) {
         console.error('[VOW] Push registration sync failed:', error);
