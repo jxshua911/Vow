@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assessGoalScope, ensureCompleteActionTree, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, repairReusableSessionTemplates, validateCategorySpecificDetail } from '../supabase/functions/vow-goal-ai/planValidation.ts';
+import { plannerCategory } from '../supabase/functions/vow-goal-ai/goalDomain.ts';
 
 const task = (title: string) => ({
   type: 'task',
@@ -262,4 +263,13 @@ test('does not repair a missing reusable template from an incomplete detailed se
 
   assert.deepEqual(missing, ['Wednesday']);
   assert.deepEqual((plan.session_templates as Array<Record<string, unknown>>).map((item) => item.day), ['Monday']);
+});
+
+
+test('classifies explicit app monetization goals as business without relabeling ordinary careers', () => {
+  assert.equal(plannerCategory('career', 'Monetize my app in one week'), 'business');
+  assert.equal(plannerCategory('money', 'Build a subscription pricing model for my app'), 'business');
+  assert.equal(plannerCategory('career', 'Generate revenue from my app'), 'business');
+  assert.equal(plannerCategory('career', 'Find a marketing manager role'), 'career');
+  assert.equal(plannerCategory('career', 'Prepare for a sales manager interview'), 'career');
 });
