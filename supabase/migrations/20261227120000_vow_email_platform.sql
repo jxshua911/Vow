@@ -205,3 +205,24 @@ from public.support_submissions s
 where s.delivery_status='accepted'
   and s.delivery_id is not null
 on conflict (event_key) do nothing;
+
+-- Explicitly deny all direct client access; edge functions use service_role.
+do $$
+declare
+  t text;
+begin
+  foreach t in array array[
+    'vow_email_events',
+    'vow_email_suppressions',
+    'vow_email_webhook_events',
+    'vow_email_unsubscribe_tokens',
+    'vow_email_marketing_consents',
+    'vow_email_webhook_config'
+  ] loop
+    execute format('drop policy if exists %I on public.%I', t || '_deny_client_access', t);
+    execute format(
+      'create policy %I on public.%I for all to anon, authenticated using (false) with check (false)',
+      t || '_deny_client_access', t
+    );
+  end loop;
+end $$;
