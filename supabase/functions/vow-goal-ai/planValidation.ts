@@ -251,7 +251,7 @@ function canonicalPlanDay(value: unknown): string | null {
 }
 
 /**
- * Reuse the model's detailed first-week session for a day when its separate
+ * Reuse the model's detailed weekly session for a day when its separate
  * reusable template is missing. This is a deterministic structural repair:
  * it never invents actions or turns an incomplete action tree into a valid one.
  */
