@@ -120,8 +120,11 @@ async function deliver(db: ReturnType<typeof adminClient>, row: EmailRow) {
       return { ok: false, status: "failed" };
     }
     const acceptedAt = new Date().toISOString();
+    const safeMetadata = { ...(row.metadata || {}) };
+    delete safeMetadata.unsubscribe_url;
     const { error: updateError } = await db.from("vow_email_events").update({
       status: "accepted", provider_message_id: messageId, accepted_at: acceptedAt,
+      text_body: "", html_body: "", metadata: safeMetadata,
       error_code: null, error_message: null, updated_at: acceptedAt,
     }).eq("id", row.id);
     if (updateError) {
