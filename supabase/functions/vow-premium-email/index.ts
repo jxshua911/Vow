@@ -44,8 +44,7 @@ Deno.serve(async (request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = publishableKey();
-  const resendKey = Deno.env.get("RESEND_API_KEY");
-  if (!supabaseUrl || !anonKey || !resendKey) {
+  if (!supabaseUrl || !anonKey) {
     console.error("[VOW Premium Email] Required environment configuration is missing.");
     return json({ error: "Premium email delivery is not configured." }, 503);
   }
@@ -75,7 +74,7 @@ Deno.serve(async (request) => {
     "Thanks for being part of VOW.", "", "VOW Premium", "https://vowglobal.online",
   ].join("\n");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>Hi ${escapeHtml(displayName)},</p><p>Your VOW account has been updated successfully. <strong>Premium access is now active.</strong></p><p>Open VOW and visit your dashboard to start planning with your Premium benefits.</p><p>If your account does not show “Premium · Active”, reopen the app and check My Account.</p><p>Thanks for being part of VOW.</p><p>VOW Premium<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>`;
-  const periodKey = typeof snapshot?.current_period_end === "string" ? snapshot.current_period_end : "current";
+  const periodKey = typeof snapshot?.period_start === "string" ? snapshot.period_start : new Date().toISOString().slice(0, 10);
   const delivery = await dispatchVowEmail({
     event_key: `premium-self-service-${user.id}-${periodKey}`,
     department: "premium",
