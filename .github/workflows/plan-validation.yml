@@ -6,7 +6,9 @@ on:
       - capacitor-mobile
     paths:
       - "supabase/functions/vow-goal-ai/planValidation.ts"
+      - "supabase/functions/vow-goal-ai/goalDomain.ts"
       - "tests/planValidation.test.ts"
+      - "tests/goalDomain.test.ts"
       - ".github/workflows/plan-validation.yml"
   pull_request:
     paths:
@@ -28,4 +30,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run plan validation regression tests
-        run: node --experimental-strip-types --test tests/planValidation.test.ts
+        run: node --experimental-strip-types --test tests/planValidation.test.ts tests/goalDomain.test.ts
