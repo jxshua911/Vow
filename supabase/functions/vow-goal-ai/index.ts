@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, validateCategorySpecificDetail } from "./planValidation.ts";
+import { assessGoalScope, expandWeeklyFocus, hasCompleteActionTree, hasMeasurableEvidence, repairReusableSessionTemplates, validateCategorySpecificDetail } from "./planValidation.ts";
 import { plannerCategory, plannerSector, plannerSpecialistSector } from "./goalDomain.ts";
 import { selectCrossDomainKnowledgeFoundations } from "./knowledgeFallback.ts";
 import { collectGoalSafetyText } from "./inputSafety.ts";
@@ -1783,6 +1783,12 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       const validationContext = [str(g?.title || g?.outcome, 500), str(g?.why_it_matters, 300), message]
         .filter(Boolean)
         .join(" ");
+      const missingReusableDays = repairReusableSessionTemplates(b, ds);
+      if (missingReusableDays.length === 0) {
+        console.info("[VOW AI] Reusable session templates checked against detailed sessions.");
+      } else {
+        console.warn("[VOW AI] Reusable session templates could not be derived for selected days.", { missing_days: missingReusableDays });
+      }
       let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category));
       if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
         validationError = "MISSING_SCOPE_ADJUSTMENT";
@@ -1826,6 +1832,10 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           ], "planRetry", false, usageLedger);
           if (retry?.clarification_needed !== true) {
             b = retry;
+            const retryMissingReusableDays = repairReusableSessionTemplates(b, ds);
+            if (retryMissingReusableDays.length > 0) {
+              console.warn("[VOW AI] Repaired retry still lacks reusable session templates.", { missing_days: retryMissingReusableDays });
+            }
             validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category));
             if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
               validationError = "MISSING_SCOPE_ADJUSTMENT";
