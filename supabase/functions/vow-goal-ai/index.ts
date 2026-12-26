@@ -1837,7 +1837,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
             if (retryMissingReusableDays.length > 0) {
               console.warn("[VOW AI] Repaired retry still lacks reusable session templates.", { missing_days: retryMissingReusableDays });
             }
-            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category));
+            validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category, rawTitle));
             if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
               validationError = "MISSING_SCOPE_ADJUSTMENT";
             }
@@ -1991,7 +1991,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       for (const row of toolRows.filter((item) => selectedToolUrls.has(item.url)).slice(0, 2)) {
         addResearchReference(row, "link", `Suggested tool [${plannerSector(domain?.sector, "Other sector")}] — `);
       }
-      b.category = plannerCategory(b?.category || domain?.category);
+      b.category = plannerCategory(b?.category || domain?.category, rawTitle);
       b.sector = plannerSector(b?.sector, plannerSector(domain?.sector, str(g?.title || g?.outcome, 100)));
       b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
       b.references = researchReferences;
