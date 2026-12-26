@@ -62,7 +62,12 @@ Deno.serve(async (request: Request) => {
   try {
     const db = adminClient();
     const inserted = await db.from("vow_email_webhook_events").insert({
-      provider_event_id: eventId, event_type: eventType, provider_message_id: messageId, payload: { type: eventType, email_id: messageId },
+      provider_event_id: eventId, event_type: eventType, provider_message_id: messageId, payload: {
+        type: eventType, email_id: messageId,
+        to: Array.isArray(data.to) ? data.to.slice(0, 10) : [],
+        from: typeof data.from === "string" ? data.from.slice(0, 254) : null,
+        subject: typeof data.subject === "string" ? data.subject.slice(0, 240) : null,
+      },
     }).select("provider_event_id").maybeSingle();
 
     const duplicate = inserted.error?.code === "23505";
@@ -86,6 +91,7 @@ Deno.serve(async (request: Request) => {
     };
     if (newStatus === "delivered") update.delivered_at = new Date().toISOString();
     if (newStatus === "failed" || newStatus === "bounced" || newStatus === "complained") {
+      update.retryable = false;
       update.error_code = eventType.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
       update.error_message = "Delivery status was updated by the email provider.";
     }
@@ -93,14 +99,13 @@ Deno.serve(async (request: Request) => {
     const { data: currentRow, error: currentError } = await db.from("vow_email_events")
       .select("recipient_email,status").eq("provider_message_id", messageId).maybeSingle();
     if (currentError) throw new Error("EMAIL_DELIVERY_STATUS_READ_FAILED");
-    // A delivery webhook may arrive just before the dispatch request records
-    // its provider message ID. Return 503 so Resend retries this same event.
-    if (!currentRow) return json({ error: "Email ledger row is not available yet." }, 503);
-
+    // Keep delivery events even for messages sent by Supabase Auth over SMTP;
+    // these won't have a row in the internal dispatch ledger.
     const terminalStatuses = new Set(["bounced", "complained", "suppressed"]);
-    const shouldApply = !terminalStatuses.has(String(currentRow.status))
-      && !(currentRow.status === "delivered" && !["bounced", "complained"].includes(newStatus))
-      && !(currentRow.status === "delivery_delayed" && newStatus === "accepted");
+    const shouldApply = Boolean(currentRow)
+      && !terminalStatuses.has(String(currentRow?.status))
+      && !(currentRow?.status === "delivered" && !["bounced", "complained"].includes(newStatus))
+      && !(currentRow?.status === "delivery_delayed" && newStatus === "accepted");
     let emailRow = currentRow;
     if (shouldApply) {
       const { data: updatedRow, error: updateError } = await db.from("vow_email_events")
