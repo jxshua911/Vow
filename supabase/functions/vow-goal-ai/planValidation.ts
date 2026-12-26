@@ -241,3 +241,64 @@ export function ensureCompleteActionTree(
 ): Array<Record<string, unknown>> {
   return hasCompleteActionTree(actions) ? actions as Array<Record<string, unknown>> : [];
 }
+
+
+const PLAN_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function canonicalPlanDay(value: unknown): string | null {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return PLAN_DAYS.find((day) => day.toLowerCase() === normalized || day.slice(0, 3).toLowerCase() === normalized) ?? null;
+}
+
+/**
+ * Reuse the model's detailed first-week session for a day when its separate
+ * reusable template is missing. This is a deterministic structural repair:
+ * it never invents actions or turns an incomplete action tree into a valid one.
+ */
+export function repairReusableSessionTemplates(plan: unknown, selectedDays: string[]): string[] {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
+    return selectedDays.map(canonicalPlanDay).filter((day): day is string => Boolean(day));
+  }
+
+  const value = plan as Record<string, unknown>;
+  const days = [...new Set(selectedDays.map(canonicalPlanDay).filter((day): day is string => Boolean(day)))];
+  const byDay = new Map<string, Record<string, unknown>>();
+  const reusable = Array.isArray(value.session_templates) ? value.session_templates : [];
+
+  for (const item of reusable) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const template = item as Record<string, unknown>;
+    const day = canonicalPlanDay(template.day);
+    if (day && hasCompleteActionTree(template.actions) && !byDay.has(day)) {
+      byDay.set(day, { ...template, day });
+    }
+  }
+
+  const detailedWeeks = Array.isArray(value.weekly_session_templates)
+    ? [...value.weekly_session_templates]
+        .filter((week) => week && typeof week === "object" && !Array.isArray(week))
+        .sort((a, b) => Number((a as Record<string, unknown>).week || 1) - Number((b as Record<string, unknown>).week || 1))
+    : [];
+
+  for (const day of days) {
+    if (byDay.has(day)) continue;
+    let source: Record<string, unknown> | null = null;
+    for (const week of detailedWeeks) {
+      const sessions = (week as Record<string, unknown>).sessions;
+      if (!Array.isArray(sessions)) continue;
+      const candidate = sessions.find((session) => {
+        if (!session || typeof session !== "object" || Array.isArray(session)) return false;
+        const item = session as Record<string, unknown>;
+        return canonicalPlanDay(item.day) === day && hasCompleteActionTree(item.actions);
+      });
+      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+        source = candidate as Record<string, unknown>;
+        break;
+      }
+    }
+    if (source) byDay.set(day, { ...source, day });
+  }
+
+  value.session_templates = days.map((day) => byDay.get(day)).filter((item): item is Record<string, unknown> => Boolean(item));
+  return days.filter((day) => !byDay.has(day));
+}
