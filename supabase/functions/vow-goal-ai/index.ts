@@ -1503,7 +1503,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
       hasNamedEntity ||
       /\b(?:buy|purchase|save up|price|cost|budget|202[0-9])\b/i.test(titleForResearch);
     console.log("[VOW AI] Initial domain.category:", domain?.category);
-    let fallbackCategory = plannerCategory(domain?.category);
+    let fallbackCategory = plannerCategory(domain?.category, rawTitle);
     domain.category = fallbackCategory;
     domain.sector = plannerSector(domain?.sector, str(domain?.goal_type, 100) || "Unclassified");
     console.log("[VOW AI] Initial open-world domain:", {
@@ -1530,7 +1530,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
             current_domain: domain,
           }) }
         ], "clarify", researchRequired, usageLedger);
-        const modelCategory = plannerCategory(classResult?.category);
+        const modelCategory = plannerCategory(classResult?.category, rawTitle);
         const modelSector = plannerSector(classResult?.sector, domain.sector);
         const modelGoalType = plannerSector(classResult?.goal_type, str(g?.title || g?.outcome, 100));
         const modelConfidence = Number(classResult?.confidence);
@@ -1631,7 +1631,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
           [
             {
               role: "system",
-              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,sector:string,goal_type:string,classification_confidence:number}. Category must be one broad compatibility bucket: fitness, learning, career, business, creative, mindfulness, relationship, health, personal, money, home or general. Sector is OPEN VOCABULARY: name the actual applied discipline, profession, industry, practice or field for this goal; it is not limited to any catalogue or example list. Do NOT repeat the broad compatibility category as the sector (for example, do not return "fitness" as the sector just because category is fitness). Refine it to the relevant field, such as endurance running, language learning, mechanical engineering, marine conservation, or public-sector procurement where the goal calls for that level of specificity. Goal_type is the exact specialist activity or outcome. Refine the supplied sector from the actual goal and context where necessary; never force unfamiliar or interdisciplinary work into an unrelated preset. Preserve the user's true field even when no existing connector is available. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
+              content: `You are VOW's specialist goal-discovery researcher. Respond in the user's selected language (language code: ${preferredLanguage}) unless the user explicitly asks for another language. Preserve structured JSON keys in English, and use exact English weekday names (Monday through Sunday) for day fields so VOW can bind sessions to the selected days. All user-facing plan content must remain in the selected language. Use the supplied VOW knowledge base, domain profile, prior goals, and research results as your first planning reference. Use prior goals only when they are relevant to the current goal. Journal entries are private and are never supplied to or used by this planner. Return ONLY JSON: {questions:[string,string,string],recommended_duration_weeks:number,rationale:string,category:string,sector:string,goal_type:string,classification_confidence:number}. Category must be one broad compatibility bucket: fitness, learning, career, business, creative, mindfulness, relationship, health, personal, money, home or general. Monetizing an app or product, setting its pricing or subscriptions, acquiring paying customers, and building a revenue model belong in business; getting hired, earning a promotion, or developing professional skills belong in career. Sector is OPEN VOCABULARY: name the actual applied discipline, profession, industry, practice or field for this goal; it is not limited to any catalogue or example list. Do NOT repeat the broad compatibility category as the sector (for example, do not return "fitness" as the sector just because category is fitness). Refine it to the relevant field, such as endurance running, language learning, mechanical engineering, marine conservation, or public-sector procurement where the goal calls for that level of specificity. Goal_type is the exact specialist activity or outcome. Refine the supplied sector from the actual goal and context where necessary; never force unfamiliar or interdisciplinary work into an unrelated preset. Preserve the user's true field even when no existing connector is available. Ask high-value questions that resolve the most important missing inputs for this exact domain. For savings or purchase goals involving a named product, vehicle, property, course, or other specific target, use supplied research to identify the item and public price evidence first; never ask the user to define a measurable success metric or supply facts available online. Ask only for personal variables that materially affect the plan, such as location/currency, current savings, and a realistic contribution amount. Use the supplied research results to resolve named entities and ambiguous terms before asking questions. If research does not resolve an ambiguity that materially changes the plan, ask one concise, specific clarification instead of generic questions. Never ask generic questions when domain-specific ones are possible. Do not ask for information already supplied. If the user says they do not know, ask a smaller decision question that helps them choose; do not proceed as if the missing information does not matter. Domain profile: ${JSON.stringify(domain)}`,
             },
             {
               role: "system",
@@ -1685,7 +1685,7 @@ Step 2: [concrete action], with further numbered steps when useful. Be domain-sp
         usedFallback = true;
       }
       r.questions = questions;
-      r.category = plannerCategory(r.category || fallbackCategory);
+      r.category = plannerCategory(r.category || fallbackCategory, rawTitle);
       r.goal_type = plannerSector(r.goal_type, str(domain?.goal_type, 100) || str(g?.title || g?.outcome, 100) || "Personal goal");
       r.sector = plannerSpecialistSector(
         r.sector,
@@ -1772,7 +1772,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
           },
         });
       }
-      b.category = plannerCategory(b?.category || domain?.category);
+      b.category = plannerCategory(b?.category || domain?.category, rawTitle);
       b.goal_type = plannerSector(b?.goal_type, plannerSector(domain?.goal_type, str(g?.title || g?.outcome, 100)));
       b.sector = plannerSpecialistSector(
         b?.sector,
@@ -1789,7 +1789,7 @@ Each detailed week's sessions must advance that week's focus rather than repeati
       } else {
         console.warn("[VOW AI] Reusable session templates could not be derived for selected days.", { missing_days: missingReusableDays });
       }
-      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category));
+      let validationError = validatePlan(b, w, ds, validationContext, g?.schedule_times_enabled === true, str(g?.domain?.sector || b?.sector || g?.domain?.category || g?.category || b?.category, 120).toLowerCase(), preferredLanguage, plannerCategory(g?.domain?.compatibility_category || g?.domain?.category || g?.category || b?.category, rawTitle));
       if (!validationError && scopeAssessment && !str(b?.scope_adjustment, 600)) {
         validationError = "MISSING_SCOPE_ADJUSTMENT";
       }
