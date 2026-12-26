@@ -162,7 +162,7 @@ Deno.serve(async (request) => {
     email_type: "transactional",
     template_key: "support-request-notification",
     to: "vowglobalapp@gmail.com",
-    reply_to: email || "support@vowglobal.online",
+    reply_to: email || "vowglobalapp@gmail.com",
     subject,
     text: plainText,
     html,
