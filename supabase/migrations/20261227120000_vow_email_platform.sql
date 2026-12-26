@@ -88,6 +88,28 @@ grant all on table public.vow_email_unsubscribe_tokens to service_role;
 
 -- Retry queued transactional and opted-in marketing messages every five minutes.
 -- The Vault secret is never written into this migration; only its name is referenced.
+
+
+-- Marketing mail is never sent by default. A recipient must have an explicit,
+-- active opt-in record; unsubscribe revokes that record.
+create table if not exists public.vow_email_marketing_consents (
+  email text primary key,
+  consented_at timestamptz not null,
+  source text not null,
+  consent_text_version text not null,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint vow_email_marketing_consents_email_normalized check (email = lower(trim(email)))
+);
+create index if not exists vow_email_marketing_consents_active_idx
+  on public.vow_email_marketing_consents(email)
+  where revoked_at is null;
+alter table public.vow_email_marketing_consents enable row level security;
+revoke all on table public.vow_email_marketing_consents from anon, authenticated;
+grant all on table public.vow_email_marketing_consents to service_role;
+
+-- Retry queued transactional and opted-in marketing messages every five minutes.
 do $$
 begin
   if not exists (select 1 from cron.job where jobname = 'vow-email-retry') then
@@ -102,10 +124,8 @@ begin
             'Content-Type', 'application/json',
             'apikey', 'sb_publishable_M6qmsILtc2ORJ_J3tSe5OQg_Fv6RaTib',
             'x-vow-internal-secret', (
-              select decrypted_secret
-              from vault.decrypted_secrets
-              where name = 'vow_push_internal_secret'
-              limit 1
+              select decrypted_secret from vault.decrypted_secrets
+              where name = 'vow_push_internal_secret' limit 1
             )
           ),
           timeout_milliseconds := 15000
