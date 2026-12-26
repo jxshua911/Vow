@@ -16,6 +16,7 @@ create table if not exists public.vow_email_events (
   html_body text not null,
   status text not null default 'pending' check (status in ('pending','sending','accepted','delivered','delivery_delayed','bounced','complained','failed','suppressed')),
   attempts integer not null default 0 check (attempts >= 0),
+  retryable boolean not null default true,
   max_attempts integer not null default 3 check (max_attempts between 1 and 10),
   provider text not null default 'resend',
   provider_message_id text,
@@ -38,6 +39,9 @@ create index if not exists vow_email_events_retry_idx
   where status in ('pending','failed');
 create index if not exists vow_email_events_recipient_created_idx
   on public.vow_email_events(lower(recipient_email), created_at desc);
+create index if not exists vow_email_events_retryable_idx
+  on public.vow_email_events(status, next_attempt_at, created_at)
+  where retryable = true and status in ('pending','failed');
 
 create table if not exists public.vow_email_suppressions (
   email text primary key,
