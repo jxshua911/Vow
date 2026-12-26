@@ -84,3 +84,33 @@ grant all on table public.vow_email_events to service_role;
 grant all on table public.vow_email_suppressions to service_role;
 grant all on table public.vow_email_webhook_events to service_role;
 grant all on table public.vow_email_unsubscribe_tokens to service_role;
+
+
+-- Retry queued transactional and opted-in marketing messages every five minutes.
+-- The Vault secret is never written into this migration; only its name is referenced.
+do $$
+begin
+  if not exists (select 1 from cron.job where jobname = 'vow-email-retry') then
+    perform cron.schedule(
+      'vow-email-retry',
+      '*/5 * * * *',
+      $job$
+        select net.http_post(
+          url := 'https://vqsrdausvmfjayffxiuh.supabase.co/functions/v1/vow-email-dispatch',
+          body := '{"action":"retry"}'::jsonb,
+          headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'apikey', 'sb_publishable_M6qmsILtc2ORJ_J3tSe5OQg_Fv6RaTib',
+            'x-vow-internal-secret', (
+              select decrypted_secret
+              from vault.decrypted_secrets
+              where name = 'vow_push_internal_secret'
+              limit 1
+            )
+          ),
+          timeout_milliseconds := 15000
+        );
+      $job$
+    );
+  end if;
+end $$;
