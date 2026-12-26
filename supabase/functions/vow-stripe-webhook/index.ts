@@ -228,7 +228,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           action: "send", event_key: "premium-stripe-" + String(event.id) + "-" + templateKey,
           department: "premium", email_type: "transactional", template_key: templateKey,
-          to: email, reply_to: "premium@vowglobal.online", subject, text: textBody, html: htmlBody,
+          to: email, reply_to: "vowglobalapp@gmail.com", subject, text: textBody, html: htmlBody,
           metadata: { user_id: linkedUserId, stripe_event_id: String(event.id), ...metadata },
         }),
       });
