@@ -76,6 +76,12 @@ Deno.serve(async (request: Request) => {
       if (suppressionError) throw new Error("EMAIL_SUPPRESSION_WRITE_FAILED");
     }
 
+    const { error: consentUpdateError } = await db.from("vow_email_marketing_consents")
+      .update({ revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("email", stored.recipient_email.toLowerCase())
+      .is("revoked_at", null);
+    if (consentUpdateError) throw new Error("EMAIL_MARKETING_CONSENT_REVOKE_FAILED");
+
     const { error: tokenUpdateError } = await db.from("vow_email_unsubscribe_tokens")
       .update({ used_at: new Date().toISOString() })
       .eq("token_hash", tokenHash)
