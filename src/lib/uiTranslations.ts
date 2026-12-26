@@ -1,6 +1,8 @@
 /* Static VOW UI translations. English keys remain stable across locales. */
 export const UI_TRANSLATIONS = {
   "en": {
+    "Your progress": "Your progress",
+    "Progress overview": "Progress overview",
     "Dashboard": "Dashboard",
     "Back to setup": "Back to setup",
     "Create my first plan later": "Create my first plan later",
@@ -769,6 +771,8 @@ export const UI_TRANSLATIONS = {
     "← Back": "← Back"
   },
   "sw": {
+    "Your progress": "Maendeleo yako",
+    "Progress overview": "Muhtasari wa maendeleo",
     "Dashboard": "Dashibodi",
     "Back to setup": "Rudi kwenye usanidi",
     "Create my first plan later": "Nitatengeneza mpango wangu wa kwanza baadaye",
@@ -1537,6 +1541,8 @@ export const UI_TRANSLATIONS = {
     "← Back": "← Nyuma"
   },
   "fr": {
+    "Your progress": "Votre progression",
+    "Progress overview": "Aperçu de la progression",
     "Dashboard": "Tableau de bord",
     "Back to setup": "Retour à la configuration",
     "Create my first plan later": "Créer mon premier plan plus tard",
@@ -2305,6 +2311,8 @@ export const UI_TRANSLATIONS = {
     "← Back": "← Retour"
   },
   "ar": {
+    "Your progress": "تقدمك",
+    "Progress overview": "نظرة عامة على التقدم",
     "Dashboard": "لوحة التحكم",
     "Back to setup": "العودة إلى الإعداد",
     "Create my first plan later": "إنشاء خطتي الأولى لاحقًا",
@@ -3073,6 +3081,8 @@ export const UI_TRANSLATIONS = {
     "← Back": "← رجوع"
   },
   "es": {
+    "Your progress": "Tu progreso",
+    "Progress overview": "Resumen del progreso",
     "Dashboard": "Panel",
     "Back to setup": "Volver a la configuración",
     "Create my first plan later": "Crear mi primer plan más tarde",
