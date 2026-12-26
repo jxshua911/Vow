@@ -15,7 +15,7 @@ type EmailRow = {
   id: string; event_key: string; department: Department; email_type: "transactional" | "marketing";
   template_key: string; recipient_email: string; sender_email: string; reply_to: string | null;
   subject: string; text_body: string; html_body: string; status: string; attempts: number;
-  max_attempts: number; provider_message_id: string | null; last_attempt_at: string | null;
+  max_attempts: number; retryable: boolean; provider_message_id: string | null; last_attempt_at: string | null;
   next_attempt_at: string | null; metadata: Record<string, unknown>;
 };
 
@@ -47,6 +47,7 @@ async function idempotencyKey(eventKey: string) {
 async function deliver(db: ReturnType<typeof adminClient>, row: EmailRow) {
   const terminal = ["accepted", "delivered", "delivery_delayed", "bounced", "complained", "suppressed"];
   if (terminal.includes(row.status)) return { ok: row.status === "accepted" || row.status === "delivered", status: row.status, duplicate: true, provider_message_id: row.provider_message_id };
+  if (row.status === "failed" && row.retryable === false) return { ok: false, status: "failed", retryable: false, duplicate: true };
   const now = Date.now();
   const lastAttempt = row.last_attempt_at ? Date.parse(row.last_attempt_at) : Number.NaN;
   if (row.status === "sending" && (!Number.isFinite(lastAttempt) || now - lastAttempt < 10 * 60 * 1000)) {
@@ -80,7 +81,7 @@ async function deliver(db: ReturnType<typeof adminClient>, row: EmailRow) {
   if (!resendKey) {
     const next = attemptNumber < row.max_attempts ? new Date(Date.now() + 5 * 60 * 1000).toISOString() : null;
     await db.from("vow_email_events").update({
-      status: "failed", error_code: "RESEND_NOT_CONFIGURED", error_message: "Resend API key is not configured.",
+      status: "failed", retryable: true, error_code: "RESEND_NOT_CONFIGURED", error_message: "Resend API key is not configured.",
       next_attempt_at: next, updated_at: new Date().toISOString(),
     }).eq("id", row.id);
     return { ok: false, status: "failed" };
@@ -110,9 +111,10 @@ async function deliver(db: ReturnType<typeof adminClient>, row: EmailRow) {
     const result = await response.json().catch(() => ({}));
     const messageId = typeof result?.id === "string" ? result.id.trim() : "";
     if (!response.ok || !messageId) {
-      const next = attemptNumber < row.max_attempts ? new Date(Date.now() + 5 * 60 * 1000).toISOString() : null;
+      const retryable = response.status === 429 || response.status >= 500;
+      const next = retryable && attemptNumber < row.max_attempts ? new Date(Date.now() + 5 * 60 * 1000).toISOString() : null;
       await db.from("vow_email_events").update({
-        status: "failed", error_code: "RESEND_HTTP_" + response.status,
+        status: "failed", retryable, error_code: "RESEND_HTTP_" + response.status,
         error_message: "Email provider did not accept the message.",
         next_attempt_at: next, updated_at: new Date().toISOString(),
       }).eq("id", row.id);
@@ -123,7 +125,7 @@ async function deliver(db: ReturnType<typeof adminClient>, row: EmailRow) {
     const safeMetadata = { ...(row.metadata || {}) };
     delete safeMetadata.unsubscribe_url;
     const { error: updateError } = await db.from("vow_email_events").update({
-      status: "accepted", provider_message_id: messageId, accepted_at: acceptedAt,
+      status: "accepted", retryable: false, provider_message_id: messageId, accepted_at: acceptedAt,
       text_body: "", html_body: "", metadata: safeMetadata,
       error_code: null, error_message: null, updated_at: acceptedAt,
     }).eq("id", row.id);
@@ -131,11 +133,45 @@ async function deliver(db: ReturnType<typeof adminClient>, row: EmailRow) {
       console.error("[VOW Email] Provider accepted message but ledger update failed.");
       return { ok: true, status: "accepted", provider_message_id: messageId, ledger_update_failed: true };
     }
-    return { ok: true, status: "accepted", provider_message_id: messageId };
+
+    // Reconcile any Resend webhook that arrived before the provider message ID
+    // was stored (including messages emitted by Supabase Auth over SMTP).
+    let deliveryStatus = "accepted";
+    const { data: priorWebhookEvents, error: webhookLookupError } = await db.from("vow_email_webhook_events")
+      .select("event_type").eq("provider_message_id", messageId);
+    if (webhookLookupError) {
+      console.warn("[VOW Email] Could not reconcile early delivery webhook.");
+    } else {
+      const statusRank: Record<string, { status: string; rank: number }> = {
+        "email.sent": { status: "accepted", rank: 1 },
+        "email.delivery_delayed": { status: "delivery_delayed", rank: 2 },
+        "email.failed": { status: "failed", rank: 3 },
+        "email.delivered": { status: "delivered", rank: 4 },
+        "email.bounced": { status: "bounced", rank: 5 },
+        "email.complained": { status: "complained", rank: 6 },
+      };
+      let selected: { status: string; rank: number } | null = null;
+      for (const webhookEvent of priorWebhookEvents || []) {
+        const candidate = statusRank[String(webhookEvent.event_type)];
+        if (candidate && (!selected || candidate.rank > selected.rank)) selected = candidate;
+      }
+      if (selected && selected.status !== "accepted") {
+        const update: Record<string, unknown> = { status: selected.status, retryable: false, last_provider_event_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+        if (selected.status === "delivered") update.delivered_at = new Date().toISOString();
+        if (["failed", "bounced", "complained"].includes(selected.status)) {
+          update.error_code = "RESEND_" + selected.status.toUpperCase();
+          update.error_message = "Delivery status was reported by the email provider.";
+        }
+        const { error: reconciliationError } = await db.from("vow_email_events").update(update).eq("id", row.id);
+        if (reconciliationError) console.warn("[VOW Email] Could not reconcile early delivery webhook.");
+        else deliveryStatus = selected.status;
+      }
+    }
+    return { ok: true, status: "accepted", delivery_status: deliveryStatus, provider_message_id: messageId };
   } catch {
     const next = attemptNumber < row.max_attempts ? new Date(Date.now() + 5 * 60 * 1000).toISOString() : null;
     await db.from("vow_email_events").update({
-      status: "failed", error_code: "RESEND_REQUEST_FAILED",
+      status: "failed", retryable: true, error_code: "RESEND_REQUEST_FAILED",
       error_message: "The email provider request could not be completed.",
       next_attempt_at: next, updated_at: new Date().toISOString(),
     }).eq("id", row.id);
@@ -238,7 +274,7 @@ Deno.serve(async (request: Request) => {
     const db = adminClient();
     if (body.action === "retry") {
       const { data, error } = await db.from("vow_email_events")
-        .select("*").in("status", ["pending", "failed"])
+        .select("*").in("status", ["pending", "failed", "sending"]).eq("retryable", true)
         .lt("attempts", 3).or("next_attempt_at.is.null,next_attempt_at.lte." + new Date().toISOString())
         .order("created_at", { ascending: true }).limit(25);
       if (error) throw new Error("EMAIL_RETRY_QUEUE_READ_FAILED");
