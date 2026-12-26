@@ -158,6 +158,17 @@ async function send(db: ReturnType<typeof adminClient>, input: Record<string, un
     return json({ error: "Invalid email event." }, 400);
   }
 
+  if (emailType === "marketing") {
+    const { data: consent, error: consentError } = await db.from("vow_email_marketing_consents")
+      .select("consented_at,revoked_at")
+      .eq("email", recipient)
+      .maybeSingle();
+    if (consentError) throw new Error("EMAIL_MARKETING_CONSENT_LOOKUP_FAILED");
+    if (!consent || consent.revoked_at) {
+      return json({ error: "Explicit marketing consent is required for this recipient.", status: "suppressed", reason: "marketing_consent_required" }, 403);
+    }
+  }
+
   let outboundText = textBody;
   let outboundHtml = htmlBody;
   const metadata = input.metadata && typeof input.metadata === "object" ? { ...(input.metadata as Record<string, unknown>) } : {};
