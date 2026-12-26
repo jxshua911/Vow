@@ -62,11 +62,11 @@ Deno.serve(async (request: Request) => {
   try {
     const db = adminClient();
     const inserted = await db.from("vow_email_webhook_events").insert({
-      provider_event_id: eventId, event_type: eventType, provider_message_id: messageId, payload: event,
+      provider_event_id: eventId, event_type: eventType, provider_message_id: messageId, payload: { type: eventType, email_id: messageId },
     }).select("provider_event_id").maybeSingle();
 
-    if (inserted.error?.code === "23505") return json({ received: true, duplicate: true });
-    if (inserted.error) throw new Error("EMAIL_WEBHOOK_LEDGER_WRITE_FAILED");
+    const duplicate = inserted.error?.code === "23505";
+    if (inserted.error && !duplicate) throw new Error("EMAIL_WEBHOOK_LEDGER_WRITE_FAILED");
 
     const statusByType: Record<string, string> = {
       "email.sent": "accepted",
@@ -90,10 +90,25 @@ Deno.serve(async (request: Request) => {
       update.error_message = "Delivery status was updated by the email provider.";
     }
 
-    const { data: emailRow, error: updateError } = await db.from("vow_email_events")
-      .update(update).eq("provider_message_id", messageId)
-      .select("recipient_email,status").maybeSingle();
-    if (updateError) throw new Error("EMAIL_DELIVERY_STATUS_UPDATE_FAILED");
+    const { data: currentRow, error: currentError } = await db.from("vow_email_events")
+      .select("recipient_email,status").eq("provider_message_id", messageId).maybeSingle();
+    if (currentError) throw new Error("EMAIL_DELIVERY_STATUS_READ_FAILED");
+    // A delivery webhook may arrive just before the dispatch request records
+    // its provider message ID. Return 503 so Resend retries this same event.
+    if (!currentRow) return json({ error: "Email ledger row is not available yet." }, 503);
+
+    const terminalStatuses = new Set(["bounced", "complained", "suppressed"]);
+    const shouldApply = !terminalStatuses.has(String(currentRow.status))
+      && !(currentRow.status === "delivered" && !["bounced", "complained"].includes(newStatus))
+      && !(currentRow.status === "delivery_delayed" && newStatus === "accepted");
+    let emailRow = currentRow;
+    if (shouldApply) {
+      const { data: updatedRow, error: updateError } = await db.from("vow_email_events")
+        .update(update).eq("provider_message_id", messageId)
+        .select("recipient_email,status").maybeSingle();
+      if (updateError) throw new Error("EMAIL_DELIVERY_STATUS_UPDATE_FAILED");
+      emailRow = updatedRow || currentRow;
+    }
 
     const to = Array.isArray(data.to) ? data.to : [];
     const recipient = typeof to[0] === "string" ? to[0].trim().toLowerCase()
@@ -116,7 +131,7 @@ Deno.serve(async (request: Request) => {
       if (suppressionError) throw new Error("EMAIL_SUPPRESSION_WRITE_FAILED");
     }
 
-    return json({ received: true, status: newStatus, matched: Boolean(emailRow) });
+    return json({ received: true, duplicate, status: newStatus, matched: Boolean(emailRow) });
   } catch (error) {
     console.error("[VOW Email Webhook] Event processing failed:", error instanceof Error ? error.message : "unknown");
     return json({ error: "Could not process email event." }, 500);
