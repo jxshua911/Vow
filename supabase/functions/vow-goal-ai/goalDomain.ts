@@ -9,7 +9,10 @@ function safeText(value: unknown, limit: number): string {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
 }
 
-export function plannerCategory(value: unknown): string {
+export function plannerCategory(value: unknown, goalText = ""): string {
+  const goal = safeText(goalText, 500).toLowerCase();
+  const clearBusinessIntent = /\b(moneti[sz](?:e|ation)?|app\s+(?:monetization|monetisation|revenue)|revenue\s+(?:model|strategy|target)|pricing\s+(?:strategy|model)|business\s+model|paying\s+customers|customer\s+acquisition|subscription\s+(?:model|pricing)|sell\s+subscriptions|payment\s+processing|(?:make|earn|generate)\s+(?:money|income|revenue)\s+(?:from|with)\s+(?:my\s+)?app)\b/i.test(goal);
+  if (clearBusinessIntent) return "business";
   const raw = safeText(value, 80).toLowerCase().replace(/[\s/-]+/g, "_");
   const aliases: Record<string, string> = {
     sports: "fitness", sport: "fitness", exercise: "fitness", running: "fitness",
