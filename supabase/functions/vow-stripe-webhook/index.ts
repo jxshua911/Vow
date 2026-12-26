@@ -10,6 +10,10 @@ const CORS = {
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: CORS });
 
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[character] || character));
+
 function hex(bytes: Uint8Array) {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -56,7 +60,9 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const metadataUserId = object?.metadata?.user_id || object?.subscription_data?.metadata?.user_id;
     const customerId = typeof object?.customer === "string" ? object.customer : null;
-    const subscriptionId = typeof object?.subscription === "string" ? object.subscription : (typeof object?.id === "string" && event.type.startsWith("customer.subscription.") ? object.id : null);
+    const nestedSubscription = object?.parent?.subscription_details?.subscription;
+    const subscriptionId = typeof object?.subscription === "string" ? object.subscription : (typeof nestedSubscription === "string" ? nestedSubscription : (typeof object?.id === "string" && event.type.startsWith("customer.subscription.") ? object.id : null));
+    let linkedUserId = typeof metadataUserId === "string" ? metadataUserId : null;
     let premiumEmailContext: { userId: string; billingPeriod: "monthly" | "yearly" } | null = null;
 
     // Do not grant Premium from checkout completion alone: checkout completion is
@@ -79,6 +85,7 @@ Deno.serve(async (req) => {
       if (lookupError) throw new Error("SUBSCRIPTION_OWNER_LOOKUP_FAILED");
 
       const userId = metadataUserId || existing?.user_id;
+      linkedUserId = userId || null;
       if (!userId || !subscriptionId) {
         // A verified but unlinked Stripe subscription must never grant access.
         console.warn("vow-stripe-webhook: subscription event has no linked VOW user", String(event.id));
@@ -191,6 +198,87 @@ Deno.serve(async (req) => {
           throw new Error("PREMIUM_CONFIRMATION_EMAIL_FAILED");
         }
       }
+    }
+
+    // Customer-facing Premium lifecycle notices are emitted only from signed Stripe events.
+    // Stripe event IDs make every message idempotent across webhook retries.
+    const stripeEventType = String(event.type || "");
+    if (!linkedUserId && subscriptionId) {
+      const { data: owner, error: ownerError } = await db.from("vow_user_entitlements")
+        .select("user_id").eq("stripe_subscription_id", subscriptionId).maybeSingle();
+      if (ownerError) throw new Error("PREMIUM_EMAIL_OWNER_LOOKUP_FAILED");
+      linkedUserId = owner?.user_id || null;
+    }
+
+    const sendPremiumLifecycle = async (templateKey: string, subject: string, paragraphs: string[], metadata: Record<string, unknown> = {}) => {
+      if (!linkedUserId) { console.warn("vow-stripe-webhook: no linked user for lifecycle email", String(event.id)); return; }
+      const { data: userResult, error: userError } = await db.auth.admin.getUserById(linkedUserId);
+      const email = userResult?.user?.email;
+      if (userError || !email) { console.warn("vow-stripe-webhook: account email unavailable", String(event.id)); return; }
+      const displayName = String(userResult.user.user_metadata?.full_name || userResult.user.user_metadata?.name || "").trim().slice(0, 80);
+      const greeting = displayName ? "Hi " + displayName + "," : "Hi there,";
+      const textBody = [greeting, "", ...paragraphs, "", "VOW Premium", "https://vowglobal.online"].join("\n");
+      const htmlBody = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;color:#202020;line-height:1.6"><p>' + escapeHtml(greeting) + "</p>" + paragraphs.map((p) => "<p>" + escapeHtml(p) + "</p>").join("") + '<p>VOW Premium<br><a href="https://vowglobal.online">vowglobal.online</a></p></div>';
+      const internalSecret = Deno.env.get("VOW_PUSH_INTERNAL_SECRET")?.trim() || "";
+      const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim() || "";
+      if (!internalSecret || !supabaseUrl) { console.error("vow-stripe-webhook: email dispatch is not configured"); return; }
+      const response = await fetch(supabaseUrl + "/functions/v1/vow-email-dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-vow-internal-secret": internalSecret },
+        body: JSON.stringify({
+          action: "send", event_key: "premium-stripe-" + String(event.id) + "-" + templateKey,
+          department: "premium", email_type: "transactional", template_key: templateKey,
+          to: email, reply_to: "premium@vowglobal.online", subject, text: textBody, html: htmlBody,
+          metadata: { user_id: linkedUserId, stripe_event_id: String(event.id), ...metadata },
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.status !== "accepted") console.error("vow-stripe-webhook: Premium lifecycle email not accepted", result?.status || response.status);
+    };
+
+    if (stripeEventType === "invoice.paid" && object?.billing_reason === "subscription_cycle") {
+      const amountPaid = Number.isInteger(object?.amount_paid) ? object.amount_paid : null;
+      const currency = typeof object?.currency === "string" ? object.currency.toUpperCase() : "";
+      const amountText = amountPaid !== null && currency
+        ? "Your subscription renewal payment of " + (amountPaid / 100).toFixed(2) + " " + currency + " was successful."
+        : "Your VOW Premium subscription has renewed successfully.";
+      const periodEnd = object?.lines?.data?.[0]?.period?.end;
+      const periodText = periodEnd
+        ? "Your current billing period ends on " + new Date(Number(periodEnd) * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) + "."
+        : "You can review your subscription details in VOW.";
+      await sendPremiumLifecycle("premium-renewal-confirmation", "Your VOW Premium subscription has renewed",
+        [amountText, periodText, "Thank you for continuing with VOW."],
+        { invoice_id: String(object?.id || ""), amount_paid: amountPaid, currency });
+    }
+
+    if (stripeEventType === "invoice.payment_failed") {
+      await sendPremiumLifecycle("premium-payment-failed", "Action needed: your VOW Premium payment could not be completed", [
+        "We could not confirm your latest VOW Premium subscription payment.",
+        "Please check your payment method and billing details with your payment provider. Your subscription status may change if payment remains unresolved.",
+        "You can review your current access in VOW under My Account.",
+      ], { invoice_id: String(object?.id || ""), billing_reason: String(object?.billing_reason || "") });
+    }
+
+    const previousAttributes = event?.data?.previous_attributes || {};
+    if (stripeEventType === "customer.subscription.updated" &&
+        object?.cancel_at_period_end === true &&
+        previousAttributes?.cancel_at_period_end === false) {
+      const endAt = object?.current_period_end
+        ? new Date(Number(object.current_period_end) * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })
+        : "";
+      await sendPremiumLifecycle("premium-cancellation-scheduled", "Your VOW Premium cancellation is scheduled", [
+        "Your subscription is set not to renew. Your Premium access remains available until the end of the current billing period.",
+        endAt ? "Your current access is scheduled to end on " + endAt + "." : "You can check your access end date in VOW under My Account.",
+        "You can review your subscription settings in VOW.",
+      ], { subscription_id: String(object?.id || ""), current_period_end: object?.current_period_end || null });
+    }
+
+    if (stripeEventType === "customer.subscription.deleted") {
+      await sendPremiumLifecycle("premium-subscription-ended", "Your VOW Premium subscription has ended", [
+        "Your VOW Premium subscription is no longer active.",
+        "Your account can continue using VOW on the available Free plan. You can review your plan in My Account.",
+        "Thank you for being part of VOW.",
+      ], { subscription_id: String(object?.id || "") });
     }
 
     return json({ received: true });
