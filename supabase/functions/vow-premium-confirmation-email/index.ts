@@ -133,7 +133,7 @@ Deno.serve(async (request) => {
     email_type: "transactional",
     template_key: "premium-activation",
     to: user.email,
-    reply_to: "premium@vowglobal.online",
+    reply_to: "vowglobalapp@gmail.com",
     subject: "Your VOW Premium access is active",
     text,
     html,
