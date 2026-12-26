@@ -156,3 +156,52 @@ begin
     );
   end if;
 end $$;
+
+
+-- Import known historical provider-accepted messages into the central ledger.
+-- Bodies are deliberately omitted; provider acceptance is not treated as delivery.
+insert into public.vow_email_events (
+  event_key, department, email_type, template_key, recipient_email, sender_email,
+  reply_to, subject, text_body, html_body, status, attempts, max_attempts,
+  retryable, provider, provider_message_id, last_attempt_at, accepted_at,
+  metadata, created_at, updated_at
+)
+select
+  'waitlist-confirmation-' || w.id::text,
+  'hello','transactional','waitlist-confirmation',
+  lower(w.email),'VOW Team <hello@vowglobal.online>','hello@vowglobal.online',
+  'You''re on the VOW early-access waitlist!',
+  '','',
+  'accepted', greatest(coalesce(w.email_attempts,1),1),3,false,'resend',
+  w.email_provider_message_id,
+  coalesce(w.email_last_attempt_at,w.email_accepted_at,w.created_at),
+  w.email_accepted_at,
+  jsonb_build_object('waitlist_id',w.id,'historical_backfill',true,'delivery_confirmation','provider_accepted_only'),
+  w.created_at,coalesce(w.email_accepted_at,w.created_at)
+from public.vow_waitlist w
+where w.consented_at is not null
+  and w.email_status='accepted'
+  and w.email_provider_message_id is not null
+on conflict (event_key) do nothing;
+
+insert into public.vow_email_events (
+  event_key, department, email_type, template_key, recipient_email, sender_email,
+  reply_to, subject, text_body, html_body, status, attempts, max_attempts,
+  retryable, provider, provider_message_id, last_attempt_at, accepted_at,
+  metadata, created_at, updated_at
+)
+select
+  'support-request-' || s.id::text,
+  'support','transactional','support-request-notification',
+  'support@vowglobal.online','VOW Support <support@vowglobal.online>',
+  coalesce(nullif(lower(trim(s.email)),''),'support@vowglobal.online'),
+  'VOW Support request notification',
+  '','',
+  'accepted',1,3,false,'resend',s.delivery_id,
+  s.created_at,s.created_at,
+  jsonb_build_object('support_submission_id',s.id,'historical_backfill',true,'delivery_confirmation','provider_accepted_only'),
+  s.created_at,s.created_at
+from public.support_submissions s
+where s.delivery_status='accepted'
+  and s.delivery_id is not null
+on conflict (event_key) do nothing;
